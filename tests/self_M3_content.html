@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ферма Герасима — самопроверка M3-A (контент д/е)</title>
+  <style>
+    body { font-family: "Segoe UI", Arial, sans-serif; margin: 12px; background: #fbf7ee; color: #222; }
+    h1 { font-size: 18px; }
+    #results { white-space: pre-wrap; font-size: 14px; line-height: 1.45; background: #fff; border: 1px solid #ddd; padding: 10px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+<h1>Ферма Герасима — самопроверка M3-A (контент д/е)</h1>
+<pre id="results" data-total="0" data-pass="0" data-fail="0" data-js-errors="0">Запуск...</pre>
+
+<script>
+  window.__m3Errors = [];
+  window.onerror = function (msg, src, line) {
+    window.__m3Errors.push(String(msg) + (line ? " (строка " + line + ")" : ""));
+    return false;
+  };
+  window.addEventListener("unhandledrejection", function (ev) {
+    window.__m3Errors.push("unhandledrejection: " + String(ev && ev.reason));
+  });
+</script>
+<script src="../src/core/util.js"></script>
+<script src="../src/core/content.js"></script>
+<script src="../src/content/mental_mixed.js"></script>
+<script src="tests_mixed.js"></script>
+<script>
+(function () {
+  "use strict";
+  var pre = document.getElementById("results");
+  var lines = [];
+  var pass = 0;
+  var fail = 0;
+  var tests = (window.FermaTests || []).slice();
+  var jsErrors = (window.__m3Errors || []).slice();
+
+  lines.push("Ферма Герасима — самопроверка M3-A (контент д/е)");
+  lines.push("Тестов: " + tests.length);
+  lines.push("");
+
+  if (!tests.length) {
+    fail++;
+    lines.push("FAIL  тесты не зарегистрированы (window.FermaTests пуст)");
+  }
+  for (var i = 0; i < tests.length; i++) {
+    var t = tests[i];
+    var t0 = Date.now();
+    try {
+      t.fn();
+      pass++;
+      lines.push("PASS  " + t.name + "  (" + (Date.now() - t0) + " мс)");
+    } catch (e) {
+      fail++;
+      lines.push("FAIL  " + t.name + " — " + (e && e.message ? e.message : String(e)));
+    }
+  }
+
+  jsErrors = (window.__m3Errors || []).slice();
+  lines.push("");
+  lines.push("ИТОГ: всего=" + (pass + fail) + " PASS=" + pass + " FAIL=" + fail + " JS_ERRORS=" + jsErrors.length);
+  for (var j = 0; j < jsErrors.length; j++) lines.push("JS_ERROR: " + jsErrors[j]);
+
+  pre.textContent = lines.join("\n");
+  pre.setAttribute("data-total", String(pass + fail));
+  pre.setAttribute("data-pass", String(pass));
+  pre.setAttribute("data-fail", String(fail));
+  pre.setAttribute("data-js-errors", String(jsErrors.length));
+  document.documentElement.setAttribute("data-total", String(pass + fail));
+  document.documentElement.setAttribute("data-pass", String(pass));
+  document.documentElement.setAttribute("data-fail", String(fail));
+  document.documentElement.setAttribute("data-js-errors", String(jsErrors.length));
+})();
+</script>
+</body>
+</html>

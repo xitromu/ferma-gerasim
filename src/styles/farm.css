@@ -1,0 +1,436 @@
+/* «Ферма Герасима» — сцена загона, обзорная схема и режим расстановки */
+
+.farm-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 8px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  box-sizing: border-box;
+}
+
+.farm-scene {
+  position: relative;
+  width: 100%;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #8fb968;
+  box-shadow: 0 6px 20px rgba(76, 58, 28, 0.22), 0 1px 0 rgba(255, 255, 255, 0.4) inset;
+  border: 3px solid #e6d2a8;
+}
+
+.farm-canvas-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  min-height: 220px;
+  background: #8fb968;
+}
+
+.farm-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: default;
+}
+
+/* Режим редактирования: мягкая золотая рамка сцены, подсказка о выборе */
+.farm-scene.is-edit {
+  border-color: #ffb703;
+  box-shadow: 0 0 0 4px rgba(255, 183, 3, 0.28), 0 8px 24px rgba(76, 58, 28, 0.26);
+}
+
+.farm-scene.is-edit .farm-canvas {
+  cursor: grab;
+}
+
+.farm-scene.is-dragging .farm-canvas {
+  cursor: grabbing;
+}
+
+.farm-edit-panel {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 10px 12px;
+  background: rgba(255, 248, 230, 0.96);
+  border: 3px solid #e6d2a8;
+  border-radius: 22px;
+  box-shadow: 0 4px 14px rgba(76, 58, 28, 0.18);
+  box-sizing: border-box;
+}
+
+.farm-edit-panel[hidden] {
+  display: none;
+}
+
+.farm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 64px;
+  min-height: 64px;
+  padding: 0 24px;
+  border-radius: 18px;
+  border: 3px solid #d9b98a;
+  background: #fffaf0;
+  color: #5c3d1e;
+  font: 700 22px/1 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.08s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.farm-btn:hover {
+  background: #fff3d6;
+}
+
+.farm-btn:active {
+  transform: translateY(1px) scale(0.99);
+}
+
+.farm-btn:focus-visible {
+  outline: 4px solid #2f6b2a;
+  outline-offset: 2px;
+}
+
+.farm-btn:disabled,
+.farm-btn[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.farm-btn--auto {
+  background: #ffe9a8;
+  border-color: #e0bf5a;
+}
+
+.farm-btn--auto:hover {
+  background: #ffe08a;
+}
+
+.farm-btn--reset {
+  background: #fffaf0;
+}
+
+.farm-btn--done {
+  background: #7fc24f;
+  border-color: #5fa336;
+  color: #ffffff;
+}
+
+.farm-btn--done:hover {
+  background: #74b646;
+}
+
+.farm-edit-hint {
+  margin: 0;
+  text-align: center;
+  font: 600 17px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  color: #6b4d2a;
+}
+
+.farm-hint {
+  display: inline-block;
+  max-width: 100%;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(56, 40, 22, 0.88);
+  color: #fff8e6;
+  font: 700 16px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  text-align: center;
+}
+
+/* Подсветка выбранного предмета в доступном DOM-списке объектов (для оболочки) */
+.farm-item-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.farm-item-chip {
+  min-width: 56px;
+  min-height: 56px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  border: 3px solid #d9b98a;
+  background: #fffaf0;
+  color: #5c3d1e;
+  font: 700 18px/1.1 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.farm-item-chip.is-selected {
+  background: #ffd666;
+  border-color: #e09b00;
+  box-shadow: 0 0 0 4px rgba(255, 183, 3, 0.35);
+}
+
+/* Планшет: доска обзора 3:4 вписывается без полей, панель под сценой */
+@media (min-width: 768px) {
+  .farm-canvas-wrap {
+    aspect-ratio: 16 / 10;
+  }
+}
+
+/* Телефон 360px+: кнопки не меньше 56px, панель не перекрывает сцену */
+@media (max-width: 480px) {
+  .farm-screen {
+    gap: 10px;
+    padding: 6px;
+  }
+
+  .farm-scene {
+    border-radius: 16px;
+  }
+
+  .farm-canvas-wrap {
+    aspect-ratio: 4 / 3;
+  }
+
+  .farm-edit-panel {
+    gap: 10px;
+    padding: 8px;
+    border-radius: 18px;
+  }
+
+  .farm-btn {
+    flex: 1 1 0;
+    min-width: 56px;
+    min-height: 56px;
+    padding: 0 10px;
+    font-size: 18px;
+    border-radius: 16px;
+  }
+
+  .farm-edit-hint {
+    font-size: 15px;
+  }
+}
+
+/* Широкий экран: карта по высоте, запас по бокам */
+@media (min-width: 1280px) {
+  .farm-screen {
+    max-width: 1180px;
+  }
+
+  .farm-canvas-wrap {
+    aspect-ratio: 16 / 9;
+    max-height: calc(100vh - 220px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .farm-btn {
+    transition: none;
+  }
+}
+
+/* ===== Зоны фермы (M3): заголовок, уровень, бейджи, подсказки ===== */
+
+.farm-zone-header {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.farm-zone-title {
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(56, 40, 22, 0.82);
+  color: #fff8e6;
+  font: 800 20px/1.15 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.farm-zone-emoji {
+  margin-right: 6px;
+  font-size: 1.05em;
+}
+
+.farm-zone-level {
+  margin: 0;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(56, 40, 22, 0.82);
+  color: #ffd666;
+  font: 700 15px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+.farm-zone-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.farm-zone-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 2px solid #c98a3a;
+  background: rgba(255, 243, 214, 0.95);
+  color: #4d2e12;
+  font: 700 15px/1.15 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  box-sizing: border-box;
+}
+
+.farm-zone-badge--upgrade {
+  border-color: #9a8a5c;
+  background: rgba(240, 247, 232, 0.95);
+}
+
+.farm-zone-badge-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #e8902e;
+  flex: 0 0 auto;
+}
+
+.farm-zone-badge--upgrade .farm-zone-badge-dot {
+  background: #6f9c4a;
+}
+
+.farm-zone-badge-sprite {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  flex: 0 0 auto;
+  display: block;
+}
+
+.farm-zone-badge-icon {
+  font-size: 15px;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+
+.farm-zone-badge-more {
+  border-color: rgba(56, 40, 22, 0.6);
+  background: rgba(56, 40, 22, 0.86);
+  color: #fff8e6;
+}
+
+.farm-zone-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: rgba(255, 248, 230, 0.96);
+  border: 3px solid #e6d2a8;
+  border-radius: 22px;
+  box-shadow: 0 4px 14px rgba(76, 58, 28, 0.18);
+  box-sizing: border-box;
+}
+
+.farm-zone-actions[hidden] {
+  display: none;
+}
+
+.farm-zone-hint {
+  margin: 0;
+  text-align: center;
+  font: 600 16px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  color: #6b4d2a;
+}
+
+.farm-zone-empty {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(255, 248, 230, 0.92);
+  color: #6b4d2a;
+  font: 600 16px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  text-align: center;
+}
+
+@media (max-width: 480px) {
+  .farm-zone-header {
+    top: 6px;
+    left: 6px;
+    right: 6px;
+    gap: 6px;
+  }
+
+  .farm-zone-title {
+    padding: 6px 10px;
+    font-size: 16px;
+    border-radius: 12px;
+  }
+
+  .farm-zone-level {
+    padding: 5px 10px;
+    font-size: 13px;
+  }
+
+  .farm-zone-badge {
+    min-height: 34px;
+    padding: 4px 10px;
+    font-size: 13px;
+  }
+
+  .farm-zone-actions {
+    gap: 8px;
+    padding: 8px;
+    border-radius: 18px;
+  }
+
+  .farm-zone-hint {
+    font-size: 14px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .farm-zone-title {
+    font-size: 22px;
+  }
+
+  .farm-zone-level {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .farm-zone-badge,
+  .farm-zone-title {
+    transition: none;
+  }
+}

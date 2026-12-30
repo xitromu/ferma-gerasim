@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ферма Герасима — все тесты M1+M2+M3+M4</title>
+<link rel="stylesheet" href="../src/styles/app.css">
+<link rel="stylesheet" href="../src/styles/engines.css">
+<link rel="stylesheet" href="../src/styles/farm.css">
+<link rel="stylesheet" href="../src/styles/care.css">
+<style>
+  body { font-family: "Segoe UI", Arial, sans-serif; margin: 12px; background: #fbf7ee; color: #222; overflow-x: hidden; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  #results { white-space: pre-wrap; word-break: break-word; font-size: 13px; line-height: 1.4; background: #fff; border: 1px solid #ddd; padding: 10px; border-radius: 8px; }
+</style>
+<script>
+  window.__fermaErrors = [];
+  window.addEventListener("error", function (e) {
+    window.__fermaErrors.push(String((e && (e.message || e.error)) || "ошибка"));
+  });
+  window.addEventListener("unhandledrejection", function (ev) {
+    window.__fermaErrors.push("unhandledrejection: " + String(ev && ev.reason));
+  });
+</script>
+</head>
+<body>
+<h1>Ферма Герасима — тесты M1+M2+M3+M4 (ядро, контент а–е, движки, загон, зоны, каталог, уход, аудио, оболочка, офлайн)</h1>
+<pre id="results" data-total="0" data-pass="0" data-fail="0" data-js-errors="0">Запуск...</pre>
+
+<script src="../src/core/util.js"></script>
+<script src="../src/core/storage.js"></script>
+<script src="../src/core/economy.js"></script>
+<script src="../src/core/progress.js"></script>
+<script src="../src/core/content.js"></script>
+<script src="../src/content/sections.js"></script>
+<script src="../src/content/ab_exercises.js"></script>
+<script src="../src/content/mult_exercises.js"></script>
+<script src="../src/content/mental_mixed.js"></script>
+<script src="../src/content/catalog.js"></script>
+<script src="../src/content/lines.js"></script>
+<script src="../src/audio/voice.js"></script>
+<script src="../src/audio/dog.js"></script>
+<script src="../src/audio/audio.js"></script>
+<script src="../src/engines/widgets.js"></script>
+<script src="../src/engines/engine_choice.js"></script>
+<script src="../src/engines/engine_multi.js"></script>
+<script src="../src/engines/engine_sequence.js"></script>
+<script src="../src/engines/engine_pairs.js"></script>
+<script src="../src/engines/exercise_ui.js"></script>
+<script src="../src/care/care.js"></script>
+<script src="../src/farm/pen_map.js"></script>
+<script src="../src/farm/zones.js"></script>
+<script src="../src/farm/placement.js"></script>
+<script src="../src/farm/farm_view.js"></script>
+<script src="../src/ui/app.js"></script>
+
+<script src="tests_core.js"></script>
+<script src="tests_content.js"></script>
+<script src="tests_engines.js"></script>
+<script src="tests_farm.js"></script>
+<script src="tests_mult.js"></script>
+<script src="tests_mixed.js"></script>
+<script src="tests_m2_catalog.js"></script>
+<script src="tests_m3_catalog.js"></script>
+<script src="tests_care.js"></script>
+<script src="tests_zones.js"></script>
+<script src="tests_audio.js"></script>
+<script src="tests_m4.js"></script>
+<script src="tests_app.js"></script>
+
+<script>
+(function () {
+  "use strict";
+  var pre = document.getElementById("results");
+  var lines = [];
+  var pass = 0;
+  var fail = 0;
+  var errors = (window.__fermaErrors || []).slice();
+
+  try {
+    var tests = window.FermaTests || [];
+    if (!tests.length) {
+      fail++;
+      lines.push("FAIL  тесты не зарегистрированы (window.FermaTests пуст)");
+    }
+    for (var i = 0; i < tests.length; i++) {
+      var t = tests[i];
+      try {
+        t.fn();
+        pass++;
+        lines.push("PASS  " + t.name);
+      } catch (e) {
+        fail++;
+        lines.push("FAIL  " + t.name + " — " + (e && e.message ? e.message : String(e)));
+      }
+      try {
+        var hosts = document.querySelectorAll(".fg-test-host");
+        for (var h = 0; h < hosts.length; h++) {
+          if (hosts[h].parentNode) hosts[h].parentNode.removeChild(hosts[h]);
+        }
+      } catch (e2) {}
+      try {
+        if (window.Ferma && window.Ferma.App && typeof window.Ferma.App.destroy === "function") {
+          window.Ferma.App.destroy();
+        }
+      } catch (e3) {}
+    }
+  } catch (e) {
+    fail++;
+    lines.push("FAIL  раннер: " + (e && e.message ? e.message : String(e)));
+  }
+
+  var late = (window.__fermaErrors || []);
+  for (var k = errors.length; k < late.length; k++) errors.push(late[k]);
+
+  lines.push("");
+  lines.push("TOTAL=" + (pass + fail) + " PASS=" + pass + " FAIL=" + fail + " JS_ERRORS=" + errors.length);
+  for (var j = 0; j < errors.length; j++) lines.push("JS_ERROR  " + errors[j]);
+  pre.textContent = lines.join("\n");
+  pre.setAttribute("data-total", String(pass + fail));
+  pre.setAttribute("data-pass", String(pass));
+  pre.setAttribute("data-fail", String(fail));
+  pre.setAttribute("data-js-errors", String(errors.length));
+  document.documentElement.setAttribute("data-total", String(pass + fail));
+  document.documentElement.setAttribute("data-pass", String(pass));
+  document.documentElement.setAttribute("data-fail", String(fail));
+  document.documentElement.setAttribute("data-js-errors", String(errors.length));
+  document.title = (fail === 0 && errors.length === 0 && pass > 0) ? "M1+M2+M3+M4 TESTS PASS" : "M1+M2+M3+M4 TESTS FAIL";
+})();
+</script>
+</body>
+</html>

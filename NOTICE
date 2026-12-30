@@ -1,0 +1,67 @@
+# NOTICE — сторонние материалы проекта «Ферма Герасима»
+
+Проект: **GAMES / Ферма Герасима**. Дата: **30.12.2026**.
+Код — MIT (`LICENSE`), собственные материалы — CC BY-NC-SA 4.0 (`LICENSE-ASSETS`). Ниже перечислены все сторонние компоненты и источники.
+
+## 1. Голос Герасима — Silero TTS v5_ru, голос `eugene`
+
+- Модель: **Silero TTS v5_ru** (`snakers4/silero-models`), голос **eugene**.
+  - Проект: https://github.com/snakers4/silero-models
+  - Файл лицензии: https://github.com/snakers4/silero-models/blob/master/LICENSE
+  - Лицензия: **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 (CC BY-NC-SA 4.0)** — только некоммерческое использование. Проект «Ферма Герасима» — некоммерческий (семья/клуб); для продажи потребуется заменить голос.
+- Как получен голос: локальный синтез существующим voicekit (`voice_tool.py --speaker eugene --stress voice/gerasim/stress.txt --pitch 1.0 --tempo 1.0 --kbps 64`) на RTX 5060, **натуральное звучание без обработки, меняющей тембр**: понижения тона, темпа, сатурации, эквалайзера и «электронных» эффектов нет. Постобработка voicekit: обрезка тишины, ресемпл 48→24 кГц, паддинг 80 мс, нормализация пика к 0.89 (та же цепочка, что в одобренном владельцем демо `voice_demo/gerasim_voice_approved.mp3`). Другие голоса и живой диктор не использовались, браузерный синтез речи в игре удалён.
+- Словарь ударений: `voice/gerasim/stress.txt` (составлен для проекта).
+- Состав: 38 клипов — 25 реплик из `src/content/lines.js` + 13 коротких служебных фраз (`short_*`); файлы `voice/gerasim/*.mp3` (24 кГц mono MP3 64 кбит/с), манифест `voice/gerasim/manifest.json`, встроенная копия `src/audio/voice.js`.
+- Воспроизводимая сборка: `tools/build_voice_m4.py voice`; журнал синтеза — `voice/gerasim/_raw/run.log` (30.12.2026, 38/38, `engine=silero`).
+
+## 2. Звуки Пирата — Freesound, CC0 1.0 (16 файлов)
+
+Проект: **GAMES / Ферма Герасима**. Обработано: 30.12.2026 из 23 CC0-файлов M4-A (`voice/dog/`, Freesound).
+
+Все использованные ниже звуки — **Freesound, Creative Commons CC0 1.0**
+(https://creativecommons.org/publicdomain/zero/1.0/): можно копировать, резать, изменять и использовать
+в любых целях без разрешения автора и без обязательной атрибуции. Атрибуция приведена из уважения к авторам.
+Исходные MP3 — HQ-превью Freesound (~128 кбит/с, публичный CDN), скачаны 30.12.2026 (см. `voice/dog/SOURCES.md`).
+
+Обработка M4-B (`tools/build_voice_m4.py dog`): выбранный фрагмент, удаление DC, плавные края 20/40 мс,
+выравнивание громкости (RMS-цель по категории, пик ≤ 0.92), mono 44.1 кГц MP3 64 кбит/с.
+Тон, питч и темп не менялись; человеческой речи нет — только собачьи звуки.
+
+| готовый файл | категория | исходник | автор | лицензия | страница | фрагмент |
+|---|---|---|---|---|---|---|
+| bark_happy_1.mp3 | bark_happy | bark_happy_1.mp3 | kwahmah_02 | CC0 1.0 | https://freesound.org/people/kwahmah_02/sounds/277058/ | 0.0–0.3 с |
+| bark_happy_2.mp3 | bark_happy | bark_happy_2.mp3 | haulaway | CC0 1.0 | https://freesound.org/people/haulaway/sounds/630648/ | 0.5–1.08 с |
+| bark_happy_3.mp3 | bark_happy | bark_happy_3.mp3 | AntumDeluge | CC0 1.0 | https://freesound.org/people/AntumDeluge/sounds/583142/ | 0.0–1.35 с |
+| yap_1.mp3 | yap | yap_1.mp3 | SecureSubset | CC0 1.0 | https://freesound.org/people/SecureSubset/sounds/800278/ | 0.0–0.38 с |
+| yap_2.mp3 | yap | yap_4.mp3 | Wdomino | CC0 1.0 | https://freesound.org/people/Wdomino/sounds/517131/ | 0.04–0.56 с |
+| whine_happy_1.mp3 | whine_happy | whine_happy_1.mp3 | AustinXYZ | CC0 1.0 | https://freesound.org/people/AustinXYZ/sounds/350593/ | 0.0–0.72 с |
+| whine_happy_2.mp3 | whine_happy | whine_happy_2.mp3 | qubodup | CC0 1.0 | https://freesound.org/people/qubodup/sounds/827539/ | 0.1–2.4 с |
+| sniff_1.mp3 | sniff | sniff_1.mp3 | jedg | CC0 1.0 | https://freesound.org/people/jedg/sounds/505821/ | 1.7–3.9 с |
+| sniff_2.mp3 | sniff | sniff_2.mp3 | binxa | CC0 1.0 | https://freesound.org/people/binxa/sounds/595826/ | 0.2–2.9 с |
+| sigh_soft_1.mp3 | sigh_soft | sigh_soft_1.mp3 | Joao_Janz | CC0 1.0 | https://freesound.org/people/Joao_Janz/sounds/483695/ | 0.06–0.66 с |
+| sigh_soft_2.mp3 | sigh_soft | sigh_soft_2.mp3 | Caap | CC0 1.0 | https://freesound.org/people/Caap/sounds/427172/ | 0.2–0.98 с |
+| snore_1.mp3 | snore | snore_1.mp3 | Filmscore | CC0 1.0 | https://freesound.org/people/Filmscore/sounds/516872/ | 10.1–13.7 с |
+| snore_2.mp3 | snore | snore_2.mp3 | nielstii | CC0 1.0 | https://freesound.org/people/nielstii/sounds/346319/ | 0.3–3.2 с |
+| yawn_1.mp3 | yawn | yawn_1.mp3 | qubodup | CC0 1.0 | https://freesound.org/people/qubodup/sounds/827660/ | 0.0–1.1 с |
+| eat_1.mp3 | eat | eat_2.mp3 | swordofkings128 | CC0 1.0 | https://freesound.org/people/swordofkings128/sounds/423489/ | 0.05–2.65 с |
+| paw_1.mp3 | paw | paw_2.mp3 | Caitlin_100 | CC0 1.0 | https://freesound.org/people/Caitlin_100/sounds/384403/ | 0.0–2.0 с |
+
+Итого: **16 клипов** (16 исходных файлов из 23; остальные 7 — запас/дубли категорий, не использованы).
+Готовые файлы: `voice/dog_ready/*.mp3` (44.1 кГц mono MP3 64 кбит/с), манифест `voice/dog_ready/manifest.json`, встроенная копия `src/audio/dog.js`.
+Черновик таблицы и источники: `voice/dog_ready/NOTICE.md`; полный список 23 скачанных файлов (авторы, страницы, проверка лицензий) — `voice/dog/SOURCES.md`. Данный NOTICE и оба файла согласованы: все 16 ссылок и авторов совпадают.
+
+## 3. Изображения — Qwen ImageGen
+
+Все иллюстрации игры сгенерированы для проекта с помощью **Qwen ImageGen** (M2–M4, 2026) по собственным промптам-описаниям концепции: 13 чистых фонов зон (`assets/zones/<zone>/bg.jpg`, загон — `assets/zones/pen/pen_bg.jpg`), спрайты 17 животных (`assets/zones/pen/{romashka,ram,goat}.png`, `assets/animals/<id>.png`, оптимизированные копии `assets/sprites/<id>.png`), портреты Герасима и Пирата (`assets/ui/gerasim_hero.jpg`, `assets/ui/gerasim_joy.jpg`), иконки приложения (`assets/icons/icon-192.png`, `icon-512.png`). Сторонние стоковые изображения, логотипы и узнаваемые персонажи не использовались; оригиналы не изменяются — оптимизация спрайтов только уменьшает размер и палитру.
+
+- **Постер** `poster/poster.png` и `poster/poster.jpg` (1024×1792) — иллюстрация «Утро на крыльце», сгенерирована для проекта Qwen ImageGen (30.12.2026), материал проекта (CC BY-NC-SA 4.0, `LICENSE-ASSETS`).
+- **Проморолик** `promo/ferma_gerasim_promo_1080x1920.mp4`, `promo/ferma_gerasim_promo_720x1280.mp4` и `promo/storyboard_sheet.jpg` — видеоряд из кадров игры и титров; аудио — голос Герасима (Silero `eugene`, CC BY-NC-SA 4.0, раздел 1) и звуки Пирата (Freesound, CC0 1.0, раздел 2). Распространяется под **CC BY-NC-SA 4.0** (см. разделы 1–3 ниже и `LICENSE-ASSETS`).
+
+## 4. Чего в проекте нет
+
+- Нет сторонних музыкальных треков и песен.
+- Нет сторонних шрифтов: используются системные шрифты (system-ui, Segoe UI, Roboto, Arial).
+- Нет сторонних JavaScript-библиотек, фреймворков, CDN и сетевых запросов в собранной игре (`index.html` самодостаточен; голос, собака, спрайты и фоны встроены как data URI).
+- Нет браузерного синтеза речи (speechSynthesis/SpeechSynthesisUtterance): удалён из игры в M4-D; все голосовые реплики — только записанные клипы Герасима (`eugene`), Пират — только собачьи звуки CC0.
+- Нет аналитики, рекламы, аккаунтов и передачи сохранений (сохранение — только localStorage устройства).
+- Инструменты сборки (Python, Pillow, voicekit/Silero/librosa/soundfile/lameenc) в поставку игры не входят.

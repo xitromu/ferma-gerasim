@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ферма Герасима — самопроверка M3-D (13 зон, обзор, бейджи, загон)</title>
+  <style>
+    body { font-family: "Segoe UI", Arial, sans-serif; margin: 12px; background: #fbf7ee; color: #222; }
+    h1 { font-size: 18px; margin: 0 0 8px; }
+    #results { white-space: pre-wrap; word-break: break-word; font-size: 13px; line-height: 1.4; background: #fff; border: 1px solid #ddd; padding: 10px; border-radius: 8px; }
+  </style>
+  <script>
+    window.__selfErrors = [];
+    window.addEventListener("error", function (e) {
+      window.__selfErrors.push(String(e.message || e.error || "ошибка"));
+    });
+    window.addEventListener("unhandledrejection", function (ev) {
+      window.__selfErrors.push("unhandledrejection: " + String(ev && ev.reason));
+    });
+  </script>
+</head>
+<body>
+  <h1>Самопроверка M3-D: 13 зон, обзор, enterZone, бейджи, уровень зоны и загон</h1>
+  <pre id="results" data-total="0" data-pass="0" data-fail="0" data-js-errors="0">Запуск…</pre>
+
+  <script src="../src/farm/pen_map.js"></script>
+  <script src="../src/farm/zones.js"></script>
+  <script src="../src/farm/placement.js"></script>
+  <script src="../src/farm/farm_view.js"></script>
+  <script src="../src/content/catalog.js"></script>
+  <script src="tests_farm.js"></script>
+  <script src="tests_zones.js"></script>
+
+  <script>
+    (function () {
+      "use strict";
+      var pre = document.getElementById("results");
+      var ZONE_IDS = ["home", "pen", "well", "coop", "field", "pond", "ambarn", "cowshed", "tractor", "stable", "doghouse", "garden", "apiary"];
+
+      function runTests() {
+        var tests = window.FermaTests || [];
+        var lines = [];
+        var pass = 0;
+        var fail = 0;
+        var errors = (window.__selfErrors || []).slice();
+
+        lines.push("Ферма Герасима — самопроверка M3-D");
+        lines.push("Фоны зон: " + (window.__zoneBgCount || 0) + " из " + ZONE_IDS.length);
+        lines.push("Тестов: " + tests.length);
+        lines.push("");
+
+        for (var i = 0; i < tests.length; i++) {
+          var t = tests[i];
+          try {
+            t.fn();
+            pass++;
+            lines.push("PASS " + t.name);
+          } catch (err) {
+            fail++;
+            var msg = err && err.message ? err.message : String(err);
+            lines.push("FAIL " + t.name + " — " + msg);
+          }
+        }
+
+        var late = (window.__selfErrors || []);
+        for (var k = errors.length; k < late.length; k++) errors.push(late[k]);
+
+        lines.push("");
+        lines.push("ИТОГО: тестов " + tests.length + ", PASS=" + pass + ", FAIL=" + fail + ", JS-ОШИБКИ=" + errors.length);
+        for (var j = 0; j < errors.length; j++) lines.push("JS-ERROR: " + errors[j]);
+
+        pre.textContent = lines.join("\n");
+        pre.setAttribute("data-total", String(tests.length));
+        pre.setAttribute("data-pass", String(pass));
+        pre.setAttribute("data-fail", String(fail));
+        pre.setAttribute("data-js-errors", String(errors.length));
+        document.title = (fail === 0 && errors.length === 0 && tests.length > 0) ? "M3-D PASS" : "M3-D FAIL";
+      }
+
+      // проверка наличия файлов фонов через <img>
+      window.__zoneBgState = {};
+      window.__zoneBgCount = 0;
+      var left = ZONE_IDS.length;
+      function finishOne(id, ok) {
+        if (Object.prototype.hasOwnProperty.call(window.__zoneBgState, id)) return;
+        window.__zoneBgState[id] = !!ok;
+        if (ok) window.__zoneBgCount++;
+        left--;
+        if (left === 0) runTests();
+      }
+      ZONE_IDS.forEach(function (id) {
+        var img = new Image();
+        var done = false;
+        function fin(ok) {
+          if (done) return;
+          done = true;
+          finishOne(id, ok);
+        }
+        img.onload = function () { fin(true); };
+        img.onerror = function () { fin(false); };
+        img.src = (id === "pen")
+          ? "../assets/zones/pen/pen_bg.jpg"
+          : "../assets/zones/" + id + "/bg.jpg";
+        setTimeout(function () {
+          if (!done) fin(!!img.complete && img.naturalWidth > 0);
+        }, 5000);
+      });
+      // страховка, если изображения не запустили onload/onerror
+      setTimeout(function () {
+        if (left > 0) {
+          ZONE_IDS.forEach(function (id) { finishOne(id, false); });
+        }
+      }, 8000);
+    })();
+  </script>
+</body>
+</html>

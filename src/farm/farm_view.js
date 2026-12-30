@@ -1,0 +1,2239 @@
+(function (F) {
+  "use strict";
+
+  F.Farm = F.Farm || {};
+
+  var VIEW_W = 1536;
+  var VIEW_H = 1024;
+  var BOARD_W = 1080;
+  var BOARD_H = 1440;
+  var CELL = 90;
+  var DRAG_THRESHOLD = 5;
+  var HINT_MS = 2200;
+  var WANDER_SPEED = 0.03;
+  var MAX_ZONE_ANIMALS = 12;
+  var FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
+
+  var OVERVIEW_ZONES = [
+    { id: "garden", title: "Сад", c0: 0, r0: 0, c1: 2, r1: 2, after: "д", color: "#9ec97f" },
+    { id: "apiary", title: "Пасека", c0: 3, r0: 0, c1: 5, r1: 2, after: "д", color: "#e6c65c" },
+    { id: "ambarn", title: "Амбар", c0: 7, r0: 0, c1: 11, r1: 2, after: "б", color: "#c79a68" },
+    { id: "coop", title: "Курятник", c0: 0, r0: 3, c1: 2, r1: 5, after: "а", color: "#e9a56b" },
+    { id: "field", title: "Поле с пугалом", c0: 3, r0: 3, c1: 6, r1: 6, after: "а", color: "#e3cf6f" },
+    { id: "pond", title: "Прудик", c0: 7, r0: 3, c1: 11, r1: 6, after: "б", color: "#7fbfe0" },
+    { id: "cowshed", title: "Коровник", c0: 0, r0: 6, c1: 2, r1: 8, after: "в", color: "#dd8b78" },
+    { id: "tractor", title: "Сарай с трактором", c0: 4, r0: 7, c1: 6, r1: 9, after: "в", color: "#9fb58a" },
+    { id: "stable", title: "Конюшня", c0: 8, r0: 7, c1: 11, r1: 9, after: "г", color: "#c9a97c" },
+    { id: "home", title: "Дом фермера", c0: 0, r0: 9, c1: 3, r1: 12, after: null, color: "#e8b878" },
+    { id: "well", title: "Колодец", c0: 4, r0: 10, c1: 6, r1: 12, after: null, color: "#8fc2d9" },
+    { id: "doghouse", title: "Будка Пирата", c0: 1, r0: 13, c1: 3, r1: 15, after: "г", color: "#d8b08c" },
+    { id: "pen", title: "Загон для скота", c0: 7, r0: 10, c1: 11, r1: 13, after: null, color: "#9ccf6b" }
+  ];
+
+  F.Farm.OVERVIEW_ZONES = OVERVIEW_ZONES;
+
+  function isNum(v) { return typeof v === "number" && isFinite(v); }
+  function clampNum(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function nowMs() {
+    if (typeof performance !== "undefined" && performance && typeof performance.now === "function") return performance.now();
+    return Date.now();
+  }
+
+  function createView(opts) {
+    opts = opts || {};
+    var canvas = opts.canvas;
+    if (!canvas) throw new Error("createView: не передан canvas");
+    var state = opts.state;
+    if (!state || typeof state !== "object") throw new Error("createView: не передано состояние");
+    var map = F.Farm.PEN_MAP;
+    var Placement = F.Farm.Placement;
+    if (!map) throw new Error("createView: не загружена карта загона (pen_map.js)");
+    if (!Placement) throw new Error("createView: не загружен модуль расстановки (placement.js)");
+
+    var assets = opts.assets || (typeof window !== "undefined" && window.FERMA_ASSETS) || {};
+    var onStateChange = typeof opts.onStateChange === "function" ? opts.onStateChange : null;
+    var onZoneOpen = typeof opts.onZoneOpen === "function" ? opts.onZoneOpen : null;
+
+    var ctx = null;
+    try { ctx = canvas.getContext ? canvas.getContext("2d") : null; } catch (err) { ctx = null; }
+
+    var mode = "overview";
+    var currentZoneId = "pen";
+    var edit = false;
+    var selectedId = null;
+    var dragging = null;
+    var downInfo = null;
+    var editSnapshot = null;
+    var hint = null;
+    var hintTimer = null;
+    var cssW = 800, cssH = 600, dpr = 1;
+    var backingW = 0, backingH = 0;
+    var viewRect = { x: 0, y: 0, w: 800, h: 600, s: 0.52 };
+    var rafId = null, rafKind = null;
+    var destroyed = false;
+    var lastTs = 0;
+    var lastDrawOrder = [];
+    var visuals = {};
+    var lastSpriteMetrics = {};
+    var images = {};
+    var zoneBgs = {};
+    var assetsLoaded = { "pen/background": false, "pen/romashka": false, "pen/ram": false, "pen/goat": false, "pen/feeder": false, "pen/drinker": false };
+    var ro = null;
+
+    try {
+      if (canvas.style && "touchAction" in canvas.style) canvas.style.touchAction = "none";
+    } catch (err) {}
+
+    Placement.sync(state);
+
+    // ---------- ассеты ----------
+
+    function resolveAsset(key) {
+      if (assets && typeof assets === "object" && typeof assets[key] === "string" && assets[key]) return assets[key];
+      return null;
+    }
+
+    function resolveBgSrc(zoneId) {
+      var primary = resolveAsset("zone/" + zoneId + "/background");
+      if (primary) return primary;
+      if (zoneId === "pen") {
+        var legacy = resolveAsset("pen/background");
+        if (legacy) return legacy;
+      }
+      return null;
+    }
+
+    function startImageLoad(rec, src, onDone) {
+      if (!src || typeof Image === "undefined") {
+        rec.failed = true;
+        rec.ready = false;
+        return;
+      }
+      try {
+        var img = new Image();
+        rec.img = img;
+        rec.src = src;
+        img.onload = function () {
+          if (destroyed) return;
+          rec.ready = true;
+          rec.failed = false;
+          if (onDone) onDone(true);
+          draw();
+        };
+        img.onerror = function () {
+          rec.failed = true;
+          rec.ready = false;
+          if (onDone) onDone(false);
+        };
+        img.src = src;
+      } catch (err) {
+        rec.failed = true;
+        rec.ready = false;
+      }
+    }
+
+    function loadImages() {
+      var PEN_SPRITE_KEYS = ["pen/romashka", "pen/ram", "pen/goat", "pen/feeder", "pen/drinker"];
+      // фон загона: сначала новый ключ zone/pen/background, затем старый pen/background
+      var bgRec = { img: null, ready: false, failed: false, src: null };
+      images["pen/background"] = bgRec;
+      startImageLoad(bgRec, resolveBgSrc("pen"), function (ok) {
+        assetsLoaded["pen/background"] = ok;
+      });
+      PEN_SPRITE_KEYS.forEach(function (key) {
+        var src = resolveAsset(key);
+        var rec = { img: null, ready: false, failed: false, src: null };
+        images[key] = rec;
+        startImageLoad(rec, src, function (ok) {
+          assetsLoaded[key] = ok;
+        });
+      });
+    }
+
+    function getBgRec(zoneId) {
+      if (!zoneId || zoneId === "pen") return images["pen/background"] || null;
+      if (!zoneBgs[zoneId]) zoneBgs[zoneId] = { img: null, ready: false, failed: false, src: null, started: false };
+      return zoneBgs[zoneId];
+    }
+
+    function ensureZoneBg(zoneId) {
+      if (!zoneId || zoneId === "pen") return;
+      var rec = getBgRec(zoneId);
+      if (!rec || rec.started) return;
+      rec.started = true;
+      var src = resolveBgSrc(zoneId);
+      if (!src) { rec.failed = true; return; }
+      startImageLoad(rec, src, null);
+    }
+
+    // Спрайт животного для зоны: ключ ассета (pen/* или animal/<id>), ленивая загрузка.
+    function animalSpriteKeyFor(itemId) {
+      if (F.Farm && typeof F.Farm.animalSpriteKey === "function") {
+        var k = F.Farm.animalSpriteKey(itemId);
+        if (k) return k;
+      }
+      var def = map && map.sprites ? map.sprites[itemId] : null;
+      return def && def.src ? def.src : null;
+    }
+
+    function ensureSpriteImage(key) {
+      if (!key) return null;
+      if (images[key]) return images[key];
+      var src = resolveAsset(key);
+      var rec = { img: null, ready: false, failed: false, src: src || null, started: true };
+      images[key] = rec;
+      if (!src) {
+        rec.failed = true;
+        return rec;
+      }
+      startImageLoad(rec, src, function () {
+        if (!destroyed) draw();
+      });
+      return rec;
+    }
+
+    // ---------- данные зон ----------
+
+    function zoneDef(zoneId) {
+      if (!zoneId) return null;
+      if (F.Farm && typeof F.Farm.getZone === "function") {
+        var z = F.Farm.getZone(zoneId);
+        if (z) return z;
+      }
+      if (zoneId === "pen" && map) {
+        return {
+          id: "pen",
+          name: "Загон для скота",
+          title: "Загон для скота",
+          emoji: "",
+          bgKey: "zone/pen/background",
+          roamArea: map.roamArea,
+          anchors: map.anchors,
+          anchorsById: map.anchorsById,
+          decorPoints: [],
+          animalIds: ["sheep_romashka", "sheep_ram", "goat"],
+          upgrades: { feeder: "feeder", drinker: "drinker", shelter: "shelter", fence: "decor", hayloft: "building", bell: "decor" },
+          shortNames: { sheep_romashka: "Ромашка", sheep_ram: "Барашек", goat: "Козочка" },
+          sprites: map.sprites,
+          spriteOrder: map.spriteOrder
+        };
+      }
+      for (var i = 0; i < OVERVIEW_ZONES.length; i++) {
+        if (OVERVIEW_ZONES[i].id === zoneId) {
+          var ov = OVERVIEW_ZONES[i];
+          return {
+            id: ov.id,
+            name: ov.title,
+            title: ov.title,
+            emoji: "",
+            bgKey: "zone/" + ov.id + "/background",
+            roamArea: [[0.1, 0.5], [0.9, 0.5], [0.9, 0.9], [0.1, 0.9]],
+            anchors: [],
+            anchorsById: {},
+            decorPoints: [{ x: 0.5, y: 0.72 }],
+            animalIds: [],
+            upgrades: {},
+            shortNames: {}
+          };
+        }
+      }
+      return null;
+    }
+
+    function computeZoneLevel(zoneId) {
+      var zone = zoneDef(zoneId);
+      if (F.Content && typeof F.Content.getZoneLevel === "function") {
+        try {
+          var r = F.Content.getZoneLevel(state, zoneId);
+          if (r && typeof r.level === "number") {
+            return { level: r.level, max: r.max, owned: r.owned, total: r.total };
+          }
+        } catch (err) {}
+      }
+      var keys = zone && zone.upgrades ? Object.keys(zone.upgrades) : [];
+      var owned = 0;
+      var ownedMap = state && state.owned && typeof state.owned === "object" ? state.owned : {};
+      keys.forEach(function (k) {
+        var n = Number(ownedMap[k]);
+        if (isFinite(n) && n >= 1) owned++;
+      });
+      return { level: 1 + owned, max: 1 + keys.length, owned: owned, total: keys.length };
+    }
+
+    function shortNameFor(zone, itemId) {
+      if (zone && zone.shortNames && zone.shortNames[itemId]) return zone.shortNames[itemId];
+      if (F.Content && typeof F.Content.getCatalogById === "function") {
+        try {
+          var it = F.Content.getCatalogById(itemId);
+          if (it && typeof it.name === "string" && it.name) return it.name;
+        } catch (err) {}
+      }
+      if (F.Content && F.Content.catalog && F.Content.catalog.byId && F.Content.catalog.byId[itemId]) {
+        var cbit = F.Content.catalog.byId[itemId];
+        if (cbit && typeof cbit.name === "string" && cbit.name) return cbit.name;
+      }
+      return itemId;
+    }
+
+    function buildZoneItems(zone, insts) {
+      var MAX_UNITS = 12;
+      var grouped = {};
+      var order = [];
+      (insts || []).forEach(function (inst) {
+        if (!grouped[inst.itemId]) {
+          grouped[inst.itemId] = { itemId: inst.itemId, kind: inst.kind, count: 0, pts: [] };
+          order.push(inst.itemId);
+        }
+        var g = grouped[inst.itemId];
+        g.count++;
+        g.pts.push({ x: inst.x, y: inst.y });
+      });
+      var totalUnits = (insts || []).length;
+      var items = [];
+      var hidden = 0;
+      if (totalUnits <= MAX_UNITS) {
+        order.forEach(function (id) {
+          var g = grouped[id];
+          var sx = 0, sy = 0;
+          g.pts.forEach(function (p) { sx += p.x; sy += p.y; });
+          var label = shortNameFor(zone, id);
+          if (g.count > 1) label += " ×" + g.count;
+          items.push({ itemId: id, kind: g.kind, label: label, count: g.count, x: sx / g.count, y: sy / g.count });
+        });
+      } else {
+        var covered = 0;
+        for (var oi = 0; oi < order.length && covered < MAX_UNITS; oi++) {
+          var gg = grouped[order[oi]];
+          var take = Math.min(gg.count, MAX_UNITS - covered);
+          var sx2 = 0, sy2 = 0;
+          for (var k = 0; k < take; k++) { sx2 += gg.pts[k].x; sy2 += gg.pts[k].y; }
+          var label2 = shortNameFor(zone, order[oi]);
+          if (take > 1) label2 += " ×" + take;
+          items.push({ itemId: order[oi], kind: gg.kind, label: label2, count: take, x: sx2 / take, y: sy2 / take });
+          covered += take;
+        }
+        hidden = totalUnits - covered;
+      }
+      return { items: items, hidden: hidden, total: totalUnits };
+    }
+
+    function occupiedBy(anchorId, zoneId) {
+      var insts = Placement.getInstances(state, zoneId || "pen");
+      for (var i = 0; i < insts.length; i++) {
+        if (insts[i].slotId === anchorId) return insts[i].instanceId;
+      }
+      return null;
+    }
+
+    // ---------- геометрия ----------
+
+    function updateViewRect() {
+      var s = Math.max(cssW / VIEW_W, cssH / VIEW_H);
+      if (!(s > 0)) s = 0.5;
+      var w = VIEW_W * s, h = VIEW_H * s;
+      viewRect = { x: (cssW - w) / 2, y: (cssH - h) / 2, w: w, h: h, s: s };
+    }
+
+    function mapToPx(nx, ny) {
+      return { x: viewRect.x + nx * viewRect.w, y: viewRect.y + ny * viewRect.h };
+    }
+
+    function pxToMap(px, py) {
+      return { x: (px - viewRect.x) / viewRect.w, y: (py - viewRect.y) / viewRect.h };
+    }
+
+    function anchorRectPx(a) {
+      var p0 = mapToPx(a.x - a.w / 2, a.y - a.h / 2);
+      var p1 = mapToPx(a.x + a.w / 2, a.y + a.h / 2);
+      return { x: p0.x, y: p0.y, w: p1.x - p0.x, h: p1.y - p0.y };
+    }
+
+    function resize() {
+      var rect = null;
+      try { rect = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null; } catch (err) { rect = null; }
+      var w = rect ? rect.width : 0;
+      var h = rect ? rect.height : 0;
+      if (!w || !h) {
+        w = canvas.clientWidth || canvas.width || 800;
+        h = canvas.clientHeight || canvas.height || 600;
+      }
+      // canvas без CSS-размеров «растёт» при установке ширины в пикселях — не даём этому раскрутиться
+      if (backingW && backingH && Math.abs(w - backingW) < 0.5 && Math.abs(h - backingH) < 0.5) {
+        w = cssW;
+        h = cssH;
+      }
+      if (!(w > 0)) w = 800;
+      if (!(h > 0)) h = 600;
+      cssW = w;
+      cssH = h;
+      var rawDpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+      dpr = Math.max(1, Math.min(3, rawDpr));
+      var pw = Math.max(1, Math.round(cssW * dpr));
+      var ph = Math.max(1, Math.round(cssH * dpr));
+      if (canvas.width !== pw) canvas.width = pw;
+      if (canvas.height !== ph) canvas.height = ph;
+      backingW = pw;
+      backingH = ph;
+      updateViewRect();
+      return { w: cssW, h: cssH, dpr: dpr };
+    }
+
+    function overviewLayout() {
+      // Обзор занимает всю площадь canvas: сетка 12×16 растягивается по ширине и высоте
+      var cw = Math.max(1, cssW / 12);
+      var ch = Math.max(1, cssH / 16);
+      return {
+        x: 0,
+        y: 0,
+        w: cssW,
+        h: cssH,
+        s: cssW / BOARD_W,
+        cell: cw,
+        cellW: cw,
+        cellH: ch
+      };
+    }
+
+    // ---------- состояние и сохранение ----------
+
+    function pushDiag(err) {
+      try {
+        if (!state) return;
+        if (!Array.isArray(state.diagnostics)) state.diagnostics = [];
+        var msg = String((err && err.message) || err || "Ошибка").slice(0, 200);
+        state.diagnostics.push({ at: Date.now(), where: "farm_view", message: msg });
+        if (state.diagnostics.length > 50) state.diagnostics.shift();
+      } catch (e2) {}
+    }
+
+    function persist() {
+      if (F.Storage && typeof F.Storage.save === "function") {
+        try { F.Storage.save(state); } catch (err) { pushDiag(err); }
+      }
+      if (onStateChange) {
+        try { onStateChange(state); } catch (err2) { pushDiag(err2); }
+      }
+    }
+
+    function isReducedMotion() {
+      if (state && state.settings && state.settings.reducedMotion) return true;
+      try {
+        if (typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return true;
+      } catch (err) {}
+      return false;
+    }
+
+    function findInstance(id) {
+      var insts = Placement.getInstances(state, currentZoneId || "pen");
+      for (var i = 0; i < insts.length; i++) if (insts[i].instanceId === id) return insts[i];
+      return null;
+    }
+
+    // ---------- визуальные позиции и гуляние ----------
+
+    function newVisual(inst) {
+      return { x: inst.x, y: inst.y, tx: inst.x, ty: inst.y, wait: 0.8, homeX: inst.x, homeY: inst.y };
+    }
+
+    function ensureVisual(inst) {
+      var v = visuals[inst.instanceId];
+      if (!v) {
+        v = visuals[inst.instanceId] = newVisual(inst);
+      }
+      return v;
+    }
+
+    function syncVisualsWithState(insts, snapAll) {
+      if (!Array.isArray(insts)) insts = Placement.getInstances(state);
+      var seen = {};
+      insts.forEach(function (inst) {
+        seen[inst.instanceId] = true;
+        var v = visuals[inst.instanceId];
+        if (!v || snapAll || v.homeX !== inst.x || v.homeY !== inst.y) {
+          visuals[inst.instanceId] = newVisual(inst);
+        }
+      });
+      Object.keys(visuals).forEach(function (id) {
+        if (!seen[id]) delete visuals[id];
+      });
+    }
+
+    function resetVisualsToState() {
+      syncVisualsWithState(Placement.getInstances(state), true);
+    }
+
+    function zoneHasAnimals(zoneId) {
+      if (zoneId === "pen") return true;
+      var insts = Placement.getInstances(state, zoneId);
+      for (var i = 0; i < insts.length; i++) if (insts[i].kind === "animal") return true;
+      return false;
+    }
+
+    function wanderActive() {
+      if (mode !== "pen" && mode !== "zone") return false;
+      if (edit || dragging || downInfo) return false;
+      if (isReducedMotion()) return false;
+      if (typeof document !== "undefined" && document.hidden) return false;
+      if (mode === "zone" && !zoneHasAnimals(currentZoneId)) return false;
+      return true;
+    }
+
+    function wanderPolygon() {
+      if (mode === "zone") {
+        var z = zoneDef(currentZoneId);
+        if (z && z.roamArea && z.roamArea.length) return z.roamArea;
+      }
+      return map.roamArea;
+    }
+
+    function pickWanderTarget(v, poly) {
+      if (!poly) poly = wanderPolygon();
+      for (var k = 0; k < 14; k++) {
+        var ang = Math.random() * Math.PI * 2;
+        var rad = 0.035 + Math.random() * 0.07;
+        var nx = v.x + Math.cos(ang) * rad;
+        var ny = v.y + Math.sin(ang) * rad * 0.75;
+        if (nx > 0 && nx < 1 && ny > 0 && ny < 1 && map.isInPolygon({ x: nx, y: ny }, poly)) {
+          v.tx = nx;
+          v.ty = ny;
+          return;
+        }
+      }
+      v.tx = v.x;
+      v.ty = v.y;
+    }
+
+    function updateWander(dt) {
+      var zid = mode === "zone" ? currentZoneId : "pen";
+      var insts = Placement.getInstances(state, zid);
+      if (!wanderActive()) {
+        insts.forEach(function (inst) {
+          if (inst.kind !== "animal") return;
+          var v = ensureVisual(inst);
+          if (v.homeX !== inst.x || v.homeY !== inst.y) {
+            visuals[inst.instanceId] = newVisual(inst);
+          } else {
+            v.x = inst.x;
+            v.y = inst.y;
+            v.tx = inst.x;
+            v.ty = inst.y;
+          }
+        });
+        return;
+      }
+      if (!(dt > 0)) return;
+      var poly = wanderPolygon();
+      insts.forEach(function (inst) {
+        if (inst.kind !== "animal") return;
+        var v = ensureVisual(inst);
+        if (v.wait > 0) {
+          v.wait -= dt;
+          return;
+        }
+        var dx = v.tx - v.x, dy = v.ty - v.y;
+        var d = Math.sqrt(dx * dx + dy * dy);
+        if (d < 0.006) {
+          pickWanderTarget(v, poly);
+          v.wait = 0.6 + Math.random() * 1.6;
+          return;
+        }
+        var step = WANDER_SPEED * dt;
+        if (step > d) step = d;
+        v.x += dx / d * step;
+        v.y += dy / d * step;
+      });
+    }
+
+    // ---------- рисование: служебное ----------
+
+    function rr(x, y, w, h, r) {
+      r = Math.max(0, Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2));
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function wrapLines(text, maxWidth, font) {
+      try { ctx.font = font; } catch (err) { return [text]; }
+      var words = String(text).split(/\s+/);
+      var lines = [];
+      var cur = "";
+      for (var i = 0; i < words.length; i++) {
+        var test = cur ? cur + " " + words[i] : words[i];
+        var w = 0;
+        try { w = ctx.measureText(test).width; } catch (err2) { w = 0; }
+        if (cur && w > maxWidth) {
+          lines.push(cur);
+          cur = words[i];
+        } else {
+          cur = test;
+        }
+      }
+      if (cur) lines.push(cur);
+      return lines.length ? lines : [text];
+    }
+
+    function drawHint() {
+      if (!hint || nowMs() >= hint.until) return;
+      ctx.save();
+      var fs = clampNum(Math.min(cssW, cssH) * 0.035, 13, 20);
+      var maxW = Math.max(80, cssW - 32);
+      var tw = 0;
+      try {
+        ctx.font = "700 " + fs + "px " + FONT;
+        tw = ctx.measureText(hint.text).width;
+        while (tw > maxW - 28 && fs > 10) {
+          fs -= 1;
+          ctx.font = "700 " + fs + "px " + FONT;
+          tw = ctx.measureText(hint.text).width;
+        }
+      } catch (err) { tw = maxW - 40; }
+      var w = Math.min(maxW, tw + 32);
+      var h = fs + 20;
+      var x = (cssW - w) / 2;
+      var y = cssH - h - 16;
+      ctx.fillStyle = "rgba(56, 40, 22, 0.88)";
+      rr(x, y, w, h, h / 2);
+      ctx.fill();
+      ctx.fillStyle = "#fff8e6";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(hint.text, cssW / 2, y + h / 2, maxW - 16);
+      ctx.restore();
+    }
+
+    function showHint(text) {
+      hint = { text: String(text), until: nowMs() + HINT_MS };
+      if (hintTimer != null && typeof clearTimeout === "function") clearTimeout(hintTimer);
+      hintTimer = null;
+      if (typeof setTimeout === "function") {
+        hintTimer = setTimeout(function () {
+          hintTimer = null;
+          if (destroyed) return;
+          hint = null;
+          draw();
+        }, HINT_MS + 40);
+      }
+    }
+
+    // ---------- рисование: обзор ----------
+
+    function isZoneOpen(z) {
+      var unlocked = state && Array.isArray(state.unlockedZones) ? state.unlockedZones : ["home", "pen", "well"];
+      return unlocked.indexOf(z.id) >= 0;
+    }
+
+    function overviewSubtitle(z, open) {
+      if (open) return z.id === "pen" ? "Открыто — нажми!" : "Открыто";
+      return "Закрыто";
+    }
+
+    function drawOverview() {
+      var L = overviewLayout();
+      var W = L.w, H = L.h;
+      ctx.save();
+      // тёплый луг на всю площадь карты (без внешних полей)
+      ctx.fillStyle = "#cfe3ae";
+      ctx.fillRect(0, 0, W, H);
+      try {
+        var grad = ctx.createLinearGradient(0, 0, 0, H);
+        grad.addColorStop(0, "#dcebc0");
+        grad.addColorStop(0.55, "#cfe3ae");
+        grad.addColorStop(1, "#c1d89a");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+        // мягкие пятна травы (детерминированно)
+        for (var b = 0; b < 16; b++) {
+          var fx = ((b * 0.6180339887) % 1) * W;
+          var fy = ((b * 0.3819660113 + 0.17) % 1) * H;
+          var fr = Math.max(8, Math.min(L.cellW, L.cellH) * (0.9 + (b % 3) * 0.35));
+          ctx.fillStyle = b % 2 ? "rgba(255, 255, 255, 0.12)" : "rgba(110, 150, 80, 0.10)";
+          ctx.beginPath();
+          ctx.ellipse(fx, fy, fr * 1.7, fr * 0.9, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } catch (err) {}
+
+      // лёгкая сетка 12×16 на всю площадь
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+      ctx.lineWidth = 1;
+      for (var c = 1; c < 12; c++) {
+        ctx.beginPath();
+        ctx.moveTo(c * L.cellW, 0);
+        ctx.lineTo(c * L.cellW, H);
+        ctx.stroke();
+      }
+      for (var r = 1; r < 16; r++) {
+        ctx.beginPath();
+        ctx.moveTo(0, r * L.cellH);
+        ctx.lineTo(W, r * L.cellH);
+        ctx.stroke();
+      }
+      // аллея c4-5, r13-15
+      var ax = 4 * L.cellW, ay = 13 * L.cellH, aw = 2 * L.cellW, ah = 3 * L.cellH;
+      ctx.fillStyle = "#ead9b5";
+      rr(ax, ay, aw, ah, Math.min(aw, ah) * 0.25);
+      ctx.fill();
+
+      var gap = Math.max(2, Math.min(L.cellW, L.cellH) * 0.055);
+      var unit = Math.min(L.cellW, L.cellH);
+
+      OVERVIEW_ZONES.forEach(function (z) {
+        var open = isZoneOpen(z);
+        var x = z.c0 * L.cellW + gap;
+        var y = z.r0 * L.cellH + gap;
+        var w = (z.c1 - z.c0 + 1) * L.cellW - gap * 2;
+        var h = (z.r1 - z.r0 + 1) * L.cellH - gap * 2;
+        var rad = Math.min(w, h) * 0.12;
+        var isPen = z.id === "pen";
+        ctx.save();
+        ctx.fillStyle = open ? z.color : "#b7c1a5";
+        rr(x, y, w, h, rad);
+        ctx.fill();
+        if (!open) {
+          ctx.fillStyle = "rgba(247, 247, 240, 0.5)";
+          rr(x, y, w, h, rad);
+          ctx.fill();
+        }
+        if (isPen && open) {
+          ctx.fillStyle = "rgba(255, 214, 102, 0.22)";
+          rr(x, y, w, h, rad);
+          ctx.fill();
+        }
+        ctx.lineWidth = isPen && open ? Math.max(3, unit * 0.08) : Math.max(1.5, unit * 0.025);
+        ctx.strokeStyle = isPen && open ? "#ffb703" : "rgba(90, 70, 40, 0.35)";
+        rr(x, y, w, h, rad);
+        ctx.stroke();
+
+        // подписи внутри зоны: название + короткий статус, с подгонкой под размер
+        var pad = Math.max(3, Math.min(w, h) * 0.07);
+        var maxW = Math.max(14, w - pad * 2);
+        var maxH = Math.max(10, h - pad * 2);
+        var sub = overviewSubtitle(z, open);
+        var titleFs = clampNum(Math.min(w, h) * 0.3, 9, 30);
+        var subFs = clampNum(titleFs * 0.62, 8, 15);
+        var lines = [];
+        var sLines = [];
+        var gapLines = 2;
+        var totalH = 0;
+        for (var attempt = 0; attempt < 18; attempt++) {
+          var titleFont = "700 " + titleFs + "px " + FONT;
+          var subFont = "600 " + subFs + "px " + FONT;
+          lines = wrapLines(z.title, maxW, titleFont);
+          sLines = wrapLines(sub, maxW, subFont);
+          gapLines = Math.max(2, titleFs * 0.12);
+          totalH = lines.length * titleFs * 1.12 + gapLines + sLines.length * subFs * 1.25;
+          if (totalH <= maxH && lines.length <= 3 && sLines.length <= 2) break;
+          if (titleFs <= 8 && subFs <= 7) break;
+          titleFs = Math.max(8, titleFs - 1);
+          subFs = Math.max(7, Math.min(subFs, titleFs * 0.62));
+        }
+        var maxTitleLines = Math.max(1, Math.floor((maxH - gapLines - sLines.length * subFs * 1.25) / (titleFs * 1.12)));
+        if (lines.length > maxTitleLines) lines = lines.slice(0, maxTitleLines);
+        if (sLines.length > 2) sLines = sLines.slice(0, 2);
+        totalH = lines.length * titleFs * 1.12 + gapLines + sLines.length * subFs * 1.25;
+
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        var cy = y + h / 2 - totalH / 2;
+        ctx.fillStyle = open ? "#3b3020" : "#666a5c";
+        ctx.font = "700 " + titleFs + "px " + FONT;
+        lines.forEach(function (ln) {
+          ctx.fillText(ln, x + w / 2, cy + titleFs * 0.56, maxW);
+          cy += titleFs * 1.12;
+        });
+        if (sLines.length) {
+          cy += gapLines;
+          ctx.font = "600 " + subFs + "px " + FONT;
+          ctx.fillStyle = open ? "#2f6b2a" : "#6a6e5e";
+          sLines.forEach(function (ln) {
+            ctx.fillText(ln, x + w / 2, cy + subFs * 0.56, maxW);
+            cy += subFs * 1.25;
+          });
+        }
+        ctx.restore();
+      });
+      ctx.restore();
+      drawHint();
+    }
+
+    // ---------- рисование: загон ----------
+
+    function drawPenPlaceholder() {
+      var W = cssW, H = cssH;
+      var sky = ctx.createLinearGradient(0, 0, 0, H * 0.42);
+      sky.addColorStop(0, "#a9d6f0");
+      sky.addColorStop(1, "#e9f3d8");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, H * 0.42);
+      var grass = ctx.createLinearGradient(0, H * 0.3, 0, H);
+      grass.addColorStop(0, "#9cc96e");
+      grass.addColorStop(1, "#6ea54a");
+      ctx.fillStyle = grass;
+      ctx.fillRect(0, H * 0.38, W, H * 0.62);
+      // забор
+      ctx.fillStyle = "#b98a5a";
+      var fy = H * 0.33;
+      ctx.fillRect(0, fy, W, Math.max(4, H * 0.012));
+      ctx.fillRect(0, fy + H * 0.05, W, Math.max(4, H * 0.012));
+      for (var x = W * 0.05; x < W; x += W * 0.075) {
+        ctx.fillRect(x, fy - H * 0.02, Math.max(5, W * 0.012), H * 0.1);
+      }
+      // навес справа
+      ctx.fillStyle = "#8a5a33";
+      ctx.fillRect(W * 0.62, H * 0.18, W * 0.3, H * 0.2);
+      ctx.fillStyle = "#7a3f2c";
+      ctx.beginPath();
+      ctx.moveTo(W * 0.6, H * 0.2);
+      ctx.lineTo(W * 0.77, H * 0.07);
+      ctx.lineTo(W * 0.94, H * 0.2);
+      ctx.closePath();
+      ctx.fill();
+      // земляная тропка
+      ctx.fillStyle = "rgba(205, 160, 96, 0.55)";
+      ctx.beginPath();
+      ctx.ellipse(W * 0.56, H * 0.62, W * 0.2, H * 0.09, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // цветы на переднем плане
+      ctx.fillStyle = "#fff7e0";
+      for (var i = 0; i < 10; i++) {
+        var fx = W * (0.06 + i * 0.095);
+        var fyy = H * (0.86 + (i % 3) * 0.04);
+        ctx.beginPath();
+        ctx.arc(fx, fyy, Math.max(2, W * 0.004), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawSlotLabel(rect, text, bright) {
+      if (!text) return;
+      ctx.save();
+      var fs = clampNum(Math.min(cssW, cssH) * 0.026, 11, 16);
+      ctx.font = "700 " + fs + "px " + FONT;
+      var tw = 0;
+      try { tw = ctx.measureText(text).width; } catch (err) { tw = text.length * fs * 0.6; }
+      var w = tw + 16;
+      var h = fs + 10;
+      var x = clampNum(rect.x + rect.w / 2 - w / 2, 4, Math.max(4, cssW - w - 4));
+      var y = Math.min(cssH - h - 4, rect.y + rect.h + 5);
+      ctx.fillStyle = bright ? "rgba(56, 40, 22, 0.86)" : "rgba(56, 40, 22, 0.55)";
+      rr(x, y, w, h, h / 2);
+      ctx.fill();
+      ctx.fillStyle = bright ? "#fff3c4" : "#f2ead6";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, x + w / 2, y + h / 2 + 0.5);
+      ctx.restore();
+    }
+
+    function drawAnchors(insts) {
+      var selected = null;
+      for (var i = 0; i < insts.length; i++) if (insts[i].instanceId === selectedId) selected = insts[i];
+      var selDef = selected ? map.sprites[selected.itemId] : null;
+      map.anchors.forEach(function (a) {
+        var rect = anchorRectPx(a);
+        var occ = null;
+        insts.forEach(function (it) {
+          if (it.slotId === a.id && it.instanceId !== selectedId) occ = it;
+        });
+        var compatible = !!(selDef && selDef.kind === "anchor" && a.accepts.indexOf(selDef.accepts) >= 0);
+        var rad = Math.min(rect.h / 2, 18);
+        ctx.save();
+        if (compatible && !occ) {
+          ctx.fillStyle = "rgba(255, 214, 102, 0.45)";
+          ctx.strokeStyle = "#ffb703";
+          ctx.lineWidth = Math.max(3, viewRect.s * 4);
+          rr(rect.x, rect.y, rect.w, rect.h, rad);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+          drawSlotLabel(rect, map.slotLabel[a.id] || a.label || a.id, true);
+          return;
+        }
+        if (!occ) {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.20)";
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.78)";
+          ctx.lineWidth = Math.max(2, viewRect.s * 2.5);
+          try { ctx.setLineDash([Math.max(6, viewRect.s * 8), Math.max(5, viewRect.s * 6)]); } catch (err) {}
+          rr(rect.x, rect.y, rect.w, rect.h, rad);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+          if (!selDef) drawSlotLabel(rect, map.slotLabel[a.id] || a.label || a.id, false);
+          return;
+        }
+        if (compatible) {
+          ctx.fillStyle = "rgba(120, 90, 70, 0.16)";
+          ctx.strokeStyle = "rgba(120, 90, 70, 0.45)";
+          ctx.lineWidth = 2;
+          try { ctx.setLineDash([6, 6]); } catch (err2) {}
+          rr(rect.x, rect.y, rect.w, rect.h, rad);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      });
+    }
+
+    // ---------- рисование: любая зона ----------
+
+    function drawZonePlaceholder(zone) {
+      var W = cssW, H = cssH;
+      try {
+        var sky = ctx.createLinearGradient(0, 0, 0, H * 0.42);
+        sky.addColorStop(0, "#a9d6f0");
+        sky.addColorStop(1, "#e9f3d8");
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H * 0.42);
+        var grass = ctx.createLinearGradient(0, H * 0.3, 0, H);
+        grass.addColorStop(0, "#9cc96e");
+        grass.addColorStop(1, "#6ea54a");
+        ctx.fillStyle = grass;
+        ctx.fillRect(0, H * 0.38, W, H * 0.62);
+      } catch (err) {
+        ctx.fillStyle = "#8fb968";
+        ctx.fillRect(0, 0, W, H);
+      }
+      // мягкий холм и забор
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+      ctx.beginPath();
+      ctx.ellipse(W * 0.28, H * 0.5, W * 0.34, H * 0.16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#b98a5a";
+      var fy = H * 0.42;
+      ctx.fillRect(0, fy, W, Math.max(4, H * 0.012));
+      for (var x = W * 0.05; x < W; x += W * 0.09) {
+        ctx.fillRect(x, fy - H * 0.02, Math.max(5, W * 0.012), H * 0.07);
+      }
+      ctx.restore();
+      if (zone) {
+        ctx.save();
+        var cx = W * 0.5, cy = H * 0.56;
+        var fs = clampNum(Math.min(W, H) * 0.075, 18, 46);
+        var fs2 = clampNum(fs * 0.42, 11, 18);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        var title = (zone.emoji ? zone.emoji + " " : "") + (zone.name || zone.id);
+        ctx.font = "800 " + fs + "px " + FONT;
+        ctx.fillStyle = "rgba(56, 40, 22, 0.72)";
+        ctx.fillText(title, cx, cy, W - 40);
+        ctx.font = "600 " + fs2 + "px " + FONT;
+        ctx.fillStyle = "rgba(56, 40, 22, 0.55)";
+        ctx.fillText(zone.subtitle || zone.baseLabel || "Зона фермы", cx, cy + fs * 0.78, W - 48);
+        ctx.restore();
+      }
+    }
+
+    // Метаданные шапки зоны без отрисовки на canvas: заголовок и уровень показывает DOM-панель.
+    function drawZoneHeader(zone) {
+      if (!zone) return { w: 0, h: 0, x: 0, y: 0, level: null, text: "" };
+      var lv = computeZoneLevel(zone.id);
+      var pad = clampNum(cssW * 0.014, 8, 14);
+      var fsTitle = clampNum(Math.min(cssW, cssH) * 0.036, 13, 22);
+      var fsSub = clampNum(fsTitle * 0.72, 10, 16);
+      var title = (zone.emoji ? zone.emoji + " " : "") + (zone.name || zone.id);
+      var levelText = "Уровень зоны " + lv.level + " из " + lv.max;
+      var tw = title.length * fsTitle * 0.6;
+      var lw = levelText.length * fsSub * 0.55;
+      var maxW = Math.max(80, cssW - 20);
+      var w = Math.min(maxW, Math.max(tw, lw) + pad * 2 + 6);
+      var h = fsTitle + fsSub + pad * 1.6 + 6;
+      return { w: w, h: h, x: 10, y: 10, level: lv, text: levelText };
+    }
+
+    function drawBadgePill(cx, cy, text, kind, maxWidth, placed, icon) {
+      var fs = clampNum(Math.min(cssW, cssH) * 0.03, 11, 17);
+      var font = "700 " + fs + "px " + FONT;
+      ctx.save();
+      var display = icon ? (icon + " " + text) : String(text);
+      try { ctx.font = font; } catch (err) {}
+      var tw = 0;
+      try { tw = ctx.measureText(display).width; } catch (err2) { tw = display.length * fs * 0.6; }
+      if (maxWidth && tw > maxWidth - 26) {
+        while (tw > maxWidth - 26 && fs > 9) {
+          fs -= 1;
+          font = "700 " + fs + "px " + FONT;
+          try { ctx.font = font; tw = ctx.measureText(display).width; } catch (err3) { tw = display.length * fs * 0.6; }
+        }
+      }
+      var padX = 9;
+      var dotR = Math.max(3, fs * 0.26);
+      var markerW = icon ? 0 : (dotR * 2 + 6);
+      var w = Math.min(maxWidth - 8, tw + padX * 2 + markerW);
+      var h = fs + 12;
+      var x = clampNum(cx - w / 2, 4, Math.max(4, cssW - w - 4));
+      var y0 = clampNum(cy - h / 2, 62, Math.max(62, cssH - h - 4));
+      var y = y0;
+      if (placed) {
+        var tries = [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6];
+        var bestY = y0, bestScore = Infinity;
+        for (var t = 0; t < tries.length; t++) {
+          var yy = y0 + tries[t] * (h + 4);
+          if (yy < 62 || yy > cssH - h - 4) continue;
+          var score = Math.abs(tries[t]) * 0.001;
+          for (var p = 0; p < placed.length; p++) {
+            var q = placed[p];
+            if (x < q.x + q.w + 4 && x + w + 4 > q.x && yy < q.y + q.h + 4 && yy + h + 4 > q.y) {
+              score += q.soft ? 1 : 100;
+            }
+          }
+          if (score < bestScore) { bestScore = score; bestY = yy; }
+        }
+        y = bestY;
+      }
+      var isAnimal = kind === "animal";
+      ctx.fillStyle = isAnimal ? "rgba(255, 243, 214, 0.95)" : "rgba(240, 247, 232, 0.95)";
+      ctx.strokeStyle = isAnimal ? "#c98a3a" : "#9a8a5c";
+      ctx.lineWidth = 2;
+      rr(x, y, w, h, h / 2);
+      ctx.fill();
+      ctx.stroke();
+      var textX = x + padX;
+      if (icon) {
+        ctx.fillStyle = "#4d2e12";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.font = font;
+        ctx.fillText(display, textX, y + h / 2 + 0.5, w - padX * 2);
+      } else {
+        ctx.fillStyle = isAnimal ? "#e8902e" : "#6f9c4a";
+        ctx.beginPath();
+        ctx.arc(x + padX + dotR, y + h / 2, dotR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#4d2e12";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.font = font;
+        ctx.fillText(display, x + padX + dotR * 2 + 4, y + h / 2 + 0.5, w - padX - dotR * 2 - 6);
+      }
+      ctx.restore();
+      if (placed) placed.push({ x: x, y: y, w: w, h: h });
+      return { x: x, y: y, w: w, h: h };
+    }
+
+    function collectZoneAnimalSprites(insts) {
+      var animals = [];
+      (insts || []).forEach(function (inst) {
+        if (inst && inst.kind === "animal") animals.push(inst);
+      });
+      var total = animals.length;
+      var shown = animals.slice(0, MAX_ZONE_ANIMALS);
+      var hidden = Math.max(0, total - shown.length);
+      return { animals: animals, shown: shown, hidden: hidden, total: total };
+    }
+
+    function drawHiddenPill(hidden) {
+      if (!(hidden > 0)) return;
+      var text = "ещё " + hidden;
+      ctx.save();
+      var fs = clampNum(Math.min(cssW, cssH) * 0.03, 12, 17);
+      ctx.font = "700 " + fs + "px " + FONT;
+      var tw = 0;
+      try { tw = ctx.measureText(text).width; } catch (err) { tw = text.length * fs * 0.6; }
+      var w = tw + 28, h = fs + 14;
+      var x = cssW - w - 10, y = cssH - h - 12;
+      ctx.fillStyle = "rgba(56, 40, 22, 0.86)";
+      rr(x, y, w, h, h / 2);
+      ctx.fill();
+      ctx.fillStyle = "#fff8e6";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, x + w / 2, y + h / 2 + 0.5);
+      ctx.restore();
+    }
+
+    function zoneAnimalMetrics(inst, p) {
+      var key = animalSpriteKeyFor(inst.itemId);
+      if (!key) return null;
+      var rec = ensureSpriteImage(key);
+      var gp = mapToPx(p.x, p.y);
+      var scale = viewRect.s;
+      var img = rec && rec.ready ? rec.img : null;
+      var ar = 1;
+      if (img && img.naturalWidth && img.naturalHeight) ar = img.naturalWidth / img.naturalHeight;
+      var h = 290 * scale;
+      var w = h * ar;
+      var maxW = 340 * scale;
+      if (w > maxW) { w = maxW; h = w / ar; }
+      // спрайт не должен выходить за края canvas по X (особенно у края roamArea на узком экране)
+      if (w >= cssW) gp.x = cssW / 2;
+      else gp.x = clampNum(gp.x, w / 2, cssW - w / 2);
+      var ax = 0.5, ay = 0.92;
+      return { key: key, rec: rec, gp: gp, w: w, h: h, x: gp.x - ax * w, y: gp.y - ay * h, scale: scale };
+    }
+
+    function drawZoneAnimal(inst, p) {
+      var mt = zoneAnimalMetrics(inst, p);
+      if (!mt) {
+        drawSpritePlaceholder({ kind: "animal" }, mapToPx(p.x, p.y).x - 30, mapToPx(p.x, p.y).y - 60, 60, 60);
+        return;
+      }
+      var w = mt.w, h = mt.h, x = mt.x, y = mt.y, gp = mt.gp;
+      lastSpriteMetrics[inst.instanceId] = { x: x, y: y, w: w, h: h, cx: gp.x, cy: gp.y };
+      ctx.save();
+      ctx.fillStyle = "rgba(40, 55, 25, 0.20)";
+      ctx.beginPath();
+      ctx.ellipse(gp.x, gp.y, w * 0.22, Math.max(2, h * 0.045), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      var img = mt.rec && mt.rec.ready ? mt.rec.img : null;
+      if (img) {
+        ctx.save();
+        try { ctx.drawImage(img, x, y, w, h); } catch (err) { drawSpritePlaceholder({ kind: "animal" }, x, y, w, h); }
+        ctx.restore();
+      } else {
+        drawSpritePlaceholder({ kind: "animal" }, x, y, w, h);
+      }
+    }
+
+    function drawZoneSprites(insts) {
+      var info = collectZoneAnimalSprites(insts);
+      if (!info.total) return info;
+      var pos = {};
+      insts.forEach(function (inst) {
+        if (inst.kind !== "animal") return;
+        var v = ensureVisual(inst);
+        pos[inst.instanceId] = { x: v.x, y: v.y };
+      });
+      var shown = info.shown.slice().sort(function (a, b) {
+        var pa = pos[a.instanceId], pb = pos[b.instanceId];
+        if (Math.abs(pa.y - pb.y) > 1e-9) return pa.y - pb.y;
+        return a.instanceId < b.instanceId ? -1 : (a.instanceId > b.instanceId ? 1 : 0);
+      });
+      lastSpriteMetrics = {};
+      shown.forEach(function (inst) {
+        drawZoneAnimal(inst, pos[inst.instanceId]);
+      });
+      return info;
+    }
+
+    function zoneUpgradePills(zone, insts) {
+      var grouped = {};
+      var order = [];
+      (insts || []).forEach(function (inst) {
+        if (!inst || inst.kind === "animal") return;
+        if (!grouped[inst.itemId]) {
+          grouped[inst.itemId] = { itemId: inst.itemId, count: 0, sx: 0, sy: 0 };
+          order.push(inst.itemId);
+        }
+        var g = grouped[inst.itemId];
+        g.count++;
+        g.sx += inst.x;
+        g.sy += inst.y;
+      });
+      return order.map(function (id) {
+        var g = grouped[id];
+        var label = shortNameFor(zone, id);
+        if (g.count > 1) label += " ×" + g.count;
+        var category = zone && zone.upgrades ? zone.upgrades[id] : null;
+        var icon = (F.Farm && typeof F.Farm.upgradeIcon === "function") ? F.Farm.upgradeIcon(category, "✨") : "✨";
+        return { itemId: id, label: label, count: g.count, x: g.sx / g.count, y: g.sy / g.count, icon: icon, category: category };
+      });
+    }
+
+    function drawZoneUpgradeBadges(zone, insts, headerInfo) {
+      var pills = zoneUpgradePills(zone, insts);
+      // подписи улучшений не наезжают на спрайты животных (например, «Мостик» на карасей в пруду)
+      var placed = [];
+      Object.keys(lastSpriteMetrics).forEach(function (id) {
+        var m = lastSpriteMetrics[id];
+        if (m && m.w > 0 && m.h > 0) placed.push({ x: m.x, y: m.y, w: m.w, h: m.h, soft: true });
+      });
+      pills.forEach(function (it) {
+        var pt = mapToPx(clampNum(it.x, 0, 1), clampNum(it.y, 0, 1));
+        var cy = pt.y - clampNum(cssH * 0.02, 6, 14);
+        if (headerInfo && pt.x < headerInfo.x + headerInfo.w + 20 && cy < headerInfo.y + headerInfo.h + 16) {
+          cy = headerInfo.y + headerInfo.h + 26;
+        }
+        drawBadgePill(pt.x, cy, it.label, "upgrade", cssW - 16, placed, it.icon);
+      });
+      return pills.length;
+    }
+
+    function drawZoneAnchors(zone, insts) {
+      if (!zone || !zone.anchors) return;
+      zone.anchors.forEach(function (a) {
+        var rect = anchorRectPx(a);
+        var occ = null;
+        insts.forEach(function (it) { if (it.slotId === a.id) occ = it; });
+        ctx.save();
+        ctx.fillStyle = occ ? "rgba(255, 214, 102, 0.32)" : "rgba(255, 255, 255, 0.18)";
+        ctx.strokeStyle = occ ? "#ffb703" : "rgba(255, 255, 255, 0.82)";
+        ctx.lineWidth = Math.max(2, viewRect.s * 2.5);
+        if (!occ) {
+          try { ctx.setLineDash([Math.max(6, viewRect.s * 8), Math.max(5, viewRect.s * 6)]); } catch (err) {}
+        }
+        rr(rect.x, rect.y, rect.w, rect.h, Math.min(rect.h / 2, 16));
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        drawSlotLabel(rect, a.label || (zone.slotLabel && zone.slotLabel[a.id]) || a.id, !!occ);
+      });
+    }
+
+    function drawZone() {
+      var zone = zoneDef(currentZoneId);
+      ctx.fillStyle = "#8fb968";
+      ctx.fillRect(0, 0, cssW, cssH);
+      var bg = getBgRec(currentZoneId);
+      var bgDrawn = false;
+      if (bg && bg.ready && bg.img) {
+        try {
+          ctx.drawImage(bg.img, viewRect.x, viewRect.y, viewRect.w, viewRect.h);
+          bgDrawn = true;
+        } catch (err) { bgDrawn = false; }
+      }
+      if (!bgDrawn) drawZonePlaceholder(zone || { id: currentZoneId, name: currentZoneId });
+
+      Placement.sync(state, currentZoneId);
+      var insts = Placement.getInstances(state, currentZoneId);
+      syncVisualsWithState(insts, false);
+      var drawOrder = ["background"];
+      var header = drawZoneHeader(zone);
+      var spriteInfo = drawZoneSprites(insts);
+      drawOrder.push("sprites");
+      drawZoneUpgradeBadges(zone, insts, header);
+      drawOrder.push("badges");
+      if (spriteInfo && spriteInfo.hidden > 0) drawHiddenPill(spriteInfo.hidden);
+      if (edit) {
+        drawZoneAnchors(zone, insts);
+        drawOrder.push("anchors");
+      }
+      drawOrder.push("header");
+      drawOrder.push("hint");
+      lastDrawOrder = drawOrder;
+      drawHint();
+    }
+
+    function drawSpritePlaceholder(def, x, y, w, h) {
+      if (def.kind === "animal") {
+        ctx.fillStyle = "#fff7e6";
+        ctx.strokeStyle = "#c9a876";
+        ctx.lineWidth = Math.max(2, w * 0.02);
+        ctx.beginPath();
+        ctx.ellipse(x + w * 0.56, y + h * 0.55, w * 0.36, h * 0.3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(x + w * 0.32, y + h * 0.38, w * 0.22, h * 0.2, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#f3d6b8";
+        ctx.beginPath();
+        ctx.ellipse(x + w * 0.3, y + h * 0.42, w * 0.11, h * 0.1, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#5b3a22";
+        ctx.beginPath();
+        ctx.arc(x + w * 0.27, y + h * 0.36, Math.max(1.5, w * 0.018), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x + w * 0.36, y + h * 0.36, Math.max(1.5, w * 0.018), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#8a5a33";
+        ctx.fillRect(x + w * 0.38, y + h * 0.8, w * 0.07, h * 0.14);
+        ctx.fillRect(x + w * 0.62, y + h * 0.8, w * 0.07, h * 0.14);
+        return;
+      }
+      if (def.accepts === "feeder") {
+        ctx.fillStyle = "#a06a3a";
+        ctx.strokeStyle = "#6d4523";
+        ctx.lineWidth = Math.max(2, w * 0.015);
+        rr(x + w * 0.08, y + h * 0.35, w * 0.84, h * 0.45, w * 0.06);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#e8902e";
+        ctx.beginPath();
+        ctx.arc(x + w * 0.35, y + h * 0.42, w * 0.08, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#7fb04e";
+        ctx.beginPath();
+        ctx.arc(x + w * 0.6, y + h * 0.4, w * 0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#8a5a33";
+        ctx.fillRect(x + w * 0.14, y + h * 0.78, w * 0.1, h * 0.16);
+        ctx.fillRect(x + w * 0.76, y + h * 0.78, w * 0.1, h * 0.16);
+        return;
+      }
+      if (def.accepts === "drinker") {
+        ctx.fillStyle = "#a06a3a";
+        ctx.strokeStyle = "#6d4523";
+        ctx.lineWidth = Math.max(2, w * 0.015);
+        rr(x + w * 0.06, y + h * 0.25, w * 0.88, h * 0.55, w * 0.08);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#6fb7e0";
+        rr(x + w * 0.14, y + h * 0.33, w * 0.72, h * 0.26, w * 0.05);
+        ctx.fill();
+        ctx.fillStyle = "#8a5a33";
+        ctx.fillRect(x + w * 0.14, y + h * 0.78, w * 0.12, h * 0.16);
+        ctx.fillRect(x + w * 0.74, y + h * 0.78, w * 0.12, h * 0.16);
+        return;
+      }
+      ctx.fillStyle = "#d9a45b";
+      ctx.strokeStyle = "#7a5226";
+      ctx.lineWidth = 2;
+      rr(x + w * 0.1, y + h * 0.2, w * 0.8, h * 0.6, w * 0.08);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    function spriteMetrics(inst, p) {
+      var def = map.sprites[inst.itemId];
+      if (!def) return null;
+      var gp = mapToPx(p.x, p.y);
+      var scale = viewRect.s;
+      var size = def.size || { w: 120, h: 120 };
+      var w = size.w * scale, h = size.h * scale;
+      var ax = def.anchor ? def.anchor[0] : 0.5;
+      var ay = def.anchor ? def.anchor[1] : 0.9;
+      return { def: def, gp: gp, scale: scale, w: w, h: h, x: gp.x - ax * w, y: gp.y - ay * h };
+    }
+
+    function drawItem(inst, p) {
+      var mt = spriteMetrics(inst, p);
+      if (!mt) return;
+      var def = mt.def;
+      var gp = mt.gp, w = mt.w, h = mt.h, x = mt.x, y = mt.y, scale = mt.scale;
+      var selected = edit && selectedId === inst.instanceId;
+      // мягкая тень на земле
+      ctx.save();
+      ctx.fillStyle = "rgba(40, 55, 25, 0.20)";
+      ctx.beginPath();
+      ctx.ellipse(gp.x, gp.y, w * (def.kind === "animal" ? 0.22 : 0.3), Math.max(3, h * 0.045), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      if (selected) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 196, 46, 0.95)";
+        ctx.lineWidth = Math.max(3, scale * 5);
+        rr(x - 9 * scale - 2, y - 9 * scale - 2, w + 18 * scale + 4, h + 18 * scale + 4, Math.max(10, 18 * scale));
+        ctx.stroke();
+        ctx.restore();
+      }
+      var imgRec = images[def.src];
+      ctx.save();
+      if (dragging && dragging.instanceId === inst.instanceId) ctx.globalAlpha = 0.92;
+      if (imgRec && imgRec.ready && imgRec.img) {
+        try {
+          ctx.drawImage(imgRec.img, x, y, w, h);
+        } catch (err) {
+          drawSpritePlaceholder(def, x, y, w, h);
+        }
+      } else {
+        drawSpritePlaceholder(def, x, y, w, h);
+      }
+      ctx.restore();
+      if (selected) {
+        ctx.save();
+        ctx.strokeStyle = "#ffb703";
+        ctx.lineWidth = Math.max(2, scale * 3.5);
+        ctx.beginPath();
+        ctx.ellipse(gp.x, gp.y, w * 0.24 + 6, Math.max(5, h * 0.06) + 3, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function drawDropPreview() {
+      if (!dragging) return;
+      ctx.save();
+      if (dragging.previewOk && dragging.previewSlot) {
+        var a = map.anchorsById[dragging.previewSlot];
+        if (a) {
+          var r = anchorRectPx(a);
+          ctx.fillStyle = "rgba(127, 194, 79, 0.35)";
+          ctx.strokeStyle = "#3d8b2f";
+          ctx.lineWidth = Math.max(3, viewRect.s * 4);
+          rr(r.x, r.y, r.w, r.h, Math.min(r.h / 2, 18));
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else if (dragging.previewOk) {
+        var gp = mapToPx(dragging.previewX, dragging.previewY);
+        ctx.strokeStyle = "rgba(63, 139, 47, 0.85)";
+        ctx.lineWidth = Math.max(2, viewRect.s * 3);
+        ctx.beginPath();
+        ctx.ellipse(gp.x, gp.y, 44 * viewRect.s, 18 * viewRect.s, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        var gp2 = mapToPx(dragging.previewX, dragging.previewY);
+        ctx.strokeStyle = "rgba(150, 90, 60, 0.55)";
+        ctx.lineWidth = Math.max(2, viewRect.s * 3);
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.ellipse(gp2.x, gp2.y, 40 * viewRect.s, 16 * viewRect.s, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function computeVisualPositions(insts) {
+      var out = {};
+      insts.forEach(function (inst) {
+        var v = ensureVisual(inst);
+        if (dragging && dragging.instanceId === inst.instanceId) {
+          out[inst.instanceId] = { x: dragging.previewX, y: dragging.previewY };
+        } else {
+          out[inst.instanceId] = { x: v.x, y: v.y };
+        }
+      });
+      return out;
+    }
+
+    function drawPen() {
+      ctx.fillStyle = "#8fb968";
+      ctx.fillRect(0, 0, cssW, cssH);
+      var bg = getBgRec("pen");
+      if (bg && bg.ready && bg.img) {
+        try { ctx.drawImage(bg.img, viewRect.x, viewRect.y, viewRect.w, viewRect.h); } catch (err) { drawPenPlaceholder(); }
+      } else {
+        drawPenPlaceholder();
+      }
+
+      var insts = Placement.getInstances(state, "pen");
+      syncVisualsWithState(insts, false);
+
+      var pos = computeVisualPositions(insts);
+      var order = insts.slice().sort(function (a, b) {
+        var pa = pos[a.instanceId], pb = pos[b.instanceId];
+        if (Math.abs(pa.y - pb.y) > 1e-9) return pa.y - pb.y;
+        return a.instanceId < b.instanceId ? -1 : (a.instanceId > b.instanceId ? 1 : 0);
+      });
+      var dragged = null;
+      order.forEach(function (inst) {
+        if (dragging && dragging.instanceId === inst.instanceId) { dragged = inst; return; }
+        drawItem(inst, pos[inst.instanceId]);
+      });
+      if (dragging) drawDropPreview();
+      if (dragged) drawItem(dragged, pos[dragged.instanceId]);
+      // подсветка и подписи якорей — поверх спрайтов, чтобы «Кормушка 1/2» и «Поилка» читались
+      var drawOrder = ["background", "sprites"];
+      if (edit) {
+        drawAnchors(insts);
+        drawOrder.push("anchors");
+      }
+      drawZoneHeader(zoneDef("pen"));
+      drawOrder.push("header");
+      drawOrder.push("hint");
+      lastDrawOrder = drawOrder;
+      drawHint();
+    }
+
+    function draw() {
+      if (destroyed) return;
+      if (!ctx) return;
+      var t = nowMs();
+      var dt = lastTs ? Math.min(0.05, Math.max(0, (t - lastTs) / 1000)) : 0;
+      lastTs = t;
+      try {
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, cssW, cssH);
+        if (mode === "overview") {
+          drawOverview();
+        } else if (mode === "pen") {
+          updateWander(dt);
+          drawPen();
+        } else {
+          updateWander(dt);
+          drawZone();
+        }
+        ctx.restore();
+      } catch (err) {
+        try { ctx.restore(); } catch (e2) {}
+        pushDiag(err);
+      }
+    }
+
+    // ---------- цикл анимации ----------
+
+    function shouldAnimate() {
+      if (typeof document !== "undefined" && document.hidden) return false;
+      if (destroyed || edit || dragging || isReducedMotion()) return false;
+      if (typeof requestAnimationFrame !== "function") return false;
+      if (mode === "pen") return true;
+      if (mode === "zone") return zoneHasAnimals(currentZoneId);
+      return false;
+    }
+
+    function stopLoop() {
+      if (rafId == null) return;
+      try {
+        if (rafKind === "raf" && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+        else if (rafKind === "timeout" && typeof clearTimeout === "function") clearTimeout(rafId);
+      } catch (err) {}
+      rafId = null;
+      rafKind = null;
+    }
+
+    function onFrame() {
+      rafId = null;
+      rafKind = null;
+      if (destroyed) return;
+      draw();
+      if (shouldAnimate()) startLoop();
+    }
+
+    function startLoop() {
+      if (destroyed || rafId != null || !shouldAnimate()) return;
+      if (typeof requestAnimationFrame === "function") {
+        rafKind = "raf";
+        rafId = requestAnimationFrame(onFrame);
+      } else if (typeof setTimeout === "function") {
+        rafKind = "timeout";
+        rafId = setTimeout(onFrame, 16);
+      }
+    }
+
+    // ---------- выбор, перемещение, API ----------
+
+    function snapQueryPoint(inst, x, y) {
+      if (currentZoneId !== "pen") return { x: x, y: y };
+      var def = map.sprites[inst.itemId];
+      if (!def || def.kind !== "anchor") return { x: x, y: y };
+      var hits = map.anchors.filter(function (a) {
+        if (a.accepts.indexOf(def.accepts) < 0) return false;
+        return Math.abs(x - a.x) <= a.w / 2 + 0.004 && Math.abs(y - a.y) <= a.h / 2 + 0.004;
+      });
+      if (!hits.length) return { x: x, y: y };
+      var best = hits[0], bd = Infinity;
+      hits.forEach(function (a) {
+        var d = (a.x - x) * (a.x - x) + (a.y - y) * (a.y - y);
+        if (d < bd) { bd = d; best = a; }
+      });
+      return { x: best.x, y: best.y };
+    }
+
+    function select(id) {
+      if (id == null) {
+        selectedId = null;
+        draw();
+        return;
+      }
+      if (!findInstance(id)) {
+        selectedId = null;
+        return;
+      }
+      selectedId = id;
+      draw();
+    }
+
+    function moveSelectedTo(x, y) {
+      if (!selectedId) {
+        return { ok: false, reason: "no_selection", message: "Сначала выбери предмет" };
+      }
+      var inst = findInstance(selectedId);
+      if (!inst) {
+        selectedId = null;
+        return { ok: false, reason: "not_found", message: "Предмет не найден" };
+      }
+      if (!isNum(x) || !isNum(y)) {
+        return { ok: false, reason: "invalid", message: "Неверная позиция" };
+      }
+      if (x < 0 || x > 1 || y < 0 || y > 1) {
+        return { ok: false, reason: "bounds", message: "Это за пределами загона" };
+      }
+      var q = snapQueryPoint(inst, x, y);
+      var res = Placement.move(state, selectedId, q.x, q.y, currentZoneId);
+      if (res && res.ok) {
+        var v = ensureVisual(inst);
+        v.x = inst.x;
+        v.y = inst.y;
+        v.tx = inst.x;
+        v.ty = inst.y;
+        v.wait = 1.0;
+        v.homeX = inst.x;
+        v.homeY = inst.y;
+        persist();
+      } else {
+        showHint((res && res.message) || "Сюда не получится поставить");
+      }
+      draw();
+      return res;
+    }
+
+    function cancelDrag() {
+      var d = dragging;
+      dragging = null;
+      downInfo = null;
+      if (d) {
+        var inst = findInstance(d.instanceId);
+        if (inst) {
+          var v = ensureVisual(inst);
+          v.x = inst.x;
+          v.y = inst.y;
+          v.tx = inst.x;
+          v.ty = inst.y;
+          v.wait = 0.8;
+          v.homeX = inst.x;
+          v.homeY = inst.y;
+        }
+      }
+    }
+
+    function finishDrag() {
+      var d = dragging;
+      dragging = null;
+      downInfo = null;
+      if (!d) return;
+      var inst = findInstance(d.instanceId);
+      if (!inst) { draw(); return; }
+      var res = Placement.move(state, d.instanceId, d.previewX, d.previewY);
+      var v = ensureVisual(inst);
+      if (res && res.ok) {
+        v.x = inst.x;
+        v.y = inst.y;
+        v.tx = inst.x;
+        v.ty = inst.y;
+        v.wait = 1.0;
+        v.homeX = inst.x;
+        v.homeY = inst.y;
+        persist();
+      } else {
+        v.x = d.startX;
+        v.y = d.startY;
+        v.tx = d.startX;
+        v.ty = d.startY;
+        v.wait = 0.8;
+        v.homeX = inst.x;
+        v.homeY = inst.y;
+        showHint((res && res.message) || "Сюда не получится поставить");
+      }
+      draw();
+    }
+
+    // ---------- указатель ----------
+
+    function eventPoint(e) {
+      var rect = null;
+      try { rect = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null; } catch (err) { rect = null; }
+      var cw = rect && rect.width ? rect.width : 0;
+      var ch = rect && rect.height ? rect.height : 0;
+      var clientX = e && isNum(e.clientX) ? e.clientX : 0;
+      var clientY = e && isNum(e.clientY) ? e.clientY : 0;
+      var x = cw ? (clientX - rect.left) * (cssW / cw) : clientX;
+      var y = ch ? (clientY - rect.top) * (cssH / ch) : clientY;
+      return { x: x, y: y };
+    }
+
+    function capture(e) {
+      if (e && e.pointerId != null && canvas.setPointerCapture) {
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+    }
+
+    function releaseCapture(e) {
+      if (e && e.pointerId != null && canvas.releasePointerCapture) {
+        try {
+          if (!canvas.hasPointerCapture || canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+        } catch (err) {}
+      }
+    }
+
+    function hitTestInstances(insts, px, py) {
+      var pos = computeVisualPositions(insts);
+      var list = insts.slice().sort(function (a, b) {
+        var pa = pos[a.instanceId], pb = pos[b.instanceId];
+        if (Math.abs(pa.y - pb.y) > 1e-9) return pb.y - pa.y;
+        return a.instanceId > b.instanceId ? -1 : (a.instanceId < b.instanceId ? 1 : 0);
+      });
+      for (var i = 0; i < list.length; i++) {
+        var inst = list[i];
+        var mt = spriteMetrics(inst, pos[inst.instanceId]);
+        if (!mt) continue;
+        if (mt.def.kind === "animal") {
+          // M2-ревью №3: у животных хитбокс уже прямоугольника спрайта —
+          // эллипс по туловищу/ногам, чтобы не перехватывать тапы по соседнему лугу.
+          var cx = mt.gp.x, cy = mt.gp.y - mt.h * 0.28;
+          var rx = Math.max(6, mt.w * 0.27), ry = Math.max(6, mt.h * 0.33);
+          var ndx = (px - cx) / rx, ndy = (py - cy) / ry;
+          if (ndx * ndx + ndy * ndy <= 1) return inst;
+        } else if (px >= mt.x && px <= mt.x + mt.w && py >= mt.y && py <= mt.y + mt.h) {
+          return inst;
+        }
+      }
+      return null;
+    }
+
+    function handleOverviewTap(px, py) {
+      var L = overviewLayout();
+      if (!(L.cellW > 0) || !(L.cellH > 0)) return;
+      if (px < 0 || py < 0 || px >= L.w || py >= L.h) return;
+      var cellX = Math.floor(px / L.cellW);
+      var cellY = Math.floor(py / L.cellH);
+      if (cellX < 0) cellX = 0;
+      if (cellX > 11) cellX = 11;
+      if (cellY < 0) cellY = 0;
+      if (cellY > 15) cellY = 15;
+      for (var i = 0; i < OVERVIEW_ZONES.length; i++) {
+        var z = OVERVIEW_ZONES[i];
+        if (cellX >= z.c0 && cellX <= z.c1 && cellY >= z.r0 && cellY <= z.r1) {
+          var open = isZoneOpen(z);
+          if (open) {
+            if (z.id === "pen") {
+              if (onZoneOpen) {
+                try { onZoneOpen("pen"); } catch (errCb) { pushDiag(errCb); }
+              }
+              if (!destroyed) enterZone("pen");
+              return;
+            }
+            if (onZoneOpen) {
+              var opened = false;
+              try { onZoneOpen(z.id); opened = true; } catch (errCb2) { pushDiag(errCb2); }
+              if (opened && !destroyed) {
+                enterZone(z.id);
+                return;
+              }
+              draw();
+              return;
+            }
+            showHint("«" + z.title + "» открыто!");
+            draw();
+            return;
+          }
+          if (z.id === "pen") {
+            showHint("Загон ещё закрыт");
+          } else if (z.after) {
+            showHint("«" + z.title + "» откроется после раздела «" + z.after + "»");
+          } else {
+            showHint("«" + z.title + "» скоро появится");
+          }
+          draw();
+          return;
+        }
+      }
+      showHint("Это тропинка. Загляни в загон!");
+      draw();
+    }
+
+    function onPointerDown(e) {
+      if (destroyed) return;
+      if (e && e.button != null && e.button !== 0) return;
+      if (e && e.cancelable && e.preventDefault) {
+        try { e.preventDefault(); } catch (err) {}
+      }
+      var pt = eventPoint(e);
+      if (mode === "overview") {
+        downInfo = { pointerId: e ? e.pointerId : null, startX: pt.x, startY: pt.y, hitId: null, moved: false };
+        return;
+      }
+      if (mode !== "pen") return;
+      if (!edit) return;
+      var insts = Placement.getInstances(state, "pen");
+      var hit = hitTestInstances(insts, pt.x, pt.y);
+      var mp = pxToMap(pt.x, pt.y);
+      // M2-ревью №3: если уже выбран зверь и тап пришёлся по другому зверю,
+      // но далеко от его земли (лап/следа) — переносим выбранного, а не переключаем выбор.
+      if (hit && selectedId && selectedId !== hit.instanceId &&
+          map.isInPolygon(mp, map.roamArea)) {
+        var selInst = findInstance(selectedId);
+        var selDef = selInst ? map.sprites[selInst.itemId] : null;
+        var hitDef = map.sprites[hit.itemId];
+        if (selDef && selDef.kind === "animal" && hitDef && hitDef.kind === "animal") {
+          var hitMt = spriteMetrics(hit, { x: hit.x, y: hit.y });
+          if (hitMt) {
+            var hitGroundMap = pxToMap(hitMt.gp.x, hitMt.gp.y);
+            var gdx = mp.x - hitGroundMap.x, gdy = mp.y - hitGroundMap.y;
+            if (Math.sqrt(gdx * gdx + gdy * gdy) > 0.065) hit = null;
+          }
+        }
+      }
+      downInfo = {
+        pointerId: e ? e.pointerId : null,
+        startX: pt.x,
+        startY: pt.y,
+        startMapX: mp.x,
+        startMapY: mp.y,
+        hitId: hit ? hit.instanceId : null,
+        moved: false
+      };
+      if (hit) {
+        selectedId = hit.instanceId;
+        draw();
+      }
+      capture(e);
+    }
+
+    function onPointerMove(e) {
+      if (destroyed) return;
+      if (e && e.cancelable && e.preventDefault) {
+        try { e.preventDefault(); } catch (err) {}
+      }
+      var pt = eventPoint(e);
+      if (mode === "overview") {
+        if (downInfo) {
+          var ddx = pt.x - downInfo.startX, ddy = pt.y - downInfo.startY;
+          if (ddx * ddx + ddy * ddy > DRAG_THRESHOLD * DRAG_THRESHOLD) downInfo.moved = true;
+        }
+        return;
+      }
+      if (!downInfo) return;
+      if (mode !== "pen") return;
+      if (e && e.pointerId != null && downInfo.pointerId != null && e.pointerId !== downInfo.pointerId) return;
+      if (!dragging) {
+        if (downInfo.moved) return;
+        var dx = pt.x - downInfo.startX, dy = pt.y - downInfo.startY;
+        if (dx * dx + dy * dy < DRAG_THRESHOLD * DRAG_THRESHOLD) return;
+        downInfo.moved = true;
+        if (!downInfo.hitId) return;
+        var inst = findInstance(downInfo.hitId);
+        if (!inst) { downInfo = null; return; }
+        selectedId = inst.instanceId;
+        var v = ensureVisual(inst);
+        dragging = {
+          instanceId: inst.instanceId,
+          pointerId: e && e.pointerId != null ? e.pointerId : downInfo.pointerId,
+          grabDx: v.x - downInfo.startMapX,
+          grabDy: v.y - downInfo.startMapY,
+          startX: v.x,
+          startY: v.y,
+          curX: v.x,
+          curY: v.y,
+          previewX: v.x,
+          previewY: v.y,
+          previewSlot: null,
+          previewOk: true,
+          previewReason: null
+        };
+        stopLoop();
+      }
+      var mp = pxToMap(pt.x, pt.y);
+      var gx = clampNum(mp.x + dragging.grabDx, 0, 1);
+      var gy = clampNum(mp.y + dragging.grabDy, 0, 1);
+      var inst2 = findInstance(dragging.instanceId);
+      if (!inst2) { cancelDrag(); draw(); return; }
+      var q = snapQueryPoint(inst2, gx, gy);
+      var res = Placement.canPlace(state, dragging.instanceId, q.x, q.y);
+      dragging.curX = gx;
+      dragging.curY = gy;
+      if (res && res.ok) {
+        dragging.previewX = res.x;
+        dragging.previewY = res.y;
+        dragging.previewSlot = res.slotId || null;
+        dragging.previewOk = true;
+        dragging.previewReason = null;
+      } else {
+        dragging.previewX = gx;
+        dragging.previewY = gy;
+        dragging.previewSlot = null;
+        dragging.previewOk = false;
+        dragging.previewReason = res ? res.reason : "invalid";
+      }
+      draw();
+    }
+
+    function onPointerUp(e) {
+      if (destroyed) return;
+      if (mode === "overview") {
+        var hadDown = downInfo;
+        downInfo = null;
+        releaseCapture(e);
+        if (hadDown && !hadDown.moved) {
+          var ptOv = eventPoint(e);
+          handleOverviewTap(ptOv.x, ptOv.y);
+        }
+        return;
+      }
+      if (mode !== "pen") {
+        downInfo = null;
+        releaseCapture(e);
+        return;
+      }
+      if (downInfo && e && e.pointerId != null && downInfo.pointerId != null && e.pointerId !== downInfo.pointerId) return;
+      if (dragging) {
+        finishDrag();
+      } else if (downInfo && !downInfo.moved) {
+        var pt = eventPoint(e);
+        if (downInfo.hitId) {
+          selectedId = downInfo.hitId;
+          draw();
+        } else if (edit && selectedId) {
+          var mp = pxToMap(pt.x, pt.y);
+          moveSelectedTo(clampNum(mp.x, 0, 1), clampNum(mp.y, 0, 1));
+        }
+      }
+      downInfo = null;
+      releaseCapture(e);
+      startLoop();
+    }
+
+    function onPointerCancel(e) {
+      if (destroyed) return;
+      if (mode !== "overview" && mode !== "pen") {
+        downInfo = null;
+        releaseCapture(e);
+        return;
+      }
+      if (dragging) {
+        cancelDrag();
+        draw();
+      } else {
+        downInfo = null;
+      }
+      releaseCapture(e);
+      startLoop();
+    }
+
+    function onWindowResize() {
+      if (destroyed) return;
+      resize();
+      draw();
+    }
+
+    function onVisibilityChange() {
+      if (destroyed) return;
+      if (typeof document !== "undefined" && document.hidden) stopLoop();
+      else startLoop();
+    }
+
+    // ---------- публичные методы ----------
+
+    function enterZone(zoneId) {
+      if (destroyed) return false;
+      var zid = zoneId == null ? "pen" : String(zoneId);
+      var zone = zoneDef(zid);
+      if (!zone) {
+        showHint("Зона не найдена");
+        draw();
+        return false;
+      }
+      currentZoneId = zid;
+      mode = zid === "pen" ? "pen" : "zone";
+      edit = false;
+      selectedId = null;
+      dragging = null;
+      downInfo = null;
+      editSnapshot = null;
+      hint = null;
+      Placement.sync(state, zid);
+      if (zid === "pen") {
+        resetVisualsToState();
+      } else {
+        visuals = {};
+        ensureZoneBg(zid);
+        var zoneInsts = Placement.getInstances(state, zid);
+        zoneInsts.forEach(function (inst) {
+          if (inst.kind === "animal") ensureSpriteImage(animalSpriteKeyFor(inst.itemId));
+        });
+      }
+      resize();
+      draw();
+      if (zid === "pen" || shouldAnimate()) startLoop();
+      else stopLoop();
+      return true;
+    }
+
+    function enterPen() {
+      return enterZone("pen");
+    }
+
+    function exitToOverview() {
+      if (destroyed) return;
+      if (dragging) cancelDrag();
+      mode = "overview";
+      currentZoneId = "pen";
+      edit = false;
+      selectedId = null;
+      editSnapshot = null;
+      downInfo = null;
+      stopLoop();
+      draw();
+    }
+
+    function exitPen() {
+      exitToOverview();
+    }
+
+    function setEdit(on) {
+      if (destroyed) return;
+      on = !!on;
+      if (dragging) cancelDrag();
+      downInfo = null;
+      if (on === edit) return;
+      edit = on;
+      if (on) {
+        if (mode === "overview") {
+          currentZoneId = "pen";
+          mode = "pen";
+          Placement.sync(state, "pen");
+          resetVisualsToState();
+        }
+        editSnapshot = Placement.snapshot(state, currentZoneId);
+        selectedId = null;
+        if (mode === "pen") resetVisualsToState();
+        stopLoop();
+      } else {
+        selectedId = null;
+        editSnapshot = null;
+        if (mode === "pen") resetVisualsToState();
+        if (mode === "pen") startLoop();
+      }
+      draw();
+    }
+
+    function resetEdit() {
+      if (destroyed) return false;
+      if (dragging) cancelDrag();
+      downInfo = null;
+      var restored = false;
+      if (editSnapshot) {
+        Placement.restore(state, editSnapshot, currentZoneId);
+        restored = true;
+      }
+      Placement.sync(state, currentZoneId);
+      selectedId = null;
+      if (currentZoneId === "pen") resetVisualsToState();
+      persist();
+      draw();
+      return restored;
+    }
+
+    function autoArrange() {
+      if (destroyed) return null;
+      if (dragging) cancelDrag();
+      downInfo = null;
+      Placement.autoArrange(state, currentZoneId);
+      selectedId = null;
+      if (currentZoneId === "pen") resetVisualsToState();
+      persist();
+      draw();
+      return Placement.snapshot(state, currentZoneId);
+    }
+
+    function getSnapshot() {
+      return Placement.snapshot(state, currentZoneId);
+    }
+
+    function getEditSnapshot() {
+      if (!editSnapshot) return null;
+      return JSON.parse(JSON.stringify(editSnapshot));
+    }
+
+    function getDebugState() {
+      var zoneActive = mode !== "overview";
+      var zid = zoneActive ? currentZoneId : "pen";
+      var insts = Placement.getInstances(state, zid);
+      var zoneObj = zoneActive ? zoneDef(currentZoneId) : null;
+      var zoneItems = [];
+      var badgeInfo = { visible: 0, hidden: 0, total: 0 };
+      if (zoneActive && zoneObj) {
+        var built = buildZoneItems(zoneObj, insts);
+        zoneItems = built.items.map(function (it) {
+          return {
+            itemId: it.itemId,
+            kind: it.kind,
+            label: it.label,
+            count: it.count,
+            x: it.x,
+            y: it.y,
+            visible: true
+          };
+        });
+        badgeInfo = {
+          visible: zoneItems.length,
+          hidden: built.hidden,
+          total: built.total
+        };
+      }
+      var lv = zoneActive ? computeZoneLevel(currentZoneId) : null;
+      var zoneSpriteInfo = { total: 0, visible: 0, hidden: 0, ready: 0, drawn: [] };
+      if (zoneActive && zoneObj) {
+        var spInfo = collectZoneAnimalSprites(insts);
+        zoneSpriteInfo.total = spInfo.total;
+        zoneSpriteInfo.visible = spInfo.shown.length;
+        zoneSpriteInfo.hidden = spInfo.hidden;
+        spInfo.shown.forEach(function (inst) {
+          var skey = animalSpriteKeyFor(inst.itemId);
+          var srec = skey ? ensureSpriteImage(skey) : null;
+          var sready = !!(srec && srec.ready);
+          if (sready) zoneSpriteInfo.ready++;
+          var sm = lastSpriteMetrics[inst.instanceId] || null;
+          zoneSpriteInfo.drawn.push({
+            instanceId: inst.instanceId,
+            itemId: inst.itemId,
+            key: skey,
+            src: !!(srec && srec.src),
+            ready: sready,
+            x: sm ? sm.x : null,
+            y: sm ? sm.y : null,
+            w: sm ? sm.w : null,
+            h: sm ? sm.h : null
+          });
+        });
+      }
+      var anchorsList = zoneActive && zoneObj && zoneObj.anchors && zoneObj.anchors.length
+        ? zoneObj.anchors
+        : map.anchors;
+      var OL = overviewLayout();
+      var bgRec = zoneActive ? getBgRec(currentZoneId) : null;
+      var assetsDebug = {
+        background: !!(images["pen/background"] && images["pen/background"].ready),
+        romashka: !!(images["pen/romashka"] && images["pen/romashka"].ready),
+        ram: !!(images["pen/ram"] && images["pen/ram"].ready),
+        goat: !!(images["pen/goat"] && images["pen/goat"].ready),
+        feeder: !!(images["pen/feeder"] && images["pen/feeder"].ready),
+        drinker: !!(images["pen/drinker"] && images["pen/drinker"].ready),
+        zoneBackground: !!(bgRec && bgRec.ready)
+      };
+      Object.keys(images).forEach(function (k) {
+        if (k.indexOf("animal/") === 0) assetsDebug[k] = !!(images[k] && images[k].ready);
+      });
+      return {
+        mode: mode,
+        zoneId: zoneActive ? currentZoneId : null,
+        zoneName: zoneActive && zoneObj ? zoneObj.name : null,
+        zoneLevel: lv,
+        levelText: lv ? ("Уровень зоны " + lv.level + " из " + lv.max) : null,
+        items: zoneItems,
+        badges: badgeInfo,
+        zoneSprites: zoneSpriteInfo,
+        edit: edit,
+        selected: selectedId,
+        dragging: dragging ? {
+          instanceId: dragging.instanceId,
+          previewX: dragging.previewX,
+          previewY: dragging.previewY,
+          previewSlot: dragging.previewSlot,
+          previewOk: dragging.previewOk,
+          previewReason: dragging.previewReason
+        } : null,
+        hint: hint && nowMs() < hint.until ? hint.text : null,
+        hasSnapshot: !!editSnapshot,
+        drawOrder: lastDrawOrder.slice(),
+        size: {
+          w: cssW,
+          h: cssH,
+          dpr: dpr,
+          canvasWidth: canvas.width,
+          canvasHeight: canvas.height
+        },
+        viewRect: { x: viewRect.x, y: viewRect.y, w: viewRect.w, h: viewRect.h, s: viewRect.s },
+        overview: { x: OL.x, y: OL.y, w: OL.w, h: OL.h, s: OL.s, cell: OL.cell, cellW: OL.cellW, cellH: OL.cellH },
+        instances: insts.map(function (it) {
+          var v = visuals[it.instanceId];
+          return {
+            instanceId: it.instanceId,
+            itemId: it.itemId,
+            kind: it.kind,
+            x: it.x,
+            y: it.y,
+            slotId: it.slotId,
+            drawX: v ? v.x : it.x,
+            drawY: v ? v.y : it.y
+          };
+        }),
+        anchors: anchorsList.map(function (a) {
+          return {
+            id: a.id,
+            accepts: Array.isArray(a.accepts) ? a.accepts.slice() : [],
+            x: a.x,
+            y: a.y,
+            w: a.w,
+            h: a.h,
+            occupiedBy: occupiedBy(a.id, zid)
+          };
+        }),
+        assets: assetsDebug
+      };
+    }
+
+    function destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      stopLoop();
+      if (hintTimer != null && typeof clearTimeout === "function") {
+        try { clearTimeout(hintTimer); } catch (err) {}
+      }
+      hintTimer = null;
+      try {
+        canvas.removeEventListener("pointerdown", onPointerDown);
+        canvas.removeEventListener("pointermove", onPointerMove);
+        canvas.removeEventListener("pointerup", onPointerUp);
+        canvas.removeEventListener("pointercancel", onPointerCancel);
+      } catch (err2) {}
+      try {
+        if (typeof window !== "undefined" && window.removeEventListener) {
+          window.removeEventListener("resize", onWindowResize);
+        }
+      } catch (err3) {}
+      try {
+        if (typeof document !== "undefined" && document.removeEventListener) {
+          document.removeEventListener("visibilitychange", onVisibilityChange);
+        }
+      } catch (err6) {}
+      if (ro) {
+        try { ro.disconnect(); } catch (err4) {}
+        ro = null;
+      }
+      try {
+        if (canvas.style && canvas.style.touchAction != null) canvas.style.touchAction = "";
+      } catch (err5) {}
+      dragging = null;
+      downInfo = null;
+      visuals = {};
+    }
+
+    var api = {
+      enterZone: enterZone,
+      enterPen: enterPen,
+      exitToOverview: exitToOverview,
+      exitPen: exitPen,
+      setEdit: setEdit,
+      select: select,
+      getSnapshot: getSnapshot,
+      getEditSnapshot: getEditSnapshot,
+      resetEdit: resetEdit,
+      autoArrange: autoArrange,
+      moveSelectedTo: moveSelectedTo,
+      placeSelectedAt: moveSelectedTo,
+      resize: resize,
+      draw: draw,
+      destroy: destroy,
+      getDebugState: getDebugState
+    };
+
+    // ---------- инициализация ----------
+
+    loadImages();
+    try {
+      canvas.addEventListener("pointerdown", onPointerDown);
+      canvas.addEventListener("pointermove", onPointerMove);
+      canvas.addEventListener("pointerup", onPointerUp);
+      canvas.addEventListener("pointercancel", onPointerCancel);
+    } catch (err) {}
+    if (typeof window !== "undefined" && window.addEventListener) {
+      window.addEventListener("resize", onWindowResize);
+    }
+    try {
+      if (typeof document !== "undefined" && document.addEventListener) {
+        document.addEventListener("visibilitychange", onVisibilityChange);
+      }
+    } catch (errVis) {}
+    if (typeof ResizeObserver !== "undefined" && canvas.parentElement) {
+      try {
+        ro = new ResizeObserver(function () {
+          if (destroyed) return;
+          onWindowResize();
+        });
+        ro.observe(canvas.parentElement);
+      } catch (err) {
+        ro = null;
+      }
+    }
+    resize();
+    draw();
+
+    return api;
+  }
+
+  F.Farm.createView = createView;
+})(window.Ferma = window.Ferma || {});

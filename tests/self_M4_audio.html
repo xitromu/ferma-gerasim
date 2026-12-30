@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ферма Герасима — самопроверка M4-B (голос и звук)</title>
+  <style>
+    body { font-family: "Segoe UI", Arial, sans-serif; margin: 12px; background: #fbf7ee; color: #222; }
+    h1 { font-size: 18px; margin: 0 0 8px; }
+    #results { white-space: pre-wrap; word-break: break-word; font-size: 13px; line-height: 1.4; background: #fff; border: 1px solid #ddd; padding: 10px; border-radius: 8px; }
+  </style>
+  <script>
+    window.__selfErrors = [];
+    window.addEventListener("error", function (e) {
+      window.__selfErrors.push(String(e.message || e.error || "ошибка"));
+    });
+    window.addEventListener("unhandledrejection", function (ev) {
+      window.__selfErrors.push("unhandledrejection: " + String(ev && ev.reason));
+    });
+  </script>
+</head>
+<body>
+  <h1>Самопроверка M4-B: голос Герасима (Silero eugene), звуки Пирата (CC0) и F.Audio</h1>
+  <pre id="results" data-total="0" data-pass="0" data-fail="0" data-js-errors="0">Запуск…</pre>
+
+  <script src="../src/core/util.js"></script>
+  <script src="../src/content/lines.js"></script>
+  <script src="../src/audio/voice.js"></script>
+  <script src="../src/audio/dog.js"></script>
+  <script src="../src/audio/audio.js"></script>
+  <script src="tests_audio.js"></script>
+
+  <script>
+    (function () {
+      "use strict";
+      var pre = document.getElementById("results");
+      var tests = window.FermaTests || [];
+      var lines = [];
+      var pass = 0;
+      var fail = 0;
+      var errors = (window.__selfErrors || []).slice();
+
+      lines.push("Ферма Герасима — самопроверка M4-B");
+      lines.push("Тестов: " + tests.length);
+      lines.push("");
+
+      for (var i = 0; i < tests.length; i++) {
+        var t = tests[i];
+        try {
+          t.fn();
+          pass++;
+          lines.push("PASS " + t.name);
+        } catch (err) {
+          fail++;
+          var msg = err && err.message ? err.message : String(err);
+          lines.push("FAIL " + t.name + " — " + msg);
+        }
+      }
+
+      var late = (window.__selfErrors || []);
+      for (var k = errors.length; k < late.length; k++) errors.push(late[k]);
+
+      lines.push("");
+      lines.push("TOTAL=" + tests.length + " PASS=" + pass + " FAIL=" + fail + " JS_ERRORS=" + errors.length);
+      for (var j = 0; j < errors.length; j++) lines.push("JS_ERROR " + errors[j]);
+
+      pre.textContent = lines.join("\n");
+      pre.setAttribute("data-total", String(tests.length));
+      pre.setAttribute("data-pass", String(pass));
+      pre.setAttribute("data-fail", String(fail));
+      pre.setAttribute("data-js-errors", String(errors.length));
+      document.title = (fail === 0 && errors.length === 0 && tests.length > 0) ? "M4-B PASS" : "M4-B FAIL";
+    })();
+  </script>
+</body>
+</html>

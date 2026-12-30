@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ферма Герасима — тесты движков M1-C / M2-C</title>
+<link rel="stylesheet" href="../src/styles/engines.css">
+<style>
+  body { font-family: "Segoe UI", Arial, sans-serif; margin: 12px; background: #fbf7ee; color: #222; }
+  h1 { font-size: 18px; }
+  #results { white-space: pre-wrap; font-size: 14px; line-height: 1.45; background: #fff; border: 1px solid #ddd; padding: 10px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>Тесты движков M1-C / M2-C</h1>
+<pre id="results">Запуск...</pre>
+<script src="../src/engines/widgets.js"></script>
+<script src="../src/engines/engine_choice.js"></script>
+<script src="../src/engines/engine_multi.js"></script>
+<script src="../src/engines/engine_sequence.js"></script>
+<script src="../src/engines/engine_pairs.js"></script>
+<script src="../src/engines/exercise_ui.js"></script>
+<script src="tests_engines.js"></script>
+<script>
+(function () {
+  "use strict";
+  var out = document.getElementById("results");
+  var lines = [];
+  var pass = 0;
+  var fail = 0;
+  var jsErrors = [];
+
+  window.onerror = function (msg, src, line) {
+    jsErrors.push(String(msg) + (line ? " (строка " + line + ")" : ""));
+    return false;
+  };
+  window.addEventListener("unhandledrejection", function (ev) {
+    jsErrors.push("unhandledrejection: " + String(ev && ev.reason));
+  });
+
+  try {
+    var tests = window.FermaTests || [];
+    if (!tests.length) {
+      fail++;
+      lines.push("FAIL  тесты не зарегистрированы (window.FermaTests пуст)");
+    }
+    for (var i = 0; i < tests.length; i++) {
+      var t = tests[i];
+      try {
+        t.fn();
+        pass++;
+        lines.push("PASS  " + t.name);
+      } catch (e) {
+        fail++;
+        lines.push("FAIL  " + t.name + " — " + (e && e.message ? e.message : String(e)));
+      }
+      try {
+        var hosts = document.querySelectorAll(".fg-test-host");
+        for (var h = 0; h < hosts.length; h++) {
+          if (hosts[h].parentNode) hosts[h].parentNode.removeChild(hosts[h]);
+        }
+      } catch (e2) {}
+    }
+  } catch (e) {
+    fail++;
+    lines.push("FAIL  раннер: " + (e && e.message ? e.message : String(e)));
+  }
+
+  lines.push("");
+  lines.push("ИТОГ: всего=" + (pass + fail) + " PASS=" + pass + " FAIL=" + fail + " JS_ERRORS=" + jsErrors.length);
+  for (var j = 0; j < jsErrors.length; j++) lines.push("JS_ERROR: " + jsErrors[j]);
+  out.textContent = lines.join("\n");
+
+  document.documentElement.setAttribute("data-total", String(pass + fail));
+  document.documentElement.setAttribute("data-pass", String(pass));
+  document.documentElement.setAttribute("data-fail", String(fail));
+  document.documentElement.setAttribute("data-js-errors", String(jsErrors.length));
+})();
+</script>
+</body>
+</html>

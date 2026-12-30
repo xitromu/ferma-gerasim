@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Ферма Герасима — тесты M1-D (загон и расстановка)</title>
+<style>
+  body { margin: 16px; background: #faf6ec; color: #2f2a1f; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  #results { white-space: pre-wrap; word-break: break-word; margin: 0; padding: 12px; background: #fffdf6; border: 1px solid #e0d6bd; border-radius: 10px; font: 14px/1.45 Consolas, "Courier New", monospace; }
+</style>
+</head>
+<body>
+<h1>Тесты M1-D: загон и расстановка</h1>
+<pre id="results">Запуск...</pre>
+
+<script>
+window.__fermaErrors = [];
+window.addEventListener("error", function (e) {
+  window.__fermaErrors.push(String((e && (e.message || e.error)) || "unknown error"));
+});
+</script>
+<script src="../src/farm/pen_map.js"></script>
+<script src="../src/farm/placement.js"></script>
+<script src="../src/farm/farm_view.js"></script>
+<script src="tests_farm.js"></script>
+<script>
+(function () {
+  "use strict";
+  var out = document.getElementById("results");
+  var errors = window.__fermaErrors || [];
+  var tests = window.FermaTests || [];
+  var lines = [];
+  var pass = 0, fail = 0;
+  for (var i = 0; i < tests.length; i++) {
+    var t = tests[i];
+    try {
+      t.fn();
+      pass++;
+      lines.push("PASS  " + t.name);
+    } catch (err) {
+      fail++;
+      lines.push("FAIL  " + t.name + " — " + ((err && err.message) || String(err)));
+    }
+  }
+  lines.push("");
+  if (!tests.length) {
+    fail++;
+    lines.push("FAIL  тесты не зарегистрированы (window.FermaTests пуст)");
+  }
+  lines.push("TOTAL=" + (pass + fail) + " PASS=" + pass + " FAIL=" + fail + " JS_ERRORS=" + errors.length);
+  for (var k = 0; k < errors.length; k++) {
+    lines.push("JS_ERROR  " + errors[k]);
+  }
+  out.textContent = lines.join("\n");
+  out.setAttribute("data-total", String(pass + fail));
+  out.setAttribute("data-pass", String(pass));
+  out.setAttribute("data-fail", String(fail));
+  out.setAttribute("data-errors", String(errors.length));
+})();
+</script>
+</body>
+</html>

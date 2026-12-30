@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="description" content="Ферма Герасима — детская математическая игра про ферму">
+<meta name="theme-color" content="#8a5a33">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="assets/icons/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="512x512" href="assets/icons/icon-512.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ферма Герасима">
+<title>Ферма Герасима</title>
+<!--FERMA_CSS-->
+</head>
+<body>
+<div id="app" class="app-root" data-testid="app-root"></div>
+<script>
+/*FERMA_ASSETS*/
+</script>
+<!--FERMA_JS-->
+<script>
+(function () {
+  "use strict";
+  function showBootError() {
+    try {
+      var app = document.getElementById("app");
+      if (!app) return;
+      while (app.firstChild) app.removeChild(app.firstChild);
+      var box = document.createElement("div");
+      box.className = "app-screen";
+      box.setAttribute("data-testid", "boot-error");
+      var card = document.createElement("div");
+      card.className = "app-card";
+      var h = document.createElement("h2");
+      h.className = "result-title";
+      h.textContent = "Не получилось открыть игру";
+      var p = document.createElement("p");
+      p.className = "adults-note";
+      p.textContent = "Обнови страницу или открой файл ещё раз.";
+      card.appendChild(h);
+      card.appendChild(p);
+      box.appendChild(card);
+      app.appendChild(box);
+    } catch (e) {}
+  }
+  try {
+    if (window.Ferma && window.Ferma.App && typeof window.Ferma.App.init === "function") {
+      window.Ferma.App.init({ root: document.getElementById("app") });
+    } else {
+      showBootError();
+    }
+  } catch (err) {
+    showBootError();
+  }
+
+  // Service worker только для http/https: с file:// офлайн-кеш не регистрируем.
+  try {
+    var proto = (window.location && window.location.protocol) || "";
+    if ((proto === "http:" || proto === "https:") &&
+        navigator.serviceWorker && typeof navigator.serviceWorker.register === "function") {
+      navigator.serviceWorker.register("./sw.js").catch(function () {});
+    }
+  } catch (eSw) {}
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+{
+  "name": "Ферма Герасима",
+  "short_name": "Ферма Герасима",
+  "description": "Детская математическая игра про ферму: 150 заданий без штрафов и таймеров, Герасим и пёс Пират, 13 зон и 17 животных.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#fbf7ee",
+  "theme_color": "#8a5a33",
+  "icons": [
+    {
+      "src": "assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

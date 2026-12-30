@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Временные файлы сборки ролика и ОС
+promo/_tmp/
+.DS_Store
+Thumbs.db
+
+# Тяжёлые рабочие материалы — в публичный репозиторий не идут
+mockups/
+poster/variants/
+voice_demo/
+voice/gerasim/_raw/
+docs/reports/*_screens/
+research/
+vibe_images/
