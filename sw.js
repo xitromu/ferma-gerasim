@@ -6,7 +6,7 @@
 "use strict";
 
 var CACHE_PREFIX = "ferma-gerasim-";
-var CACHE_VERSION = "4.0.0";
+var CACHE_VERSION = "4.1.0";
 var CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 
 var PRECACHE = [

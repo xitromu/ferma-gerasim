@@ -37,6 +37,7 @@ JS_FILES = [
     "content/catalog.js",
     "content/lines.js",
     "engines/widgets.js",
+    "engines/abacus.js",
     "engines/engine_choice.js",
     "engines/engine_multi.js",
     "engines/engine_sequence.js",
@@ -47,6 +48,7 @@ JS_FILES = [
     "farm/zones.js",
     "farm/placement.js",
     "farm/farm_view.js",
+    "audio/voice_plan.js",
     "audio/voice.js",
     "audio/dog.js",
     "audio/audio.js",
@@ -63,6 +65,8 @@ ANIMAL_IDS = [
     "hamster", "calf", "cow_zorka", "cow_nochka", "pony", "horse_raduga", "rabbit",
 ]
 
+ITEM_IDS = ["egg", "apple", "carrot", "grain", "coin", "plate", "duckling"]
+
 ASSETS = [
     ("pen/background", "assets/zones/pen/pen_bg.jpg", "image/jpeg"),
     ("pen/romashka", "assets/zones/pen/romashka.png", "image/png"),
@@ -75,6 +79,11 @@ ASSETS = [
 ] + [
     ("animal/" + a, "assets/sprites/" + a + ".png", "image/png")
     for a in ANIMAL_IDS
+] + [
+    ("item/" + a, "assets/items/" + a + ".png", "image/png")
+    for a in ITEM_IDS
+] + [
+    ("overview/meadow", "assets/overview/meadow.jpg", "image/jpeg"),
 ] + [
     (
         "zone/" + z + "/background",

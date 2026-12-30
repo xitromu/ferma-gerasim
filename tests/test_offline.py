@@ -37,7 +37,7 @@ NOTICE = ROOT / "voice" / "dog_ready" / "NOTICE.md"
 SOURCES = ROOT / "voice" / "dog" / "SOURCES.md"
 
 CACHE_PREFIX = "ferma-gerasim-"
-SW_BASE_VERSION = "4.0.0"
+SW_BASE_VERSION = "4.1.0"
 PRECACHE_EXPECTED = [
     "./",
     "./index.html",

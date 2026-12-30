@@ -1108,4 +1108,179 @@
       });
     });
   }
+  // ======================= M7-MAP: иллюстрированная карта обзора =======================
+
+  test("M7-MAP: ассеты карты обзора (луг и 13 фонов зон) встроены в сборку", function () {
+    var src = "";
+    try {
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", "../index.html", false);
+      xhr.send(null);
+      if (xhr.status === 200 || xhr.status === 0) src = xhr.responseText || "";
+    } catch (e) { src = ""; }
+    ok(src.length > 1000000, "index.html прочитан для проверки FERMA_ASSETS");
+    ok(src.indexOf('"overview/meadow": "data:image/jpeg;base64,') >= 0, "в сборке есть overview/meadow (data URI)");
+    var zones = F.Farm.OVERVIEW_ZONES || [];
+    eq(zones.length, 13, "13 зон обзора");
+    zones.forEach(function (z) {
+      ok(src.indexOf('"zone/' + z.id + '/background": "data:image/jpeg;base64,') >= 0,
+        "в сборке есть зона zone/" + z.id + "/background");
+    });
+    if (window.FERMA_ASSETS) {
+      ok(typeof window.FERMA_ASSETS["overview/meadow"] === "string" && window.FERMA_ASSETS["overview/meadow"].length > 1000, "FERMA_ASSETS.overview/meadow");
+      zones.forEach(function (z) {
+        ok(typeof window.FERMA_ASSETS["zone/" + z.id + "/background"] === "string", "FERMA_ASSETS zone/" + z.id + "/background");
+      });
+    }
+  });
+
+  if (hasDom) {
+    test("M7-MAP: обзор рисует 13 карточек с подписями, замками и бейджами без ассетов (fallback)", function () {
+      withCanvas(800, 600, function (canvas) {
+        var st = makeState({ feeder: 1, drinker: 1 });
+        var view = F.Farm.createView({ canvas: canvas, state: st, assets: {} });
+        try {
+          var ov = view.getDebugState().overview;
+          eq(ov.cards.length, 13, "13 карточек-локаций");
+          eq(ov.zoneAssetsTotal, 13);
+          eq(ov.zoneAssetsStarted, 13, "фоны всех зон запрошены при старте обзора");
+          eq(ov.zoneAssetsFailed, 13, "без ассетов фоны помечены failed");
+          ok(ov.meadowReady === false, "луг не готов без ассета");
+          ok(ov.meadowFailed === true, "луг помечен failed без ассета");
+          var byId = {};
+          ov.cards.forEach(function (c) { byId[c.id] = c; });
+          ok(byId.home && byId.home.open, "дом открыт");
+          ok(byId.pen.open && byId.pen.pen, "загон открыт");
+          ok(byId.well.open, "колодец открыт");
+          eq(byId.pen.subtitle, "Открыто — нажми!", "подпись загона");
+          eq(byId.home.subtitle, "Открыто", "подпись дома");
+          var penLv = F.Content.getZoneLevel(st, "pen");
+          eq(byId.pen.badge, "Ур. " + penLv.level, "бейдж уровня загона");
+          ok(byId.garden && !byId.garden.open && byId.garden.fog && byId.garden.lock, "закрытый сад под туманом с замком");
+          ok(byId.garden.subtitle.indexOf("Закрыто") === 0, "подпись закрытой зоны");
+          ok(!byId.garden.badge, "у закрытой зоны нет бейджа");
+          var closedWithAfter = 0;
+          ov.cards.forEach(function (c) {
+            ok(c.fits, "подпись " + c.id + " влезает без обрезки");
+            ok(c.titleLines >= 1 && c.titleLines <= 3 && c.subLines >= 1 && c.subLines <= 2, "строки подписи " + c.id);
+            ok(c.titleFs >= 8 && c.subFs >= 7, "размеры шрифта " + c.id);
+            ok(c.bandY >= c.y && c.bandY + c.bandH <= c.y + c.h + 0.01, "плашка внутри карточки " + c.id);
+            ok(c.x >= 0 && c.y >= 0 && c.x + c.w <= 800.01 && c.y + c.h <= 600.01, "карточка в пределах canvas " + c.id);
+            eq(c.image, false, "без ассетов рисуется цветной fallback " + c.id);
+            if (!c.open && c.subtitle.indexOf("после «") > 0) closedWithAfter++;
+          });
+          ok(closedWithAfter > 0, "на широком экране у закрытых зон пишется «после «буква»»");
+          // та же карта на узком смартфоне 390×844
+          canvas.style.width = "390px";
+          canvas.style.height = "844px";
+          view.resize();
+          view.draw();
+          var ov2 = view.getDebugState().overview;
+          eq(ov2.cards.length, 13, "13 карточек и на 390×844");
+          var afterById = {};
+          (F.Farm.OVERVIEW_ZONES || []).forEach(function (z) { afterById[z.id] = z.after || null; });
+          var closedWithAfter390 = 0;
+          var closedNeedAfter390 = 0;
+          ov2.cards.forEach(function (c) {
+            ok(c.fits, "на 390×844 подпись " + c.id + " влезает (fs " + c.titleFs + "/" + c.subFs + ")");
+            ok(c.titleFs >= 8 && c.subFs >= 7, "минимальный шрифт " + c.id);
+            ok(c.bandY >= c.y && c.bandY + c.bandH <= c.y + c.h + 0.01, "плашка в карточке " + c.id + " на 390×844");
+            ok(c.x >= 0 && c.y >= 0 && c.x + c.w <= 390.01 && c.y + c.h <= 844.01, "карточка в пределах 390×844 " + c.id);
+            if (!c.open && afterById[c.id]) {
+              closedNeedAfter390++;
+              if (c.subtitle.indexOf("после «" + afterById[c.id] + "»") >= 0) closedWithAfter390++;
+              ok(c.subtitle.indexOf("после «" + afterById[c.id] + "»") >= 0,
+                "на 390×844 у закрытой зоны " + c.id + " остаётся «после «" + afterById[c.id] + "»»: " + c.subtitle);
+              ok(c.subFs >= 8, "на 390×844 статус читаем (subFs≥8): " + c.id + " fs " + c.subFs);
+            }
+          });
+          ok(closedNeedAfter390 >= 5 && closedWithAfter390 === closedNeedAfter390,
+            "на 390×844 «после «буква»» у всех закрытых зон: " + closedWithAfter390 + "/" + closedNeedAfter390);
+          // hit-test не сломан: тап по открытому загону по-прежнему открывает загон
+          var OL = ov2;
+          var px = 9.5 * OL.cellW, py = 11.5 * OL.cellH;
+          firePointer(canvas, "pointerdown", px, py, 71);
+          firePointer(canvas, "pointerup", px, py, 71);
+          eq(view.getDebugState().mode, "pen", "тап по карточке загона открывает загон");
+          view.exitToOverview();
+          eq(view.getDebugState().mode, "overview", "возврат к обзору");
+          // закрытая зона по-прежнему даёт подсказку и не открывается
+          var cg = ov2.cards.filter(function (c) { return c.id === "garden"; })[0];
+          firePointer(canvas, "pointerdown", cg.x + cg.w / 2, cg.y + cg.h / 2, 72);
+          firePointer(canvas, "pointerup", cg.x + cg.w / 2, cg.y + cg.h / 2, 72);
+          eq(view.getDebugState().mode, "overview", "закрытый сад не открывается");
+          ok(!!view.getDebugState().hint, "подсказка о закрытой зоне");
+        } finally {
+          view.destroy();
+        }
+      });
+    });
+
+    test("M7-MAP: с загруженными картинками карта готова (луг + 13 фонов), onload перерисовывает обзор", function () {
+      var RealImage = window.Image;
+      var drawn = 0;
+      function FakeImage() {
+        var self = this;
+        this.naturalWidth = 0;
+        this.naturalHeight = 0;
+        this.width = 0;
+        this.height = 0;
+        var srcVal = "";
+        Object.defineProperty(this, "src", {
+          get: function () { return srcVal; },
+          set: function (v) {
+            srcVal = v;
+            self.naturalWidth = 160;
+            self.naturalHeight = 120;
+            self.width = 160;
+            self.height = 120;
+            if (typeof self.onload === "function") self.onload();
+          }
+        });
+      }
+      // drawImage с фейковым образом бросает — drawCoverImage ловит ошибку и рисует fallback,
+      // а готовность ассетов и перерисовка по onload проверяются целиком.
+      window.Image = FakeImage;
+      try {
+        withCanvas(800, 600, function (canvas) {
+          var ctx2d = canvas.getContext("2d");
+          var realDrawImage = ctx2d.drawImage;
+          ctx2d.drawImage = function () { drawn++; return realDrawImage.apply(ctx2d, arguments); };
+          var assets = { "overview/meadow": "data:image/jpeg;base64,AAAA" };
+          (F.Farm.OVERVIEW_ZONES || []).forEach(function (z) {
+            assets["zone/" + z.id + "/background"] = "data:image/jpeg;base64,AAAA";
+          });
+          var st = makeState({});
+          var view = F.Farm.createView({ canvas: canvas, state: st, assets: assets });
+          try {
+            var ov = view.getDebugState().overview;
+            eq(ov.zoneAssetsReady, 13, "все 13 фонов зон загружены");
+            eq(ov.zoneAssetsFailed, 0, "ошибок загрузки фонов нет");
+            eq(ov.zoneAssetsStarted, 13, "запрошены все 13 фонов");
+            ok(ov.meadowReady === true, "луг загружен");
+            ok(ov.meadowFailed === false, "луг без ошибок");
+            eq(ov.cards.length, 13, "карточки нарисованы");
+            ok(drawn >= 1, "drawImage вызывался для луга/фонов (onload перерисовал обзор)");
+            ov.cards.forEach(function (c) {
+              ok(c.fits, "подпись влезает " + c.id);
+              ok(c.badge === null || /^Ур\. \d+$/.test(c.badge), "формат бейджа " + c.id);
+              if (c.open) ok(!!c.badge, "у открытой зоны есть бейдж уровня " + c.id);
+            });
+            // перерисовка после входа/выхода из зоны сохраняет готовность
+            view.enterZone("pen");
+            eq(view.getDebugState().mode, "pen");
+            view.exitToOverview();
+            var ov3 = view.getDebugState().overview;
+            eq(ov3.zoneAssetsReady, 13, "после выхода из зоны фоны по-прежнему готовы");
+            ok(ov3.meadowReady, "луг по-прежнему готов");
+          } finally {
+            view.destroy();
+          }
+        });
+      } finally {
+        window.Image = RealImage;
+      }
+    });
+  }
+
 })(window.Ferma = window.Ferma || {});

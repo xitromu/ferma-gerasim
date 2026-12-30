@@ -28,7 +28,19 @@
     var onNext = typeof opts.onNext === "function" ? opts.onNext : null;
     var onWrong = typeof opts.onWrong === "function" ? opts.onWrong : null;
     var audio = opts.audio || null;
+    var abacusEnabled = opts.abacus === true;
+    var countAlongEnabled = opts.countAlong !== false;
     var mode = instance.mode || "";
+    var COUNT_LABEL = "🔊 Посчитать вслух";
+    var COUNT_DEFAULT_MS = 420;
+
+    function widgetName() {
+      var visual = instance.visual;
+      if (!visual && instance.widget && typeof instance.widget === "object") visual = instance.widget;
+      return visual && visual.widget ? String(visual.widget) : "";
+    }
+    var wName = widgetName();
+    var countable = countAlongEnabled && (wName === "W2" || wName === "W3" || wName === "W6");
     var initialErrors = Number(opts.initialErrors);
     if (!isFinite(initialErrors) || initialErrors < 0) initialErrors = 0;
     initialErrors = Math.floor(initialErrors);
@@ -52,6 +64,19 @@
     var header = el("div", "fg-ex-header");
     var promptEl = el("div", "fg-prompt", instance.prompt || exercise.title || "");
     var controls = el("div", "fg-ex-controls");
+    var countBtn = null;
+    if (countable) {
+      countBtn = makeButton("fg-btn fg-count-along", COUNT_LABEL, "Посчитать вслух");
+      countBtn.setAttribute("data-testid", "count-along-btn");
+      countBtn.setAttribute("aria-pressed", "false");
+      controls.appendChild(countBtn);
+    }
+    var abacusBtn = null;
+    if (abacusEnabled) {
+      abacusBtn = makeButton("fg-btn fg-abacus-btn", "Счёты", "Открыть счёты");
+      abacusBtn.setAttribute("data-testid", "exercise-abacus-btn");
+      controls.appendChild(abacusBtn);
+    }
     var repeatBtn = makeButton("fg-btn fg-repeat", "Повтор", "Повторить вопрос");
     var backBtn = makeButton("fg-btn fg-back", "Назад", "Выйти из упражнения");
     controls.appendChild(repeatBtn);
@@ -107,9 +132,200 @@
       }
     }
 
+    function sayQueued(text) {
+      if (!text || !audio || typeof audio.say !== "function") return;
+      try {
+        audio.say(String(text), { queue: true });
+      } catch (e) {
+        // мягкая ошибка озвучки не ломает упражнение
+      }
+    }
+
+    // ---------- M7-VIS: счёт вслух (W2/W3/W6) ----------
+
+    var countAlong = { timer: null, active: false, targets: [] };
+
+    function stopVoiceChannel() {
+      try {
+        if (audio && typeof audio.stop === "function") { audio.stop(); return; }
+      } catch (e) {}
+      try {
+        if (F.Audio && typeof F.Audio.stopVoice === "function") F.Audio.stopVoice();
+      } catch (e2) {}
+    }
+
+    function speakNumber(n) {
+      if (!audio || typeof audio.say !== "function") return;
+      try { audio.say(String(n)); } catch (e) {}
+    }
+
+    // Шаг подсчёта: с голосовым банком — по длительности клипа числа, без него — 420 мс
+    function countStepMs(n) {
+      var ms = COUNT_DEFAULT_MS;
+      try {
+        var v = window.FERMA_VOICE;
+        var entry = v && v.manifest ? v.manifest["nums/" + n + "_nom"] : null;
+        if (entry && typeof entry.duration === "number" && entry.duration > 0) {
+          ms = Math.round(entry.duration * 1000) + 140;
+          if (ms < COUNT_DEFAULT_MS) ms = COUNT_DEFAULT_MS;
+          if (ms > 950) ms = 950;
+        }
+      } catch (e) {}
+      return ms;
+    }
+
+    function countTargets() {
+      var out = [];
+      if (wName === "W2") {
+        var filled = root.querySelectorAll(".fg-w2-filled");
+        for (var i = 0; i < filled.length; i++) out.push(filled[i]);
+      } else if (wName === "W6") {
+        var groups = root.querySelectorAll(".fg-w6-group");
+        for (var g = 0; g < groups.length; g++) {
+          if (groups[g].getAttribute("data-empty") === "true") continue;
+          var items = groups[g].querySelectorAll(".fg-item, .fg-dot");
+          for (var k = 0; k < items.length; k++) out.push(items[k]);
+        }
+      } else if (wName === "W3") {
+        var on = root.querySelectorAll(".fg-bead-on:not(.fg-bead-crossed)");
+        for (var j = 0; j < on.length; j++) out.push(on[j]);
+      }
+      return out;
+    }
+
+    function clearCountMarks() {
+      var marks = root.querySelectorAll(".fg-count-current, .fg-counted");
+      for (var i = 0; i < marks.length; i++) {
+        marks[i].classList.remove("fg-count-current");
+        marks[i].classList.remove("fg-counted");
+      }
+    }
+
+    function setCountButton(active) {
+      if (!countBtn) return;
+      countBtn.textContent = active ? "⏹ Стоп" : COUNT_LABEL;
+      countBtn.classList.toggle("fg-count-active", !!active);
+      countBtn.setAttribute("aria-pressed", active ? "true" : "false");
+    }
+
+    function stopCountAlong() {
+      if (countAlong.timer) {
+        try { clearTimeout(countAlong.timer); } catch (e) {}
+        countAlong.timer = null;
+      }
+      var was = countAlong.active;
+      countAlong.active = false;
+      countAlong.targets = [];
+      if (was) {
+        clearCountMarks();
+        setCountButton(false);
+      }
+    }
+
+    function startCountAlong() {
+      stopCountAlong();
+      var targets = countTargets();
+      if (!targets.length) return;
+      stopVoiceChannel();
+      countAlong.active = true;
+      countAlong.targets = targets;
+      setCountButton(true);
+      var i = 0;
+      function step() {
+        if (state.destroyed || !countAlong.active) return;
+        if (i > 0 && targets[i - 1]) {
+          targets[i - 1].classList.remove("fg-count-current");
+          targets[i - 1].classList.add("fg-counted");
+        }
+        if (i >= targets.length) {
+          countAlong.active = false;
+          countAlong.targets = [];
+          countAlong.timer = null;
+          clearCountMarks();
+          setCountButton(false);
+          return;
+        }
+        targets[i].classList.add("fg-count-current");
+        var num = i + 1;
+        speakNumber(num);
+        i++;
+        countAlong.timer = setTimeout(step, countStepMs(num));
+      }
+      step();
+    }
+
+    if (countBtn) {
+      countBtn.addEventListener("click", function () {
+        if (state.destroyed) return;
+        if (countAlong.active) {
+          stopCountAlong();
+          return;
+        }
+        startCountAlong();
+      });
+    }
+
+    // ---------- M7-VIS: оверлей «Счёты» на экране упражнения ----------
+
+    var abacusOverlay = null;
+    var abacusApi = null;
+
+    function closeAbacus() {
+      if (abacusApi && typeof abacusApi.destroy === "function") {
+        try { abacusApi.destroy(); } catch (e) {}
+      }
+      abacusApi = null;
+      if (abacusOverlay && abacusOverlay.parentNode) abacusOverlay.parentNode.removeChild(abacusOverlay);
+      abacusOverlay = null;
+      stopVoiceChannel();
+    }
+
+    function openAbacus() {
+      if (state.destroyed || abacusOverlay) return;
+      stopCountAlong();
+      var overlay = el("div", "fg-abacus-overlay");
+      overlay.setAttribute("data-testid", "abacus-overlay");
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
+      overlay.setAttribute("aria-label", "Счёты");
+      var card = el("div", "fg-abacus-overlay-card");
+      var head = el("div", "fg-abacus-overlay-head");
+      head.appendChild(el("div", "fg-abacus-overlay-title", "Счёты"));
+      var doneBtn = makeButton("fg-btn fg-abacus-close", "Готово", "Закрыть счёты");
+      doneBtn.setAttribute("data-testid", "abacus-overlay-close");
+      head.appendChild(doneBtn);
+      var mountBox = el("div", "fg-abacus-overlay-mount");
+      card.appendChild(head);
+      card.appendChild(mountBox);
+      overlay.appendChild(card);
+      root.appendChild(overlay);
+      abacusOverlay = overlay;
+      if (F.Abacus && typeof F.Abacus.create === "function") {
+        abacusApi = F.Abacus.create({
+          mount: mountBox,
+          testid: "exercise-abacus",
+          onSpeakNumber: function (n) {
+            if (!state.destroyed) speakNumber(n);
+          }
+        });
+      }
+      doneBtn.addEventListener("click", closeAbacus);
+      overlay.addEventListener("click", function (ev) {
+        if (ev && ev.target === overlay) closeAbacus();
+      });
+    }
+
+    if (abacusBtn) {
+      abacusBtn.addEventListener("click", function () {
+        if (state.destroyed) return;
+        openAbacus();
+      });
+    }
+
     function handleAnswer(res) {
       res = res || {};
       if (state.destroyed || state.finished || state.busy) return;
+      stopCountAlong();
       state.busy = true;
       state.attempts++;
 
@@ -182,6 +398,7 @@
       if (!text) return;
       hintAfter2.textContent = text;
       hintBox.hidden = false;
+      sayQueued(text);
     }
 
     function narrowOptions() {
@@ -226,6 +443,7 @@
         stepsBox.children[i].classList.toggle("fg-step-current", i === stepsBox.children.length - 1);
       }
       hintBox.hidden = false;
+      sayQueued(steps[wanted]);
     }
 
     function showCelebration(result) {
@@ -237,6 +455,7 @@
 
     repeatBtn.addEventListener("click", function () {
       if (state.destroyed) return;
+      stopCountAlong();
       promptEl.classList.remove("fg-prompt-pulse");
       void promptEl.offsetWidth;
       promptEl.classList.add("fg-prompt-pulse");
@@ -287,6 +506,8 @@
 
     function destroy() {
       if (state.destroyed) return;
+      stopCountAlong();
+      if (abacusOverlay) closeAbacus();
       state.destroyed = true;
       state.finished = true;
       if (engineApi && typeof engineApi.destroy === "function") {

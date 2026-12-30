@@ -168,23 +168,46 @@
     }
     var seenText = {};
     var seenHash = {};
+    function canonSpeech(t) {
+      return String(t || "").toLowerCase().replace(/ё/g, "е").replace(/[^а-яa-z0-9]+/g, " ").trim();
+    }
+    function baseKind(kind) { return kind === "line" || kind === "ui"; }
+    var kindCounts = {};
     for (var k in V.manifest) {
       if (!has(V.manifest, k)) continue;
       var m = V.manifest[k];
+      kindCounts[m.kind] = (kindCounts[m.kind] || 0) + 1;
       eq(m.key, k, "key в записи " + k);
       assert(m.text && m.text.length > 0, "пустой текст у " + k);
-      assert(m.text.indexOf("+") < 0, "в тексте остался «+» у " + k);
+      if (baseKind(m.kind)) {
+        assert(m.text.indexOf("+") < 0, "в тексте остался «+» у " + k);
+      } else {
+        // новые клипы банка: произносимый текст без сырых символов и цифр
+        var spoken = m.spoken != null ? m.spoken : m.text;
+        assert(!/[0-9+×−=→<>]/.test(spoken), "сырые символы/цифры в произносимом тексте у " + k + ": " + spoken);
+      }
       assert(!has(seenText, m.text), "дубль текста в голосе: " + m.text);
       seenText[m.text] = true;
       eq(m.speaker, "eugene", "speaker у " + k);
       assert(m.duration > 0.2 && m.duration < 12, "длительность " + k + ": " + m.duration);
-      assert(m.bitrateKbps >= 40 && m.bitrateKbps <= 96, "битрейт " + k + ": " + m.bitrateKbps);
+      if (baseKind(m.kind)) {
+        assert(m.bitrateKbps >= 48 && m.bitrateKbps <= 96, "битрейт старого клипа " + k + ": " + m.bitrateKbps);
+      } else {
+        assert(m.bitrateKbps >= 24 && m.bitrateKbps <= 48, "битрейт клипа банка " + k + ": " + m.bitrateKbps);
+      }
       assert(m.bytes > 1024, "размер " + k + ": " + m.bytes);
       assert(/^[0-9a-f]{64}$/.test(m.sha256), "sha256 у " + k);
-      assert(!has(seenHash, m.sha256), "одинаковый звук у " + k);
-      seenHash[m.sha256] = true;
+      if (has(seenHash, m.sha256)) {
+        // Silero одинаково озвучивает фразы, различающиеся лишь регистром/пунктуацией
+        assert(canonSpeech(seenHash[m.sha256]) === canonSpeech(m.text), "одинаковый звук у разных фраз: " + k + " и " + seenHash[m.sha256]);
+      } else {
+        seenHash[m.sha256] = m.text;
+      }
       eq(m.file, k + ".mp3", "файл у " + k);
     }
+    assert(kindCounts.line === 25, "25 реплик в манифесте");
+    assert(kindCounts.ui === 13, "13 коротких фраз в манифесте");
+    assert(kindCounts.full > 0 && kindCounts.chunk > 0 && kindCounts.num > 0 && kindCounts.reward > 0, "банк M7-VOICE (full/chunk/num/reward) в манифесте");
   });
 
   reg("M4-B голос: все клипы — валидные MP3 data URI (>1 КБ)", function () {
@@ -197,7 +220,7 @@
       total += bytes.length;
     }
     assert(total > 100 * 1024, "голос подозрительно мал: " + total);
-    assert(total <= 3 * 1024 * 1024, "голос больше 3 МБ: " + total);
+    assert(total <= 14 * 1024 * 1024, "голос больше 14 МБ: " + total);
   });
 
   // ---------- Пират ----------
@@ -268,16 +291,17 @@
     assert(total <= 0.8 * 1024 * 1024, "собака больше 0.8 МБ: " + total);
   });
 
-  reg("M4-B размеры: голос ≤ 3 МБ, собака ≤ 0.8 МБ, всего ≤ 4 МБ", function () {
+  reg("M4-B размеры: голос (старые 38 + банк M7) ≤ 14 МБ, собака ≤ 0.8 МБ, всего ≤ 15 МБ", function () {
     var V = window.FERMA_VOICE;
     var D = window.FERMA_DOG;
     var vBytes = 0;
     var dBytes = 0;
     for (var k in V.clips) if (has(V.clips, k)) vBytes += base64Bytes(V.clips[k]);
     for (var k2 in D.clips) if (has(D.clips, k2)) dBytes += base64Bytes(D.clips[k2]);
-    assert(vBytes <= 3 * 1024 * 1024, "голос " + vBytes + " Б > 3 МБ");
+    assert(vBytes > 10 * 1024 * 1024, "голос с банком подозрительно мал: " + vBytes);
+    assert(vBytes <= 14 * 1024 * 1024, "голос " + vBytes + " Б > 14 МБ");
     assert(dBytes <= 0.8 * 1024 * 1024, "собака " + dBytes + " Б > 0.8 МБ");
-    assert(vBytes + dBytes <= 4 * 1024 * 1024, "всего " + (vBytes + dBytes) + " Б > 4 МБ");
+    assert(vBytes + dBytes <= 15 * 1024 * 1024, "всего " + (vBytes + dBytes) + " Б > 15 МБ");
   });
 
   // ---------- F.Audio ----------
@@ -290,7 +314,7 @@
     for (var i = 0; i < fns.length; i++) {
       eq(typeof A[fns[i]], "function", "F.Audio." + fns[i]);
     }
-    var files = ["../src/audio/audio.js", "../src/audio/voice.js", "../src/audio/dog.js"];
+    var files = ["../src/audio/audio.js", "../src/audio/voice_plan.js", "../src/audio/voice.js", "../src/audio/dog.js"];
     var forbidden = ["speech" + "Synthesis", "Speech" + "SynthesisUtterance"];
     for (var f = 0; f < files.length; f++) {
       var src = readLocal(files[f]);

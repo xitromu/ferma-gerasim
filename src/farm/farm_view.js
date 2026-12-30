@@ -77,6 +77,8 @@
     var lastSpriteMetrics = {};
     var images = {};
     var zoneBgs = {};
+    var overviewMeadow = { img: null, ready: false, failed: false, src: null, started: false };
+    var lastOverviewMetrics = null;
     var assetsLoaded = { "pen/background": false, "pen/romashka": false, "pen/ram": false, "pen/goat": false, "pen/feeder": false, "pen/drinker": false };
     var ro = null;
 
@@ -104,6 +106,7 @@
     }
 
     function startImageLoad(rec, src, onDone) {
+      rec.started = true;
       if (!src || typeof Image === "undefined") {
         rec.failed = true;
         rec.ready = false;
@@ -164,6 +167,21 @@
       var src = resolveBgSrc(zoneId);
       if (!src) { rec.failed = true; return; }
       startImageLoad(rec, src, null);
+    }
+
+    function ensureMeadow() {
+      if (overviewMeadow.started) return;
+      overviewMeadow.started = true;
+      var src = resolveAsset("overview/meadow");
+      if (!src) { overviewMeadow.failed = true; return; }
+      startImageLoad(overviewMeadow, src, null);
+    }
+
+    // Карта обзора показывает все 13 локаций-карточек, поэтому их фоны грузим все сразу
+    // (onload сам перерисует draw()); сам вход в зону по-прежнему ничего не грузит повторно.
+    function ensureOverviewAssets() {
+      ensureMeadow();
+      OVERVIEW_ZONES.forEach(function (z) { ensureZoneBg(z.id); });
     }
 
     // Спрайт животного для зоны: ключ ассета (pen/* или animal/<id>), ленивая загрузка.
@@ -636,50 +654,165 @@
       return "Закрыто";
     }
 
+    function overviewClosedSubtitle(z) {
+      return z && z.after ? ("Закрыто · после «" + z.after + "»") : "Закрыто";
+    }
+
+    // cover-fit: заполнить прямоугольник без искажения, центральный кроп по focusY
+    function drawCoverImage(img, x, y, w, h, focusY) {
+      if (!img || !(w > 0) || !(h > 0)) return false;
+      var iw = img.naturalWidth || img.width || 0;
+      var ih = img.naturalHeight || img.height || 0;
+      if (!(iw > 0) || !(ih > 0)) return false;
+      var scale = Math.max(w / iw, h / ih);
+      var sw = Math.min(iw, w / scale);
+      var sh = Math.min(ih, h / scale);
+      var sx = (iw - sw) / 2;
+      var fy = typeof focusY === "number" && focusY >= 0 && focusY <= 1 ? focusY : 0.5;
+      var sy = clampNum((ih - sh) * fy, 0, ih - sh);
+      try {
+        ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+
+    function measureMaxLine(lines, font) {
+      var max = 0;
+      try { ctx.font = font; } catch (err) { return 0; }
+      for (var i = 0; i < lines.length; i++) {
+        var w = 0;
+        try { w = ctx.measureText(lines[i]).width; } catch (err2) { w = 0; }
+        if (w > max) max = w;
+      }
+      return max;
+    }
+
+    // Подбор шрифта и разбивка подписи карточки: название + статус, без обрезки слов.
+    function layoutOverviewCaption(title, sub, bandW, cardH) {
+      var padX = Math.max(3, Math.min(bandW, cardH) * 0.06);
+      var padY = Math.max(2, Math.min(bandW, cardH) * 0.038);
+      var maxTextW = Math.max(10, bandW - padX * 2 - 2);
+      var maxBandH = Math.max(16, cardH * 0.66);
+      var titleFs = Math.round(clampNum(Math.min(bandW, cardH) * 0.22, 9, 22));
+      var subFs = Math.round(clampNum(titleFs * 0.62, 8, 13));
+      var lines = [title], sLines = [sub], gapLines = 1, bandH = 0, fits = false;
+      for (var attempt = 0; attempt < 32; attempt++) {
+        var tf = "700 " + titleFs + "px " + FONT;
+        var sf = "600 " + subFs + "px " + FONT;
+        lines = wrapLines(title, maxTextW, tf);
+        sLines = wrapLines(sub, maxTextW, sf);
+        gapLines = Math.max(1, titleFs * 0.14);
+        var textH = lines.length * titleFs * 1.12 + gapLines + sLines.length * subFs * 1.22;
+        bandH = textH + padY * 2;
+        var titleFitsW = measureMaxLine(lines, tf) <= maxTextW + 0.5;
+        var subFitsW = measureMaxLine(sLines, sf) <= maxTextW + 0.5;
+        if (titleFitsW && subFitsW && bandH <= maxBandH && lines.length <= 3 && sLines.length <= 2) {
+          fits = true;
+          break;
+        }
+        if (titleFs <= 8 && subFs <= 7) {
+          fits = titleFitsW && subFitsW && lines.length <= 3 && sLines.length <= 2;
+          break;
+        }
+        if (titleFs > 8) titleFs -= 1;
+        subFs = Math.round(clampNum(Math.min(subFs, titleFs * 0.62), 7, 13));
+        if (titleFs <= 8 && subFs > 7) subFs -= 1;
+      }
+      return {
+        padY: padY, maxTextW: maxTextW, bandH: bandH,
+        titleFs: titleFs, subFs: subFs, lines: lines, sLines: sLines,
+        gapLines: gapLines, fits: fits
+      };
+    }
+
+    // Векторный замок для закрытой зоны: скоба + корпус + скважина.
+    function drawOverviewLock(cx, cy, size) {
+      size = Math.max(10, size);
+      var bodyW = size * 0.78;
+      var bodyH = size * 0.56;
+      var bodyX = cx - bodyW / 2;
+      var bodyY = cy - bodyH / 2 + size * 0.10;
+      var r = bodyW * 0.30;
+      var cy0 = bodyY - r * 0.35;
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineWidth = Math.max(2, size * 0.13);
+      ctx.strokeStyle = "rgba(94, 68, 36, 0.92)";
+      ctx.beginPath();
+      ctx.arc(cx, cy0, r, Math.PI, 2 * Math.PI, false);
+      ctx.lineTo(cx + r, bodyY + 1);
+      ctx.moveTo(cx - r, cy0);
+      ctx.lineTo(cx - r, bodyY + 1);
+      ctx.stroke();
+      var bodyR = Math.min(bodyW, bodyH) * 0.22;
+      ctx.shadowColor = "rgba(30, 22, 10, 0.35)";
+      ctx.shadowBlur = Math.max(2, size * 0.16);
+      ctx.shadowOffsetY = Math.max(1, size * 0.06);
+      ctx.fillStyle = "#7a5a32";
+      rr(bodyX, bodyY, bodyW, bodyH, bodyR);
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.lineWidth = Math.max(1, size * 0.045);
+      ctx.strokeStyle = "rgba(56, 38, 18, 0.75)";
+      rr(bodyX, bodyY, bodyW, bodyH, bodyR);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255, 228, 170, 0.55)";
+      ctx.lineWidth = Math.max(1, size * 0.035);
+      ctx.beginPath();
+      ctx.moveTo(bodyX + bodyW * 0.16, bodyY + bodyH * 0.2);
+      ctx.lineTo(bodyX + bodyW * 0.84, bodyY + bodyH * 0.2);
+      ctx.stroke();
+      var khR = bodyW * 0.11;
+      var khY = bodyY + bodyH * 0.42;
+      ctx.fillStyle = "#ffe9b8";
+      ctx.beginPath();
+      ctx.arc(cx, khY, khR, 0, Math.PI * 2);
+      ctx.fill();
+      rr(cx - khR * 0.55, khY, khR * 1.1, bodyH * 0.3, khR * 0.5);
+      ctx.fill();
+      ctx.restore();
+    }
+
     function drawOverview() {
       var L = overviewLayout();
       var W = L.w, H = L.h;
+      var cardsMetrics = [];
+      var meadowOk = false;
       ctx.save();
-      // тёплый луг на всю площадь карты (без внешних полей)
-      ctx.fillStyle = "#cfe3ae";
-      ctx.fillRect(0, 0, W, H);
-      try {
-        var grad = ctx.createLinearGradient(0, 0, 0, H);
-        grad.addColorStop(0, "#dcebc0");
-        grad.addColorStop(0.55, "#cfe3ae");
-        grad.addColorStop(1, "#c1d89a");
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, W, H);
-        // мягкие пятна травы (детерминированно)
-        for (var b = 0; b < 16; b++) {
-          var fx = ((b * 0.6180339887) % 1) * W;
-          var fy = ((b * 0.3819660113 + 0.17) % 1) * H;
-          var fr = Math.max(8, Math.min(L.cellW, L.cellH) * (0.9 + (b % 3) * 0.35));
-          ctx.fillStyle = b % 2 ? "rgba(255, 255, 255, 0.12)" : "rgba(110, 150, 80, 0.10)";
-          ctx.beginPath();
-          ctx.ellipse(fx, fy, fr * 1.7, fr * 0.9, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      } catch (err) {}
 
-      // лёгкая сетка 12×16 на всю площадь
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
-      ctx.lineWidth = 1;
-      for (var c = 1; c < 12; c++) {
-        ctx.beginPath();
-        ctx.moveTo(c * L.cellW, 0);
-        ctx.lineTo(c * L.cellW, H);
-        ctx.stroke();
+      // 1. иллюстрированный луг (cover-fit на всю карту), пока не загрузился — прежний градиент
+      if (overviewMeadow && overviewMeadow.ready && overviewMeadow.img) {
+        meadowOk = drawCoverImage(overviewMeadow.img, 0, 0, W, H, 0.5);
       }
-      for (var r = 1; r < 16; r++) {
-        ctx.beginPath();
-        ctx.moveTo(0, r * L.cellH);
-        ctx.lineTo(W, r * L.cellH);
-        ctx.stroke();
+      if (!meadowOk) {
+        ctx.fillStyle = "#cfe3ae";
+        ctx.fillRect(0, 0, W, H);
+        try {
+          var grad = ctx.createLinearGradient(0, 0, 0, H);
+          grad.addColorStop(0, "#dcebc0");
+          grad.addColorStop(0.55, "#cfe3ae");
+          grad.addColorStop(1, "#c1d89a");
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, W, H);
+          for (var b = 0; b < 16; b++) {
+            var fx = ((b * 0.6180339887) % 1) * W;
+            var fy = ((b * 0.3819660113 + 0.17) % 1) * H;
+            var fr = Math.max(8, Math.min(L.cellW, L.cellH) * (0.9 + (b % 3) * 0.35));
+            ctx.fillStyle = b % 2 ? "rgba(255, 255, 255, 0.12)" : "rgba(110, 150, 80, 0.10)";
+            ctx.beginPath();
+            ctx.ellipse(fx, fy, fr * 1.7, fr * 0.9, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } catch (err) {}
       }
-      // аллея c4-5, r13-15
+
+      // дорожка-аллея c4-5, r13-15 — мягко вписываем в луг
       var ax = 4 * L.cellW, ay = 13 * L.cellH, aw = 2 * L.cellW, ah = 3 * L.cellH;
-      ctx.fillStyle = "#ead9b5";
+      ctx.fillStyle = meadowOk ? "rgba(226, 205, 160, 0.42)" : "#ead9b5";
       rr(ax, ay, aw, ah, Math.min(aw, ah) * 0.25);
       ctx.fill();
 
@@ -692,75 +825,245 @@
         var y = z.r0 * L.cellH + gap;
         var w = (z.c1 - z.c0 + 1) * L.cellW - gap * 2;
         var h = (z.r1 - z.r0 + 1) * L.cellH - gap * 2;
-        var rad = Math.min(w, h) * 0.12;
+        var rad = Math.max(2, Math.min(w, h) * 0.12);
         var isPen = z.id === "pen";
+        var penHot = isPen && open;
+
+        // 2. мягкая тень под карточкой
         ctx.save();
-        ctx.fillStyle = open ? z.color : "#b7c1a5";
+        ctx.shadowColor = penHot ? "rgba(120, 78, 6, 0.45)" : (open ? "rgba(32, 22, 8, 0.38)" : "rgba(32, 22, 8, 0.24)");
+        ctx.shadowBlur = Math.max(3, unit * (penHot ? 0.26 : 0.15));
+        ctx.shadowOffsetY = Math.max(1, unit * 0.055);
+        ctx.fillStyle = open ? "#b79a6c" : "#aeb5a2";
         rr(x, y, w, h, rad);
         ctx.fill();
-        if (!open) {
-          ctx.fillStyle = "rgba(247, 247, 240, 0.5)";
-          rr(x, y, w, h, rad);
-          ctx.fill();
-        }
-        if (isPen && open) {
-          ctx.fillStyle = "rgba(255, 214, 102, 0.22)";
-          rr(x, y, w, h, rad);
-          ctx.fill();
-        }
-        ctx.lineWidth = isPen && open ? Math.max(3, unit * 0.08) : Math.max(1.5, unit * 0.025);
-        ctx.strokeStyle = isPen && open ? "#ffb703" : "rgba(90, 70, 40, 0.35)";
-        rr(x, y, w, h, rad);
-        ctx.stroke();
+        ctx.restore();
 
-        // подписи внутри зоны: название + короткий статус, с подгонкой под размер
-        var pad = Math.max(3, Math.min(w, h) * 0.07);
-        var maxW = Math.max(14, w - pad * 2);
-        var maxH = Math.max(10, h - pad * 2);
-        var sub = overviewSubtitle(z, open);
-        var titleFs = clampNum(Math.min(w, h) * 0.3, 9, 30);
-        var subFs = clampNum(titleFs * 0.62, 8, 15);
-        var lines = [];
-        var sLines = [];
-        var gapLines = 2;
-        var totalH = 0;
-        for (var attempt = 0; attempt < 18; attempt++) {
-          var titleFont = "700 " + titleFs + "px " + FONT;
-          var subFont = "600 " + subFs + "px " + FONT;
-          lines = wrapLines(z.title, maxW, titleFont);
-          sLines = wrapLines(sub, maxW, subFont);
-          gapLines = Math.max(2, titleFs * 0.12);
-          totalH = lines.length * titleFs * 1.12 + gapLines + sLines.length * subFs * 1.25;
-          if (totalH <= maxH && lines.length <= 3 && sLines.length <= 2) break;
-          if (titleFs <= 8 && subFs <= 7) break;
-          titleFs = Math.max(8, titleFs - 1);
-          subFs = Math.max(7, Math.min(subFs, titleFs * 0.62));
+        // золотая подсветка «нажми!» у открытого загона
+        if (penHot) {
+          ctx.save();
+          ctx.shadowColor = "rgba(255, 183, 3, 0.9)";
+          ctx.shadowBlur = Math.max(8, unit * 0.38);
+          ctx.fillStyle = "#ffd166";
+          rr(x, y, w, h, rad);
+          ctx.fill();
+          ctx.restore();
         }
-        var maxTitleLines = Math.max(1, Math.floor((maxH - gapLines - sLines.length * subFs * 1.25) / (titleFs * 1.12)));
-        if (lines.length > maxTitleLines) lines = lines.slice(0, maxTitleLines);
-        if (sLines.length > 2) sLines = sLines.slice(0, 2);
-        totalH = lines.length * titleFs * 1.12 + gapLines + sLines.length * subFs * 1.25;
+
+        var rec = getBgRec(z.id);
+        var imgOk = false;
+        var baseSub = overviewSubtitle(z, open);
+        var lv = null;
+        if (open) {
+          try { lv = computeZoneLevel(z.id); } catch (errLv) { lv = null; }
+        }
+        var cap = null;
+        var subtitle = baseSub;
+
+        // 3. содержимое карточки: фон зоны cover-fit, туман/замок, затемнение, плашка
+        ctx.save();
+        rr(x, y, w, h, rad);
+        ctx.clip();
+        try {
+          if (rec && rec.ready && rec.img) {
+            if (!open) {
+              try { ctx.filter = "saturate(0.5) brightness(0.94) blur(1px)"; } catch (errF) {}
+            }
+            imgOk = drawCoverImage(rec.img, x, y, w, h, 0.5);
+            if (!open) {
+              try { ctx.filter = "none"; } catch (errF2) {}
+            }
+          }
+        } catch (errBg) { imgOk = false; }
+        if (!imgOk) {
+          ctx.fillStyle = open ? z.color : "#b7c1a5";
+          ctx.fillRect(x, y, w, h);
+          if (open) {
+            try {
+              var hg = ctx.createLinearGradient(0, y, 0, y + h);
+              hg.addColorStop(0, "rgba(255, 255, 255, 0.22)");
+              hg.addColorStop(1, "rgba(0, 0, 0, 0.08)");
+              ctx.fillStyle = hg;
+              ctx.fillRect(x, y, w, h);
+            } catch (errHg) {}
+          }
+        }
+
+        var margin = Math.max(2, unit * 0.04);
+        var bandW = Math.max(8, w - margin * 2);
+
+        if (!open) {
+          // полупрозрачный туман: карточка узнаваема, но приглушена
+          try {
+            var fog = ctx.createLinearGradient(0, y, 0, y + h);
+            fog.addColorStop(0, "rgba(242, 244, 238, 0.84)");
+            fog.addColorStop(0.55, "rgba(238, 241, 233, 0.72)");
+            fog.addColorStop(1, "rgba(228, 232, 222, 0.80)");
+            ctx.fillStyle = fog;
+            ctx.fillRect(x, y, w, h);
+          } catch (errFog) {
+            ctx.fillStyle = "rgba(240, 242, 236, 0.76)";
+            ctx.fillRect(x, y, w, h);
+          }
+          var fullClosed = overviewClosedSubtitle(z);
+          cap = layoutOverviewCaption(z.title, fullClosed, bandW, h);
+          subtitle = fullClosed;
+          var closedOk = cap.fits && cap.sLines.length <= 1 && cap.subFs >= 9;
+          if (!closedOk && z && z.after) {
+            var compact = "после «" + z.after + "»";
+            var capC = layoutOverviewCaption(z.title, compact, bandW, h);
+            if (capC.fits && capC.sLines.length <= 2 && capC.subFs >= 8) {
+              cap = capC;
+              subtitle = compact;
+              closedOk = true;
+            }
+          }
+          if (!closedOk) {
+            cap = layoutOverviewCaption(z.title, "Закрыто", bandW, h);
+            subtitle = "Закрыто";
+          }
+        } else {
+          cap = layoutOverviewCaption(z.title, baseSub, bandW, h);
+        }
+
+        var bandTop = y + h - margin - cap.bandH;
+
+        // читаемость подписи: лёгкое затемнение к низу
+        try {
+          var shade = ctx.createLinearGradient(0, y + h * 0.45, 0, y + h);
+          shade.addColorStop(0, "rgba(18, 12, 4, 0)");
+          shade.addColorStop(1, open ? "rgba(18, 12, 4, 0.42)" : "rgba(22, 22, 16, 0.28)");
+          ctx.fillStyle = shade;
+          ctx.fillRect(x, y + h * 0.45, w, h * 0.55);
+        } catch (errShade) {}
+
+        // 4. замок по центру области над плашкой
+        if (!open) {
+          var areaTop = y;
+          var areaB = Math.max(y + 6, bandTop);
+          if (areaB - areaTop > 12) {
+            var lockSize = clampNum(Math.min(w * 0.32, (areaB - areaTop) * 0.7), 12, 46);
+            drawOverviewLock(x + w / 2, (areaTop + areaB) / 2, lockSize);
+          }
+        }
+
+        // плашка-лента внизу
+        var bandX = x + margin;
+        var bandR = Math.min(rad * 0.7, cap.bandH * 0.4);
+        ctx.fillStyle = open ? "rgba(42, 28, 12, 0.74)" : "rgba(68, 70, 64, 0.70)";
+        rr(bandX, bandTop, bandW, cap.bandH, bandR);
+        ctx.fill();
+        if (open) {
+          ctx.strokeStyle = "rgba(255, 224, 150, 0.26)";
+          ctx.lineWidth = Math.max(1, unit * 0.012);
+          rr(bandX + 0.5, bandTop + 0.5, bandW - 1, cap.bandH - 1, bandR);
+          ctx.stroke();
+        }
 
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        var cy = y + h / 2 - totalH / 2;
-        ctx.fillStyle = open ? "#3b3020" : "#666a5c";
-        ctx.font = "700 " + titleFs + "px " + FONT;
-        lines.forEach(function (ln) {
-          ctx.fillText(ln, x + w / 2, cy + titleFs * 0.56, maxW);
-          cy += titleFs * 1.12;
+        var cx = x + w / 2;
+        var cy = bandTop + cap.padY + cap.titleFs * 0.56;
+        ctx.font = "700 " + cap.titleFs + "px " + FONT;
+        ctx.fillStyle = open ? "#fff6e2" : "#f1f0e9";
+        cap.lines.forEach(function (ln) {
+          ctx.fillText(ln, cx, cy, cap.maxTextW);
+          cy += cap.titleFs * 1.12;
         });
-        if (sLines.length) {
-          cy += gapLines;
-          ctx.font = "600 " + subFs + "px " + FONT;
-          ctx.fillStyle = open ? "#2f6b2a" : "#6a6e5e";
-          sLines.forEach(function (ln) {
-            ctx.fillText(ln, x + w / 2, cy + subFs * 0.56, maxW);
-            cy += subFs * 1.25;
+        // цикл увели курсор на полную высоту последней строки — возвращаем к её низу
+        cy -= cap.titleFs * 0.56;
+        cy += cap.gapLines;
+        if (cap.sLines.length) {
+          ctx.font = "600 " + cap.subFs + "px " + FONT;
+          ctx.fillStyle = open ? (isPen ? "#ffd166" : "#c9e8a8") : "#dddcd2";
+          cy += cap.subFs * 0.61;
+          cap.sLines.forEach(function (ln) {
+            ctx.fillText(ln, cx, cy, cap.maxTextW);
+            cy += cap.subFs * 1.22;
           });
         }
+
+        // бейдж уровня у открытых зон
+        var badgeText = null;
+        if (open && lv && typeof lv.level === "number" && lv.level >= 1) {
+          badgeText = "Ур. " + lv.level;
+          var bFs = Math.round(clampNum(unit * 0.20, 9, 13));
+          var bFont = "700 " + bFs + "px " + FONT;
+          var bTw = 0;
+          try { ctx.font = bFont; bTw = ctx.measureText(badgeText).width; } catch (errB) { bTw = bFs * 3.2; }
+          var bPadX = Math.max(4, bFs * 0.55);
+          var bH = Math.round(bFs * 1.55);
+          var bW = Math.min(w - margin * 2 - 4, bTw + bPadX * 2);
+          var bOff = margin + Math.max(2, unit * 0.07);
+          var bX = x + bOff, bY = y + bOff;
+          ctx.fillStyle = "rgba(255, 248, 230, 0.94)";
+          rr(bX, bY, bW, bH, bH / 2);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(120, 84, 40, 0.55)";
+          ctx.lineWidth = Math.max(1, unit * 0.012);
+          rr(bX, bY, bW, bH, bH / 2);
+          ctx.stroke();
+          ctx.font = bFont;
+          ctx.fillStyle = "#5a3d1c";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(badgeText, bX + bW / 2, bY + bH / 2 + 0.5, bW - 4);
+        }
         ctx.restore();
+
+        // 5. рамка «деревянно-кремовая»: тёмная внешняя + светлая внутренняя
+        var frameW = Math.max(2.5, unit * (penHot ? 0.085 : 0.05));
+        ctx.save();
+        ctx.lineJoin = "round";
+        ctx.lineWidth = frameW;
+        ctx.strokeStyle = penHot ? "#ffb703" : (open ? "rgba(92, 60, 28, 0.82)" : "rgba(98, 98, 86, 0.55)");
+        rr(x + frameW / 2, y + frameW / 2, w - frameW, h - frameW, Math.max(1, rad - frameW / 2));
+        ctx.stroke();
+        var inset = frameW + Math.max(0.6, frameW * 0.35);
+        if (w - inset * 2 > 4 && h - inset * 2 > 4) {
+          ctx.lineWidth = Math.max(1, frameW * 0.48);
+          ctx.strokeStyle = penHot ? "rgba(255, 240, 186, 0.95)" : (open ? "rgba(255, 246, 222, 0.9)" : "rgba(255, 255, 250, 0.6)");
+          rr(x + inset, y + inset, w - inset * 2, h - inset * 2, Math.max(1, rad - inset * 0.7));
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        cardsMetrics.push({
+          id: z.id,
+          title: z.title,
+          open: open,
+          pen: isPen,
+          x: +x.toFixed(2), y: +y.toFixed(2), w: +w.toFixed(2), h: +h.toFixed(2),
+          image: imgOk,
+          fog: !open,
+          lock: !open,
+          subtitle: subtitle,
+          titleFs: cap.titleFs,
+          subFs: cap.subFs,
+          titleLines: cap.lines.length,
+          subLines: cap.sLines.length,
+          fits: cap.fits,
+          bandY: +bandTop.toFixed(2),
+          bandH: +cap.bandH.toFixed(2),
+          badge: badgeText
+        });
       });
+
+      // декоративная виньетка по краям карты
+      try {
+        var vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.34, W / 2, H / 2, Math.max(W, H) * 0.72);
+        vg.addColorStop(0, "rgba(28, 20, 8, 0)");
+        vg.addColorStop(1, "rgba(28, 20, 8, 0.24)");
+        ctx.fillStyle = vg;
+        ctx.fillRect(0, 0, W, H);
+      } catch (errVg) {}
+
+      lastOverviewMetrics = {
+        w: W, h: H,
+        meadowReady: !!(overviewMeadow && overviewMeadow.ready),
+        meadowDrawn: meadowOk,
+        cards: cardsMetrics
+      };
       ctx.restore();
       drawHint();
     }
@@ -1946,6 +2249,7 @@
       editSnapshot = null;
       downInfo = null;
       stopLoop();
+      ensureOverviewAssets();
       draw();
     }
 
@@ -2016,6 +2320,34 @@
     function getEditSnapshot() {
       if (!editSnapshot) return null;
       return JSON.parse(JSON.stringify(editSnapshot));
+    }
+
+    function buildOverviewDebug(OL) {
+      var zoneAssets = {};
+      var readyCount = 0, failedCount = 0, startedCount = 0;
+      OVERVIEW_ZONES.forEach(function (z) {
+        var r = getBgRec(z.id);
+        var started = !!(r && (r.started || r.src));
+        var ready = !!(r && r.ready);
+        var failed = !!(r && r.failed);
+        if (started) startedCount++;
+        if (ready) readyCount++;
+        if (failed) failedCount++;
+        zoneAssets[z.id] = { started: started, ready: ready, failed: failed, src: !!(r && r.src) };
+      });
+      return {
+        x: OL.x, y: OL.y, w: OL.w, h: OL.h, s: OL.s, cell: OL.cell, cellW: OL.cellW, cellH: OL.cellH,
+        meadowReady: !!(overviewMeadow && overviewMeadow.ready),
+        meadowFailed: !!(overviewMeadow && overviewMeadow.failed),
+        meadowStarted: !!(overviewMeadow && overviewMeadow.started),
+        meadowDrawn: !!(lastOverviewMetrics && lastOverviewMetrics.meadowDrawn),
+        zoneAssets: zoneAssets,
+        zoneAssetsReady: readyCount,
+        zoneAssetsFailed: failedCount,
+        zoneAssetsStarted: startedCount,
+        zoneAssetsTotal: OVERVIEW_ZONES.length,
+        cards: lastOverviewMetrics && lastOverviewMetrics.cards ? lastOverviewMetrics.cards.slice() : []
+      };
     }
 
     function getDebugState() {
@@ -2117,7 +2449,7 @@
           canvasHeight: canvas.height
         },
         viewRect: { x: viewRect.x, y: viewRect.y, w: viewRect.w, h: viewRect.h, s: viewRect.s },
-        overview: { x: OL.x, y: OL.y, w: OL.w, h: OL.h, s: OL.s, cell: OL.cell, cellW: OL.cellW, cellH: OL.cellH },
+        overview: buildOverviewDebug(OL),
         instances: insts.map(function (it) {
           var v = visuals[it.instanceId];
           return {
@@ -2204,6 +2536,7 @@
     // ---------- инициализация ----------
 
     loadImages();
+    ensureOverviewAssets();
     try {
       canvas.addEventListener("pointerdown", onPointerDown);
       canvas.addEventListener("pointermove", onPointerMove);

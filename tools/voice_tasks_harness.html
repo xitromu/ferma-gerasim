@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Сбор текстов озвучки M7-VOICE</title></head>
+<body>
+<pre id="out">RUNNING</pre>
+<script src="../src/core/util.js"></script>
+<script src="../src/core/content.js"></script>
+<script src="../src/content/sections.js"></script>
+<script src="../src/content/ab_exercises.js"></script>
+<script src="../src/content/mult_exercises.js"></script>
+<script src="../src/content/mental_mixed.js"></script>
+<script src="../src/audio/voice_plan.js"></script>
+<script>
+(function () {
+  "use strict";
+  var pre = document.getElementById("out");
+  try {
+    var q = {};
+    location.search.replace(/[?&]([^=&]+)=([^&]*)/g, function (_, k, v) { q[k] = decodeURIComponent(v); });
+    var N = parseInt(q.n || "5000", 10);
+    var F = window.Ferma || {};
+    var C = F.Content || {};
+    var VP = F.VoicePlan;
+    var ids = [];
+    for (var s = 0; s < 6; s++) {
+      var sec = "abcdef"[s];
+      for (var i = 1; i <= 25; i++) ids.push(sec + "-" + (i < 10 ? "0" : "") + i);
+    }
+    var perEx = {};
+    var fullIds = [];
+    var chunkedIds = [];
+    for (var ei = 0; ei < ids.length; ei++) {
+      var id = ids[ei];
+      var ex = C.getExercise(id);
+      if (!ex || typeof ex.generate !== "function") continue;
+      var prompts = {}, after2 = {}, steps = {};
+      for (var seed = 1; seed <= N; seed++) {
+        var inst = null;
+        try { inst = ex.generate(F.Util.rng(seed)); } catch (e) { inst = null; }
+        if (!inst) continue;
+        var p = inst.prompt == null ? "" : String(inst.prompt);
+        if (p) prompts[p] = 1;
+        if (inst.hint) {
+          if (inst.hint.after2 != null) after2[String(inst.hint.after2)] = 1;
+          if (Array.isArray(inst.hint.steps)) {
+            for (var k = 0; k < inst.hint.steps.length; k++) {
+              if (inst.hint.steps[k] != null) steps[String(inst.hint.steps[k])] = 1;
+            }
+          }
+        }
+      }
+      var pList = Object.keys(prompts);
+      var isFull = pList.length <= 20;
+      if (isFull) fullIds.push(id); else chunkedIds.push(id);
+      perEx[id] = { isFull: isFull, prompts: pList, after2: Object.keys(after2), steps: Object.keys(steps) };
+    }
+    var fullSet = {};
+    var fragSet = {};
+    var hintsCount = 0;
+    function addPieces(text) {
+      var ps = VP.pieces(text);
+      for (var i = 0; i < ps.length; i++) {
+        var p = ps[i];
+        if (p.kind !== "text") continue;
+        if (/[0-9×−+=→<>]/.test(p.text)) continue;
+        if (!/[А-Яа-яЁёA-Za-z]/.test(p.text)) continue;
+        if (/^[,.:;!?…—\-\u2013()]+$/.test(p.text)) continue;
+        fragSet[p.text] = 1;
+      }
+    }
+    var fullPrompts = {};
+    var fullSpoken = {};
+    var occurrences = 0;
+    for (var id2 in perEx) {
+      if (!Object.prototype.hasOwnProperty.call(perEx, id2)) continue;
+      var rec = perEx[id2];
+      var j;
+      if (rec.isFull) {
+        for (j = 0; j < rec.prompts.length; j++) {
+          var pr = rec.prompts[j];
+          occurrences++;
+          if (!Object.prototype.hasOwnProperty.call(fullPrompts, pr)) {
+            fullPrompts[pr] = 1;
+            fullSpoken[pr] = VP.spoken(pr);
+          }
+        }
+      } else {
+        for (j = 0; j < rec.prompts.length; j++) addPieces(rec.prompts[j]);
+      }
+      for (j = 0; j < rec.after2.length; j++) { addPieces(rec.after2[j]); hintsCount++; }
+      for (j = 0; j < rec.steps.length; j++) { addPieces(rec.steps[j]); hintsCount++; }
+    }
+    var fullList = Object.keys(fullPrompts).sort();
+    var chunks = Object.keys(fragSet).sort();
+    var nums = VP.listNumEntries();
+    var result = {
+      meta: {
+        version: "m7-voice-1",
+        seeds: N,
+        exercises: ids.length,
+        fullExercises: fullIds.length,
+        chunkedExercises: chunkedIds.length,
+        fullIds: fullIds,
+        chunkedIds: chunkedIds,
+        fullPromptOccurrences: occurrences,
+        fullPromptsUnique: fullList.length,
+        hintTextsUnique: hintsCount,
+        chunks: chunks.length,
+        nums: nums.length
+      },
+      full_prompts: fullList,
+      full_spoken: fullSpoken,
+      chunks: chunks,
+      nums: nums
+    };
+    pre.textContent = "OKJSON:" + JSON.stringify(result);
+  } catch (e) {
+    pre.textContent = "ERR:" + String(e && e.stack || e);
+  }
+})();
+</script>
+</body>
+</html>

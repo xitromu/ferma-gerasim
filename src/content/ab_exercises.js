@@ -736,7 +736,7 @@
     var p = randInt(rng, 1, m);
     var groups = [];
     for (var i = 1; i <= m; i++) {
-      var g = { count: 1, icon: "chick" };
+      var g = { count: 1, icon: "duckling" };
       if (i === p) g.tone = "green";
       groups.push(g);
     }
@@ -939,7 +939,7 @@
         "Считай дальше от " + a + ": " + listNums(a + 1, sum) + ".",
         a + " + " + b + " = " + sum + "."
       ]),
-      visual: w2(a, b, "chick", true),
+      visual: w2(a, b, "duckling", true),
       correct: sum,
       candidates: [b, sum - 1, sum + 1],
       count: 3, min: 1, max: 20
@@ -970,7 +970,8 @@
     var p = randInt(rng, 1, n - 1);
     var c = n - p;
     return choiceInst(rng, {
-      prompt: "В домике " + n + " живут " + p + " и ещё кто-то. Кто?",
+      prompt: "В домике " + n + " " + plural(n, "цыплёнок", "цыплёнка", "цыплят") + ". " +
+        p + " " + (p === 1 ? "вышел" : "вышли") + " погулять. Сколько осталось в домике?",
       skin: "choice",
       hint: makeHint("Сколько надо добавить к " + p + ", чтобы стало " + n + "?", [
         p + " и ещё сколько — это " + n + "?",
@@ -1427,7 +1428,7 @@
         b + " — это " + need + " и " + rem + ".",
         "10 + " + rem + " = " + c + "."
       ]),
-      visual: w2(a, b, "chick", true),
+      visual: w2(a, b, "duckling", true),
       correct: c,
       candidates: [a - b, c - 1, c + 1, b, a],
       count: 4, min: 1, max: 20

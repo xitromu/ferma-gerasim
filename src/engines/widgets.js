@@ -10,10 +10,45 @@
     coin: "◉",
     hare: "🐰",
     hare_hat: "🐰",
-    plate: "🍽️"
+    plate: "🍽️",
+    duckling: "🦆"
+  };
+
+  // M7-VIS: спрайты для счётных и групповых заданий (ключи window.FERMA_ASSETS)
+  var ITEM_SPRITES = {
+    chick: "animal/chick",
+    grain: "item/grain",
+    egg: "item/egg",
+    apple: "item/apple",
+    carrot: "item/carrot",
+    coin: "item/coin",
+    hare: "animal/rabbit",
+    hare_hat: "animal/rabbit",
+    plate: "item/plate",
+    duckling: "item/duckling"
   };
 
   var W6_MAX_COLS = 8;
+
+  function spriteSrc(name) {
+    try {
+      var key = ITEM_SPRITES[name];
+      if (!key) return "";
+      var assets = window.FERMA_ASSETS;
+      if (assets && typeof assets[key] === "string" && assets[key]) return assets[key];
+    } catch (e) {}
+    return "";
+  }
+
+  function makeSpriteImg(src, cls) {
+    var img = document.createElement("img");
+    img.className = "fg-sprite" + (cls ? " " + cls : "");
+    img.src = src;
+    img.alt = "";
+    img.setAttribute("aria-hidden", "true");
+    img.setAttribute("draggable", "false");
+    return img;
+  }
 
   function el(tag, cls, text) {
     var node = document.createElement(tag);
@@ -38,6 +73,21 @@
     if (n < lo) n = lo;
     if (n > hi) n = hi;
     return n;
+  }
+
+  // Счётный предмет: спрайт-картинка из FERMA_ASSETS, без ассета — прежний эмодзи-символ
+  function makeItem(iconName, extraCls) {
+    var cls = "fg-item fg-item-" + iconName + (extraCls ? " " + extraCls : "");
+    var node = el("span", cls);
+    node.setAttribute("aria-hidden", "true");
+    var src = spriteSrc(iconName);
+    if (src) {
+      node.classList.add("fg-item-img");
+      node.appendChild(makeSpriteImg(src, "fg-item-sprite"));
+    } else {
+      node.textContent = ITEM_ICONS[iconName] || "●";
+    }
+    return node;
   }
 
   // W1: лента-окно чисел с метками и подсветкой
@@ -142,9 +192,7 @@
         var cell = el("div", "fg-w2-cell");
         if (i < f.count) {
           cell.classList.add("fg-w2-filled");
-          var icon = el("span", "fg-item fg-item-" + item, ITEM_ICONS[item] || "●");
-          icon.setAttribute("aria-hidden", "true");
-          cell.appendChild(icon);
+          cell.appendChild(makeItem(item, "fg-w2-item"));
         } else if (showEmpty) {
           cell.classList.add("fg-w2-empty");
         } else {
@@ -197,6 +245,7 @@
     var whole = data.whole !== undefined && data.whole !== null ? data.whole : "?";
     var known = data.known !== undefined && data.known !== null ? data.known : "?";
     var unknown = data.unknown !== false;
+    var item = typeof data.item === "string" && data.item ? data.item : "chick";
 
     root.classList.add("fg-w4");
     root.setAttribute("role", "img");
@@ -206,8 +255,24 @@
     var roof = el("div", "fg-w4-roof");
     roof.appendChild(el("span", "fg-w4-whole", whole));
     var body = el("div", "fg-w4-body");
-    body.appendChild(el("div", "fg-w4-part fg-w4-known", known));
-    body.appendChild(el("div", "fg-w4-part fg-w4-unknown", unknown ? "?" : ""));
+    var knownPart = el("div", "fg-w4-part fg-w4-known");
+    knownPart.appendChild(el("span", "fg-w4-num", known));
+    var knownNum = Number(known);
+    if (isFinite(knownNum) && knownNum >= 1) {
+      var shown = Math.min(Math.round(knownNum), 20);
+      var visual = el("span", "fg-w4-visual");
+      visual.setAttribute("aria-hidden", "true");
+      var src = spriteSrc(item);
+      for (var vi = 0; vi < shown; vi++) {
+        if (src) visual.appendChild(makeSpriteImg(src, "fg-w4-sprite"));
+        else visual.appendChild(el("span", "fg-w4-dot"));
+      }
+      knownPart.appendChild(visual);
+    }
+    body.appendChild(knownPart);
+    var unknownPart = el("div", "fg-w4-part fg-w4-unknown");
+    unknownPart.appendChild(el("span", "fg-w4-unknown-mark", unknown ? "?" : ""));
+    body.appendChild(unknownPart);
     house.appendChild(roof);
     house.appendChild(body);
     root.appendChild(house);
@@ -353,14 +418,18 @@
       }
       var items = el("div", "fg-w6-items");
       var iconName = typeof grp.icon === "string" && grp.icon ? grp.icon : "";
-      var iconText = iconName ? (ITEM_ICONS[iconName] || "●") : "";
-      var toneCls = tone ? " fg-tone-" + tone : "";
-      var addItem = function (extraCls) {
-        var base = iconName ? "fg-item fg-item-" + iconName : "fg-dot";
-        var node = el("span", base + toneCls + (extraCls ? " " + extraCls : ""), iconName ? iconText : "");
-        node.setAttribute("aria-hidden", "true");
-        items.appendChild(node);
-      };
+      function addItem(extraCls) {
+        if (iconName) {
+          var cls = tone ? "fg-tone-" + tone : "";
+          if (extraCls) cls = cls ? cls + " " + extraCls : extraCls;
+          items.appendChild(makeItem(iconName, cls));
+        } else {
+          var dcls = "fg-dot" + (tone ? " fg-tone-" + tone : "") + (extraCls ? " " + extraCls : "");
+          var node = el("span", dcls);
+          node.setAttribute("aria-hidden", "true");
+          items.appendChild(node);
+        }
+      }
       if (n === 0 && iconName === "plate") {
         addItem("fg-plate-empty");
         card.setAttribute("data-empty", "true");
@@ -386,6 +455,7 @@
   };
 
   F.Widgets = F.Widgets || {};
+  F.Widgets.ITEM_SPRITES = ITEM_SPRITES;
   F.Widgets.render = function (container, visual) {
     if (!container || !visual) {
       return { destroy: function () {} };

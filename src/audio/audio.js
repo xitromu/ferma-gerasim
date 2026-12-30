@@ -1,7 +1,8 @@
-/* F.Audio — звук и голос «Фермы Герасима» (M4-B).
+/* F.Audio — звук и голос «Фермы Герасима» (M4-B + M7-VOICE).
  * Голос Герасима: только записанные клипы FERMA_VOICE (Silero eugene, натурально).
  * Пират: только собачьи клипы FERMA_DOG (CC0). Синтез речи браузера не используется.
- * Любая ошибка аудио или отсутствие ключа — тихий пропуск, без исключений.
+ * speak(text): точный клип из манифеста → иначе речевой план F.VoicePlan (последовательность
+ * клипов на том же голосовом канале; после ended — следующий). Ошибки и пропуски — тихие.
  */
 (function (w) {
   "use strict";
@@ -22,6 +23,9 @@
     voiceAudio: null,
     dogAudio: null,
     playing: { voice: null, dog: null },
+    queue: [],          // голосовая очередь клипов; queue[0] играет сейчас
+    queueOpts: null,
+    handlers: { voice: null, dog: null },
     audioCtx: null,
     lastError: null
   };
@@ -97,7 +101,7 @@
   }
 
   function has(obj, key) {
-    return Object.prototype.hasOwnProperty.call(obj, key);
+    return !!obj && Object.prototype.hasOwnProperty.call(obj, key);
   }
 
   function resolveClip(data, keyOrText) {
@@ -130,7 +134,21 @@
     return null;
   }
 
-  function stopChannel(ch) {
+  function cleanupHandler(ch) {
+    var h = st.handlers[ch];
+    if (!h) return;
+    st.handlers[ch] = null;
+    try {
+      if (h.el && typeof h.el.removeEventListener === "function") {
+        h.el.removeEventListener("ended", h.fn);
+        h.el.removeEventListener("error", h.fn);
+      }
+    } catch (e) {}
+  }
+
+  // остановить канал, не трогая голосовую очередь
+  function haltChannel(ch) {
+    cleanupHandler(ch);
     st.playing[ch] = null;
     var el = st[ch + "Audio"];
     if (!el) return;
@@ -138,7 +156,15 @@
     try { el.currentTime = 0; } catch (e2) {}
   }
 
-  function startChannel(ch, clip, opts) {
+  function stopChannel(ch) {
+    if (ch === "voice") {
+      st.queue = [];
+      st.queueOpts = null;
+    }
+    haltChannel(ch);
+  }
+
+  function startClip(ch, clip, opts, onDone) {
     opts = opts || {};
     var el = null;
     try {
@@ -150,15 +176,16 @@
     } catch (e0) {
       el = null;
     }
-    if (!el) return resolved({ ok: false, key: clip.key, reason: "no-audio" });
+    if (!el) return { ok: false, key: clip.key, reason: "no-audio" };
 
+    cleanupHandler(ch);
     try { if (typeof el.pause === "function") el.pause(); } catch (e1) {}
     try { el.currentTime = 0; } catch (e2) {}
     try {
       el.src = clip.src;
     } catch (e3) {
       st.lastError = "src: " + String(e3);
-      return resolved({ ok: false, key: clip.key, reason: "no-src" });
+      return { ok: false, key: clip.key, reason: "no-src" };
     }
     try {
       var vol = 1;
@@ -172,37 +199,76 @@
     } catch (e4) {}
 
     st.playing[ch] = clip.key;
-    try {
-      if (typeof el.addEventListener === "function") {
-        var onDone = function () {
-          try {
-            if (typeof el.removeEventListener === "function") {
-              el.removeEventListener("ended", onDone);
-              el.removeEventListener("error", onDone);
-            }
-          } catch (e5) {}
-          if (st.playing[ch] === clip.key) st.playing[ch] = null;
-        };
-        el.addEventListener("ended", onDone);
-        el.addEventListener("error", onDone);
+    if (typeof el.addEventListener === "function") {
+      var finished = false;
+      var done = function () {
+        if (finished) return;
+        finished = true;
+        cleanupHandler(ch);
+        if (st.playing[ch] === clip.key) st.playing[ch] = null;
+        if (typeof onDone === "function") {
+          try { onDone(clip); } catch (e5) {}
+        }
+      };
+      st.handlers[ch] = { el: el, fn: done };
+      try {
+        el.addEventListener("ended", done);
+        el.addEventListener("error", done);
+      } catch (e6) {
+        st.handlers[ch] = null;
       }
-    } catch (e6) {}
+    }
 
-    if (typeof el.play !== "function") return resolved({ ok: false, key: clip.key, reason: "no-play" });
+    if (typeof el.play !== "function") return { ok: false, key: clip.key, reason: "no-play" };
     try {
       var ret = el.play();
       if (ret && typeof ret.then === "function") {
         ret.then(function () {}, function (err) {
+          cleanupHandler(ch);
           if (st.playing[ch] === clip.key) st.playing[ch] = null;
           st.lastError = "play: " + String(err || "rejected");
+          if (ch === "voice") st.queue = [];
         });
       }
     } catch (e7) {
+      cleanupHandler(ch);
       if (st.playing[ch] === clip.key) st.playing[ch] = null;
       st.lastError = "play: " + String(e7);
-      return resolved({ ok: false, key: clip.key, reason: "play-error" });
+      return { ok: false, key: clip.key, reason: "play-error" };
     }
-    return resolved({ ok: true, key: clip.key });
+    return { ok: true, key: clip.key };
+  }
+
+  function startVoiceClips(clips, opts, append) {
+    if (!clips || !clips.length) return { ok: false, skipped: true, reason: "empty-plan" };
+    if (!voiceOn()) return { ok: false, skipped: true, key: clips[0].key, reason: "disabled" };
+    if (append && st.queue.length) {
+      for (var i = 0; i < clips.length; i++) st.queue.push(clips[i]);
+      return { ok: true, queued: true, count: clips.length, key: clips[0].key };
+    }
+    st.queue = clips.slice();
+    st.queueOpts = opts || null;
+    haltChannel("voice");
+    var first = st.queue[0];
+
+    function advance(c) {
+      if (!st.queue.length || st.queue[0] !== c) return;
+      st.queue.shift();
+      startHead();
+    }
+    function startHead() {
+      if (!st.queue.length) {
+        st.playing.voice = null;
+        return { ok: true, done: true };
+      }
+      var clip = st.queue[0];
+      var r = startClip("voice", clip, st.queueOpts, advance);
+      if (!r.ok) st.queue = [];
+      return r;
+    }
+    var res = startHead();
+    if (!res.ok) return { ok: false, key: first.key, reason: res.reason };
+    return { ok: true, count: clips.length, key: first.key };
   }
 
   function getAudioCtx() {
@@ -263,10 +329,48 @@
       if (!data) return resolved({ ok: false, skipped: true, key: keyOrSituation, reason: "no-voice-data" });
       var clip = resolveClip(data, keyOrSituation);
       if (!clip) return resolved({ ok: false, skipped: true, key: keyOrSituation, reason: "not-found" });
-      stopChannel("voice");
-      return startChannel("voice", clip, opts);
+      return resolved(startVoiceClips([clip], opts, false));
     } catch (e) {
       st.lastError = "playVoice: " + String(e);
+      return resolved({ ok: false, reason: "error" });
+    }
+  }
+
+  function planClips(text, data) {
+    if (!F.VoicePlan || typeof F.VoicePlan.plan !== "function") return null;
+    var plan = null;
+    try { plan = F.VoicePlan.plan(text, data); } catch (e) { plan = null; }
+    if (!plan || !plan.tokens || !plan.tokens.length) return null;
+    var clips = [];
+    for (var i = 0; i < plan.tokens.length; i++) {
+      var tk = plan.tokens[i];
+      if (!tk || !tk.key) continue;
+      if (!has(data.clips, tk.key)) continue;
+      clips.push({ key: tk.key, src: data.clips[tk.key] });
+    }
+    return { plan: plan, clips: clips };
+  }
+
+  function playPlan(planOrText, opts) {
+    try {
+      if (!voiceOn()) return resolved({ ok: false, skipped: true, reason: "disabled" });
+      var data = voiceData();
+      if (!data) return resolved({ ok: false, skipped: true, reason: "no-voice-data" });
+      var text = planOrText;
+      if (planOrText && typeof planOrText === "object" && planOrText.source != null) text = planOrText.source;
+      if (text == null) return resolved({ ok: false, skipped: true, reason: "empty" });
+      var pc = planClips(text, data);
+      if (!pc || !pc.clips.length) return resolved({ ok: false, skipped: true, key: String(text), reason: "not-found" });
+      var res = startVoiceClips(pc.clips, opts, !!(opts && opts.queue));
+      res.plan = true;
+      res.keys = [];
+      for (var j = 0; j < pc.clips.length; j++) res.keys.push(pc.clips[j].key);
+      res.tokens = pc.plan.tokens.length;
+      res.missing = pc.plan.missing;
+      res.spoken = pc.plan.spoken;
+      return resolved(res);
+    } catch (e) {
+      st.lastError = "playPlan: " + String(e);
       return resolved({ ok: false, reason: "error" });
     }
   }
@@ -274,11 +378,30 @@
   function speak(keyOrText, opts) {
     try {
       if (keyOrText == null) return resolved({ ok: false, skipped: true, reason: "empty" });
+      if (!voiceOn()) return resolved({ ok: false, skipped: true, key: keyOrText, reason: "disabled" });
       var data = voiceData();
       if (!data) return resolved({ ok: false, skipped: true, reason: "no-voice-data" });
+      var append = !!(opts && opts.queue);
       var clip = resolveClip(data, keyOrText);
-      if (!clip) return resolved({ ok: false, skipped: true, key: String(keyOrText), reason: "not-found" });
-      return playVoice(clip.key, opts);
+      if (clip) {
+        return resolved(startVoiceClips([clip], opts, append));
+      }
+      var pc = planClips(keyOrText, data);
+      if (!pc || !pc.clips.length) {
+        return resolved({ ok: false, skipped: true, key: String(keyOrText), reason: "not-found" });
+      }
+      // случайный/чужой текст с одним случайно совпавшим словом не озвучиваем
+      if (typeof pc.plan.coverage === "number" && pc.plan.coverage < 0.5) {
+        return resolved({ ok: false, skipped: true, key: String(keyOrText), reason: "not-found" });
+      }
+      var res = startVoiceClips(pc.clips, opts, append);
+      res.plan = true;
+      res.keys = [];
+      for (var j = 0; j < pc.clips.length; j++) res.keys.push(pc.clips[j].key);
+      res.tokens = pc.plan.tokens.length;
+      res.missing = pc.plan.missing;
+      res.spoken = pc.plan.spoken;
+      return resolved(res);
     } catch (e) {
       st.lastError = "speak: " + String(e);
       return resolved({ ok: false, reason: "error" });
@@ -292,8 +415,8 @@
       if (!data) return resolved({ ok: false, skipped: true, key: key, reason: "no-dog-data" });
       var clip = resolveClip(data, key);
       if (!clip) return resolved({ ok: false, skipped: true, key: key, reason: "not-found" });
-      stopChannel("dog");
-      return startChannel("dog", clip, opts);
+      haltChannel("dog");
+      return resolved(startClip("dog", clip, opts, null));
     } catch (e) {
       st.lastError = "playDog: " + String(e);
       return resolved({ ok: false, reason: "error" });
@@ -416,6 +539,8 @@
       playingDog: st.playing.dog,
       currentVoice: st.playing.voice,
       currentDog: st.playing.dog,
+      queueLen: st.queue.length,
+      speaking: st.queue.length > 0,
       voiceClips: keysOf(v).length,
       dogClips: keysOf(d).length,
       hasVoiceElement: !!st.voiceAudio,
@@ -425,11 +550,12 @@
   }
 
   var api = {
-    version: "m4b-1",
+    version: "m7-voice-1",
     init: init,
     unlock: unlock,
     playVoice: playVoice,
     speak: speak,
+    playPlan: playPlan,
     playDog: playDog,
     playSfx: playSfx,
     stopVoice: stopVoice,

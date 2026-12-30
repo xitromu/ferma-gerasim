@@ -81,10 +81,10 @@
     try { return !!A.playSfx(name); } catch (e) { return false; }
   }
 
-  function speak(text) {
+  function speak(text, opts) {
     var A = audioApi();
     if (!A || typeof A.speak !== "function") return null;
-    try { return A.speak(text); } catch (e) { return null; }
+    try { return A.speak(text, opts); } catch (e) { return null; }
   }
 
   function playVoiceKey(key) {
@@ -1015,6 +1015,7 @@
     App._pendingGift = 0;
     App._repeatCounter = 0;
     App._exerciseApi = null;
+    App._abacus = null;
     App._view = null;
     App._greeted = false;
     App._streak = 0;
@@ -1061,6 +1062,10 @@
       try { App._exerciseApi.destroy(); } catch (e) {}
     }
     App._exerciseApi = null;
+    if (App._abacus && typeof App._abacus.destroy === "function") {
+      try { App._abacus.destroy(); } catch (eA) {}
+    }
+    App._abacus = null;
     if (App._view && typeof App._view.destroy === "function") {
       try { App._view.destroy(); } catch (e2) {}
     }
@@ -1072,6 +1077,14 @@
     if (App._deliveryTimer) {
       try { clearTimeout(App._deliveryTimer); } catch (e4) {}
       App._deliveryTimer = null;
+    }
+    if (App._giftTimer) {
+      try { clearTimeout(App._giftTimer); } catch (e5) {}
+      App._giftTimer = null;
+    }
+    if (App._giftRemoveTimer) {
+      try { clearTimeout(App._giftRemoveTimer); } catch (e6) {}
+      App._giftRemoveTimer = null;
     }
     App._care = null;
     App._coinNodes = [];
@@ -1107,6 +1120,10 @@
     params = params || {};
     var prevScreen = App._screen;
     App.cleanup();
+    var AStop = audioApi();
+    if (AStop && typeof AStop.stopVoice === "function") {
+      try { AStop.stopVoice(); } catch (eStop) {}
+    }
     App._prevScreen = prevScreen;
     App._screen = name;
     App._current = { screen: name, params: params };
@@ -1125,6 +1142,7 @@
       else if (name === "album") App.renderAlbum(root, params);
       else if (name === "settings") App.renderSettings(root);
       else if (name === "adults") App.renderAdults(root);
+      else if (name === "abacus") App.renderAbacus(root);
       else App.renderMenu(root);
     } catch (err) {
       try {
@@ -1179,6 +1197,9 @@
     actions.appendChild(make("div", { cls: "menu-row" }, [
       btn("Ферма", { testid: "menu-farm", on: { click: function () { App.showScreen("farm"); } } }),
       btn("Задания", { testid: "menu-sections", on: { click: function () { App.showScreen("sections"); } } })
+    ]));
+    actions.appendChild(make("div", { cls: "menu-row" }, [
+      btn("Считать на счётах", { testid: "menu-abacus", on: { click: function () { App.showScreen("abacus"); } } })
     ]));
     actions.appendChild(make("div", { cls: "menu-row" }, [
       btn("Альбом", { testid: "menu-album", on: { click: function () { App.showScreen("album"); } } }),
@@ -1249,16 +1270,27 @@
     });
     wrap.appendChild(canvas);
     scene.appendChild(wrap);
-    // подарок — компактная плашка поверх карты, высоту не занимает
+    // подарок — компактная плашка поверх карты, высоту не занимает и сама скрывается через 4,2 с
     if (App._pendingGift > 0) {
       var g = App._pendingGift;
       App._pendingGift = 0;
-      scene.appendChild(make("div", {
+      var giftNode = make("div", {
         cls: "app-gift app-gift-float",
         testid: "farm-daily-gift",
         attrs: { role: "status", title: "Подарок за сегодня: +" + g + " монеток" },
         text: "Подарок: +" + g
-      }));
+      });
+      scene.appendChild(giftNode);
+      if (App._giftTimer) { try { clearTimeout(App._giftTimer); } catch (eGT) {} }
+      App._giftTimer = setTimeout(function () {
+        App._giftTimer = null;
+        if (!giftNode.parentNode) return;
+        giftNode.classList.add("app-gift-hide");
+        App._giftRemoveTimer = setTimeout(function () {
+          App._giftRemoveTimer = null;
+          if (giftNode.parentNode) giftNode.parentNode.removeChild(giftNode);
+        }, 650);
+      }, 4200);
     }
     stage.appendChild(scene);
 
@@ -2767,6 +2799,39 @@
   };
 
   // ============================================================
+  // Экран: счёты-тренажёр (M7-VIS)
+  // ============================================================
+
+  function abacusHintText() {
+    return "Считай по одному, не перескакивай через число.";
+  }
+
+  App.renderAbacus = function (root) {
+    var screen = make("main", { cls: "app-screen app-abacus", testid: "screen-abacus" });
+    screen.appendChild(topbar({
+      title: "Считать на счётах",
+      backTestid: "abacus-back-btn",
+      backText: "Назад",
+      backFn: function () { App.showScreen("menu"); },
+      coinsTestid: "abacus-coins"
+    }));
+    var card = make("section", { cls: "app-abacus-card" });
+    card.appendChild(make("p", { cls: "app-abacus-lead", testid: "abacus-lead", text: "Нажимай на бусины — они переезжают влево. Внизу видно, сколько всего получилось." }));
+    card.appendChild(make("p", { cls: "app-abacus-hint", testid: "abacus-hint", text: "Герасим: " + abacusHintText() }));
+    var mount = make("div", { cls: "app-abacus-mount", testid: "abacus-mount" });
+    card.appendChild(mount);
+    screen.appendChild(card);
+    root.appendChild(screen);
+    if (F.Abacus && typeof F.Abacus.create === "function") {
+      App._abacus = F.Abacus.create({
+        mount: mount,
+        onSpeakNumber: function (n) { speak(String(n)); }
+      });
+    }
+    speak(abacusHintText());
+  };
+
+  // ============================================================
   // Экран: задания (разделы)
   // ============================================================
 
@@ -3082,6 +3147,8 @@
       mount: mountBox,
       exercise: exercise,
       instance: instance,
+      abacus: sectionId !== "c",
+      countAlong: sectionId !== "c",
       initialErrors: startAttempts,
       onWrong: function (errors) {
         try {
@@ -3117,10 +3184,10 @@
         } catch (eW) {}
       },
       audio: {
-        say: function (text) {
+        say: function (text, opts) {
           var s = App._state && App._state.settings;
           if (s && s.voice === false) return;
-          speak(text);
+          speak(text, opts);
         }
       },
       onComplete: function (res) {
@@ -3191,6 +3258,8 @@
         playSound("correct");
         if (sline) playSituationAudio(sline.situation || streakSit);
         else if (cline) playSituationAudio(cline.situation || csit);
+        if (out && out.amount >= 2) speak("Две монетки!", { queue: true });
+        else if (out && out.amount === 1) speak("Одна монетка!", { queue: true });
       },
       onExit: function () {
         App._exerciseApi = null;
@@ -3240,12 +3309,14 @@
     }
     card.appendChild(list);
 
+    var careSuggestionShown = false;
     if (careReady() && typeof F.Care.afterTaskSuggestion === "function") {
       var suggestion = null;
       try {
         suggestion = F.Care.afterTaskSuggestion(state, { taskCount: ids.length, every: 3, later: !!App._careSuggestionLater });
       } catch (eSug) { suggestion = null; }
       if (suggestion && suggestion.show) {
+        careSuggestionShown = true;
         playVoiceKey("short_feed_question");
         var sugBox = make("div", { cls: "care-suggestion", testid: "care-suggestion" });
         sugBox.appendChild(make("p", { cls: "care-suggestion-text", testid: "care-suggestion-text", text: suggestion.message || "Покормим? Питомцы будут рады!" }));
@@ -3289,6 +3360,7 @@
         card.appendChild(sugBox);
       }
     }
+    if (!careSuggestionShown) speak("Молодец! Серия пройдена!");
 
     card.appendChild(make("div", { cls: "app-row app-row-center" }, [
       btn("Ещё серия", { testid: "result-more-btn", cls: "app-btn-primary", on: { click: function () { App.startSection(sectionId); } } }),

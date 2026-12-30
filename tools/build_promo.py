@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Сборка проморолика «Ферма Герасима» (M5-A).
+"""Сборка проморолика «Ферма Герасима» (M7-PROMO).
 
-Концепция «ускоренный прогресс»: от пустой фермы до максимальной.
-Только реальные кадры игры (index.html в Chrome headless через CDP,
-viewport 1080x1920 CSS-пикселей, deviceScaleFactor 1), реальные аудиофайлы
-игры (голос Герасима Silero eugene + собака Пират CC0).
+Маркетинговый ролик по текущему UI: красивая иллюстрированная карта фермы (13 зон),
+крупные задания с новыми спрайтами, интерактивные счёты и «Посчитать вслух»,
+покупки, уход, альбом и ферма на максимуме.
+
+Только реальные кадры игры (index.html в Chrome headless через CDP, мобильный
+вьюпорт 432x768 CSS-пикселей с deviceScaleFactor 2.5 -> кадры 1080x1920, реальные
+клики мышью Input.dispatchMouseEvent), только реальные аудиофайлы игры:
+голос Герасима voice/gerasim/*.mp3 (38 клипов, Silero eugene) и собака Пират
+voice/dog_ready/*.mp3 (CC0). Зум/пан, титры, подписи и «касания-волны» — при монтаже
+(Pillow), по реальным кадрам.
 
 Запуск:
   python tools/build_promo.py               # полная сборка (захват + монтаж + 720p + контакт-лист)
@@ -14,16 +20,14 @@ viewport 1080x1920 CSS-пикселей, deviceScaleFactor 1), реальные 
   python tools/build_promo.py --preview       # быстрый черновик 540x960 15 fps
 """
 import base64
-import functools
+import hashlib
 import http.server
 import json
-import math
 import os
 import re
 import shutil
 import socket
 import socketserver
-import struct
 import subprocess
 import sys
 import tempfile
@@ -42,6 +46,7 @@ DOG_DIR = os.path.join(ROOT, "voice", "dog_ready")
 INDEX_HTML = os.path.join(ROOT, "index.html")
 
 W, H, FPS = 1080, 1920, 30
+CSS_W, CSS_H, DSF = 432, 768, 2.5  # 432*2.5=1080, 768*2.5=1920
 SR = 48000  # частота микса
 
 FONT_BOLD = r"C:\Windows\Fonts\segoeuib.ttf"
@@ -52,6 +57,14 @@ def log(msg):
     print(msg, flush=True)
 
 
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 # ----------------------------------------------------------------------------
 # ffmpeg из imageio-ffmpeg
 # ----------------------------------------------------------------------------
@@ -59,10 +72,6 @@ def log(msg):
 def ffmpeg_exe():
     import imageio_ffmpeg
     return imageio_ffmpeg.get_ffmpeg_exe()
-
-
-def run(cmd, **kw):
-    return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw)
 
 
 # ----------------------------------------------------------------------------
@@ -103,9 +112,14 @@ class Server:
             def log_message(self, *a):
                 pass
 
+        class QuietServer(socketserver.ThreadingTCPServer):
+            daemon_threads = True
+
+            def handle_error(self, request, client_address):
+                pass
+
         self.port = free_port()
-        self.httpd = socketserver.ThreadingTCPServer(("127.0.0.1", self.port), Q)
-        self.httpd.daemon_threads = True
+        self.httpd = QuietServer(("127.0.0.1", self.port), Q)
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
 
@@ -194,7 +208,7 @@ class CDP:
             raise RuntimeError("JS: " + json.dumps(res["exceptionDetails"], ensure_ascii=False)[:900])
         return res.get("result", {}).get("value")
 
-    def wait_js(self, expr, timeout=25, interval=0.08):
+    def wait_js(self, expr, timeout=25, interval=0.06):
         dl = time.time() + timeout
         err = None
         while time.time() < dl:
@@ -206,7 +220,32 @@ class CDP:
             except Exception as exc:  # noqa: BLE001
                 err = str(exc)
             time.sleep(interval)
-        raise TimeoutError("wait_js: " + expr[:120] + (" err=" + str(err) if err else ""))
+        raise TimeoutError("wait_js: " + expr[:140] + (" err=" + str(err) if err else ""))
+
+    def rect(self, sel):
+        js = ("(function(){var e=document.querySelector(%s); if(!e) return null;"
+              "var r=e.getBoundingClientRect();"
+              "if(!(r.width>0&&r.height>0)) return null;"
+              "return JSON.stringify({x:r.left+r.width/2, y:r.top+r.height/2, w:r.width, h:r.height,"
+              "top:r.top, bottom:r.bottom});})()") % json.dumps(sel)
+        r = self.evaluate(js)
+        if not r:
+            raise RuntimeError("элемент не найден/не виден: " + sel)
+        return json.loads(r)
+
+    def scroll_into_view(self, sel, inline="center", block="nearest", smooth=False):
+        js = ("(function(){var e=document.querySelector(%s); if(!e) return 0;"
+              "e.scrollIntoView({inline:%s, block:%s, behavior:%s}); return 1;})()") % (
+            json.dumps(sel), json.dumps(inline), json.dumps(block),
+            json.dumps("smooth" if smooth else "auto"))
+        self.evaluate(js)
+
+    def mouse_click(self, x, y, hold=0.09):
+        self.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y, "button": "none"})
+        time.sleep(0.03)
+        self.send("Input.dispatchMouseEvent", {"type": "mousePressed", "x": x, "y": y, "button": "left", "clickCount": 1})
+        time.sleep(hold)
+        self.send("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": x, "y": y, "button": "left", "clickCount": 1})
 
     def shot(self, path, fmt="png", quality=92):
         params = {"format": fmt}
@@ -215,27 +254,6 @@ class CDP:
         r = self.send("Page.captureScreenshot", params, timeout=60)
         with open(path, "wb") as f:
             f.write(base64.b64decode(r["data"]))
-
-    def mouse_click(self, x, y, hold=0.08):
-        self.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y, "button": "none"})
-        time.sleep(0.04)
-        self.send("Input.dispatchMouseEvent", {"type": "mousePressed", "x": x, "y": y, "button": "left", "clickCount": 1})
-        time.sleep(hold)
-        self.send("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": x, "y": y, "button": "left", "clickCount": 1})
-
-    def click_selector(self, sel, hold=0.08):
-        js = ("(function(){var e=document.querySelector(%s); if(!e) return null;"
-              "var r=e.getBoundingClientRect();"
-              "return JSON.stringify({x:r.left+r.width/2, y:r.top+r.height/2, w:r.width, h:r.height,"
-              "vis: r.width>0&&r.height>0});})()") % json.dumps(sel)
-        r = self.evaluate(js)
-        if not r:
-            raise RuntimeError("элемент не найден: " + sel)
-        o = json.loads(r)
-        if not o["vis"]:
-            raise RuntimeError("элемент не виден: " + sel)
-        self.mouse_click(o["x"], o["y"], hold)
-        return o
 
     def close(self):
         self._closed = True
@@ -246,7 +264,7 @@ class CDP:
 
 
 class Browser:
-    def __init__(self, url, width=W, height=H):
+    def __init__(self, url, width=CSS_W, height=CSS_H):
         self.url = url
         self.width = width
         self.height = height
@@ -259,6 +277,7 @@ class Browser:
             "--disable-extensions", "--no-first-run", "--disable-background-networking",
             "--disable-features=Translate,MediaRouter", "--hide-scrollbars",
             "--autoplay-policy=no-user-gesture-required", "--mute-audio",
+            "--force-device-scale-factor=%s" % DSF,
             "--user-data-dir=" + self.tmp,
             "--remote-debugging-port=" + str(self.port),
             "--remote-allow-origins=*",
@@ -286,7 +305,7 @@ class Browser:
         self.cdp.send("Page.enable")
         self.cdp.send("Emulation.setDeviceMetricsOverride", {
             "width": self.width, "height": self.height,
-            "deviceScaleFactor": 1, "mobile": False,
+            "deviceScaleFactor": DSF, "mobile": True,
         })
         return self
 
@@ -314,9 +333,6 @@ class Browser:
 PREP_JS = r"""
 (function(O){
   var F = window.Ferma;
-  if (!O || O.keep) {
-    return JSON.stringify({coins: F.Economy.balance(F.App.getState()), kept: true});
-  }
   var now = Date.now(), day = 86400000;
   var st = F.Storage.defaultState();
   var ts0 = now - 200*day;
@@ -369,12 +385,7 @@ PREP_JS = r"""
   if (O.seriesIds) {
     st.series = {
       sectionId: O.seriesIds[0].split('-')[0], ids: O.seriesIds, index: 0,
-      attempts: 0, currentParams: null, seed: 4242, rewarded: []
-    };
-  } else if (O.targetId) {
-    st.series = {
-      sectionId: O.targetId.split('-')[0], ids: [O.targetId], index: 0,
-      attempts: 0, currentParams: null, seed: 4242, rewarded: []
+      attempts: 0, currentParams: null, seed: O.seed || 4242, rewarded: []
     };
   }
   F.Storage.save(st);
@@ -395,17 +406,30 @@ def prep_state(cdp, opts):
 
 def fresh_page(cdp, url, dismiss_greeting=True):
     cdp.send("Page.navigate", {"url": url})
-    cdp.wait_js("document.readyState === 'complete' && window.Ferma && Ferma.App && Ferma.App.getState()", timeout=30)
-    time.sleep(0.35)
+    cdp.wait_js("document.readyState === 'complete' && window.Ferma && Ferma.App && Ferma.App.getState() "
+                "&& !!document.querySelector('[data-testid=\"screen-menu\"]')", timeout=30)
+    time.sleep(0.5)
     if dismiss_greeting:
-        cdp.evaluate("(function(){var x=document.querySelector('[data-testid=\"hero-scene-ok\"]'); if(x){x.click(); return 1;} return 0;})()")
-        time.sleep(0.25)
-    # звук в захвате не нужен; на кадры не влияет
-    cdp.evaluate("(function(){try{ if(window.Ferma && Ferma.Audio && Ferma.Audio.mute) Ferma.Audio.mute(true); }catch(e){} return 1;})()")
+        r = cdp.evaluate("(function(){var x=document.querySelector('[data-testid=\"hero-scene-ok\"]');"
+                         "if(!x) return 0; var r=x.getBoundingClientRect();"
+                         "if(!(r.width>0&&r.height>0)) return 0;"
+                         "return JSON.stringify({x:r.left+r.width/2, y:r.top+r.height/2});})()")
+        if r:
+            o = json.loads(r)
+            cdp.mouse_click(o["x"], o["y"])
+            time.sleep(0.4)
 
 
-def answer_id(cdp):
-    return cdp.evaluate("(function(){var c=Ferma.App.getCurrent(); return (c && c.instance) ? c.instance.answerId : '';})()")
+def current_answer(cdp):
+    return json.loads(cdp.evaluate(
+        "(function(){var c=Ferma.App.getCurrent(); var i=c&&c.instance; if(!i) return '{}';"
+        "return JSON.stringify({answerId:i.answerId, correctIds:i.correctIds||null});})()"))
+
+
+def open_exercise(cdp, ex_id):
+    sec = ex_id.split("-")[0]
+    cdp.evaluate("Ferma.App.showScreen('exercise',{sectionId:%s, id:%s}); 1" % (
+        json.dumps(sec), json.dumps(ex_id)))
 
 
 # ----------------------------------------------------------------------------
@@ -421,12 +445,12 @@ class SceneRecorder:
         os.makedirs(self.dir)
         self.frames = []   # (clock, file)
         self.marks = {}
+        self.taps = []     # [clock, x_dev, y_dev]
         self.active = False
 
     def _on_frame(self, p):
         if not self.active:
             return
-        md = p.get("metadata", {})
         raw = base64.b64decode(p.get("data", ""))
         idx = len(self.frames)
         fn = "f_%05d.jpg" % idx
@@ -438,226 +462,299 @@ class SceneRecorder:
     def mark(self, name):
         self.marks[name] = time.time()
 
+    def tap(self, x_css, y_css):
+        self.taps.append([time.time(), x_css * DSF, y_css * DSF])
+
     def __enter__(self):
         self.active = True
         self.cdp.on("Page.screencastFrame", self._on_frame)
         self.cdp.send("Page.startScreencast", {
-            "format": "jpeg", "quality": 86, "maxWidth": W, "maxHeight": H, "everyNthFrame": 1,
+            "format": "jpeg", "quality": 92, "maxWidth": W, "maxHeight": H, "everyNthFrame": 1,
         })
+        time.sleep(0.28)
         return self
 
     def __exit__(self, *a):
-        time.sleep(0.15)
+        time.sleep(0.12)
         try:
             self.cdp.send("Page.stopScreencast")
         except Exception:
             pass
         self.active = False
-        time.sleep(0.1)
+        time.sleep(0.08)
         meta = {
             "marks": self.marks,
+            "taps": self.taps,
             "frames": [t for (t, _) in self.frames],
             "files": [f for (_, f) in self.frames],
+            "size": None,
         }
+        if self.frames:
+            try:
+                from PIL import Image
+                with Image.open(os.path.join(self.dir, self.frames[0][1])) as im:
+                    meta["size"] = list(im.size)
+            except Exception:
+                pass
         with open(os.path.join(self.dir, "meta.json"), "w", encoding="utf-8") as f:
             json.dump(meta, f)
-        log("  сцена %-14s кадров %4d, длительность %.2f с" % (
+        log("  сцена %-12s кадров %4d, длительность %.2f с, размер %s" % (
             self.name, len(self.frames),
-            (self.frames[-1][0] - self.frames[0][0]) if len(self.frames) > 1 else 0))
+            (self.frames[-1][0] - self.frames[0][0]) if len(self.frames) > 1 else 0,
+            meta.get("size")))
 
 
-def open_exercise(cdp, ex_id):
-    sec = ex_id.split("-")[0]
-    cdp.evaluate("Ferma.App.showScreen('exercise',{sectionId:%s, id:%s}); 1" % (json.dumps(sec), json.dumps(ex_id)))
+def click_mark(cdp, rec, sel, mark=None, hold=0.09):
+    o = cdp.rect(sel)
+    if mark:
+        rec.mark(mark)
+    rec.tap(o["x"], o["y"])
+    cdp.mouse_click(o["x"], o["y"], hold)
+    return o
 
 
-def scene_title(cdp, url):
+def click_answer(cdp, rec, mark):
+    info = current_answer(cdp)
+    if info.get("correctIds"):
+        for cid in info["correctIds"]:
+            click_mark(cdp, rec, '.fg-option[data-option-id="%s"]' % cid, None)
+            time.sleep(0.38)
+        time.sleep(0.08)
+        click_mark(cdp, rec, ".fg-multi-check", mark)
+    else:
+        click_mark(cdp, rec, '.fg-option[data-option-id="%s"]' % info["answerId"], mark)
+
+
+def click_coin(cdp, rec, mark):
+    js = ("(function(){var e=document.querySelector('.app-coin[data-coin-id]'); if(!e) return null;"
+          "var r=e.getBoundingClientRect(); if(!(r.width>0&&r.height>0)) return null;"
+          "return JSON.stringify({x:r.left+r.width/2, y:r.top+r.height/2, id:e.getAttribute('data-coin-id')});})()")
+    o = json.loads(cdp.wait_js(js, timeout=3))
+    if mark:
+        rec.mark(mark)
+    rec.tap(o["x"], o["y"])
+    cdp.mouse_click(o["x"], o["y"])
+    return o
+
+
+# --- сцены ------------------------------------------------------------------
+
+def scene_hook(cdp, url):
+    """Меню + сцена приветствия Герасима и Пирата, затем реальный клик «Здравствуй!»."""
     fresh_page(cdp, url, dismiss_greeting=False)
-    time.sleep(1.0)
-    cdp.shot(os.path.join(CAP, "title.png"))
+    time.sleep(0.45)
+    with SceneRecorder(cdp, "hook") as rec:
+        rec.mark("start")
+        time.sleep(2.35)
+        click_mark(cdp, rec, '[data-testid="hero-scene-ok"]', "ok")
+        time.sleep(1.95)
+        rec.mark("end")
 
 
-def scene_ex_a(cdp, url):
+def scene_learn(cdp, url):
+    """Задание a-01: крупные цыплята, «Посчитать вслух», верный ответ, монетка +2, оверлей «Счёты»."""
     fresh_page(cdp, url)
-    prep_state(cdp, {"keep": True})
-    cdp.evaluate("(function(){var st=Ferma.App.getState(); st.series={sectionId:'a', ids:['a-01','a-02'], index:0, attempts:0, currentParams:null, seed:4242, rewarded:[]}; Ferma.Storage.save(st); return 1;})()")
-    time.sleep(0.4)
-    with SceneRecorder(cdp, "ex_a") as rec:
+    prep_state(cdp, {"seriesIds": ["a-01"], "seed": 1})
+    with SceneRecorder(cdp, "learn") as rec:
         open_exercise(cdp, "a-01")
-        rec.mark("q1")
-        time.sleep(2.4)
-        a1 = answer_id(cdp)
-        rec.mark("click1")
-        cdp.click_selector('.fg-option[data-option-id="%s"]' % a1)
-        time.sleep(1.7)
-        rec.mark("next1")
-        cdp.click_selector(".fg-next")
-        time.sleep(1.8)
-        rec.mark("q2")
-        a2 = answer_id(cdp)
-        rec.mark("click2")
-        cdp.click_selector('.fg-option[data-option-id="%s"]' % a2)
-        time.sleep(1.35)
-        rec.mark("coin1")
-        cdp.click_selector('.app-coin[data-coin-id="pc:a-01:first"]')
-        time.sleep(1.05)
-        rec.mark("coin2")
-        cdp.click_selector('.app-coin[data-coin-id="pc:a-02:first"]')
-        time.sleep(0.9)
+        rec.mark("q")
+        time.sleep(1.0)
+        click_mark(cdp, rec, '[data-testid="count-along-btn"]', "count_on")
+        time.sleep(1.65)
+        click_mark(cdp, rec, '[data-testid="count-along-btn"]', "count_off")
+        time.sleep(0.22)
+        click_answer(cdp, rec, "click1")
+        time.sleep(0.72)
+        click_coin(cdp, rec, "coin")
+        time.sleep(0.72)
+        click_mark(cdp, rec, '[data-testid="exercise-abacus-btn"]', "ab_open")
+        time.sleep(0.62)
+        click_mark(cdp, rec, '.fg-abacus-overlay .fg-abacus-bead[data-row="0"][data-index="10"]', "bead")
+        time.sleep(0.85)
+        click_mark(cdp, rec, '[data-testid="exercise-abacus"] [data-testid="abacus-count"]', "ab_count")
+        time.sleep(1.30)
+        click_mark(cdp, rec, '[data-testid="exercise-abacus"] [data-testid="abacus-count"]', "ab_stop")
+        time.sleep(0.30)
+        click_mark(cdp, rec, '[data-testid="abacus-overlay-close"]', "done")
+        time.sleep(0.45)
+        rec.mark("end")
 
 
 def scene_shop(cdp, url):
+    """Магазин: фильтр «Курятник», покупка курочки и цыплёнка (сцены покупки и доставки)."""
     fresh_page(cdp, url)
     prep_state(cdp, {"giftDays": 1, "fullSecs": ["a"]})
     cdp.evaluate("Ferma.App.showScreen('shop', {from:'farm'}); 1")
     time.sleep(0.9)
+    cdp.scroll_into_view('[data-testid="shop-zone-coop"]', "center", "nearest")
+    time.sleep(0.75)
     with SceneRecorder(cdp, "shop") as rec:
-        rec.mark("home")
-        time.sleep(0.7)
-        rec.mark("hen_click")
-        cdp.click_selector('[data-testid="shop-buy-hen"]')
-        time.sleep(0.45)
-        rec.mark("hen_modal")
-        time.sleep(1.25)
-        rec.mark("hen_ok")
-        cdp.click_selector('[data-testid="hero-scene-ok"]')
+        click_mark(cdp, rec, '[data-testid="shop-zone-coop"]', "chip")
+        time.sleep(0.65)
+        click_mark(cdp, rec, '[data-testid="shop-buy-hen"]', "hen")
+        time.sleep(0.85)
+        click_mark(cdp, rec, '[data-testid="hero-scene-ok"]', "hen_ok")
         time.sleep(0.55)
-        cdp.click_selector('[data-testid="shop-delivery-skip"]')
-        time.sleep(0.4)
-        rec.mark("chick_click")
-        cdp.click_selector('[data-testid="shop-buy-chick"]')
-        time.sleep(0.45)
-        rec.mark("chick_modal")
-        time.sleep(1.2)
-        rec.mark("chick_ok")
-        cdp.click_selector('[data-testid="hero-scene-ok"]')
-        time.sleep(0.55)
-        cdp.click_selector('[data-testid="shop-delivery-skip"]')
+        click_mark(cdp, rec, '[data-testid="shop-delivery-skip"]', "hen_skip")
+        time.sleep(0.22)
+        click_mark(cdp, rec, '[data-testid="shop-place-later"]', "hen_later")
         time.sleep(0.35)
-        rec.mark("coop")
-        cdp.evaluate("Ferma.App.showScreen('zone', {zoneId:'coop'}); 1")
-        time.sleep(1.8)
+        click_mark(cdp, rec, '[data-testid="shop-buy-chick"]', "chick")
+        time.sleep(0.85)
+        click_mark(cdp, rec, '[data-testid="hero-scene-ok"]', "chick_ok")
+        time.sleep(0.55)
+        click_mark(cdp, rec, '[data-testid="shop-delivery-skip"]', "chick_skip")
+        time.sleep(0.22)
+        click_mark(cdp, rec, '[data-testid="shop-place-later"]', "chick_later")
+        time.sleep(0.5)
+        rec.mark("end")
+
+
+def wait_overview(cdp, timeout=15):
+    js = ("(function(){ var v=Ferma.App._view; if(!v) return null;"
+          "try { var d=v.getDebugState(); var o=d&&d.overview;"
+          "if(!o || !o.cards || o.cards.length!==13) return null;"
+          "if(!o.meadowReady || o.zoneAssetsReady!==13) return null;"
+          "if(!o.cards.every(function(c){return c.image;})) return null;"
+          "return 1; } catch(e) { return null; } })()")
+    return cdp.wait_js(js, timeout=timeout)
+
+
+def clear_gift_plate(cdp):
+    cdp.evaluate("(function(){ try { Ferma.App._pendingGift = 0; } catch(e){} "
+                 "var all = document.querySelectorAll('.app-gift-float, .app-gift, .app-toast'); "
+                 "for (var i=0;i<all.length;i++) all[i].remove(); return 1; })()")
 
 
 def scene_farm_stills(cdp, url):
+    """Карта фермы (иллюстрированная): старт, после раздела «а», максимум."""
     fresh_page(cdp, url)
-    prep_state(cdp, {"keep": True})
-    cdp.evaluate("Ferma.App.showScreen('farm'); 1")
-    time.sleep(1.0)
-    cdp.shot(os.path.join(CAP, "farm_fresh.png"))
-    prep_state(cdp, {"giftDays": 1, "fullSecs": ["a"]})
-    cdp.evaluate("Ferma.App.showScreen('farm'); 1")
-    time.sleep(1.0)
-    cdp.shot(os.path.join(CAP, "farm_after_a.png"))
-    prep_state(cdp, {"giftDays": 150, "fullSecs": ["a", "b", "c", "d", "e", "f"], "max": True})
-    cdp.evaluate("Ferma.App.showScreen('farm'); 1")
-    time.sleep(1.2)
-    cdp.shot(os.path.join(CAP, "farm_max.png"))
-    cdp.evaluate("Ferma.App.showScreen('sections'); 1")
-    time.sleep(1.0)
-    cdp.shot(os.path.join(CAP, "sections_max.png"))
+    for name, opts, pause in (
+        ("farm_start", {}, 0.7),
+        ("farm_after_a", {"giftDays": 1, "fullSecs": ["a"]}, 0.7),
+        ("farm_max", {"giftDays": 150, "fullSecs": ["a", "b", "c", "d", "e", "f"], "max": True}, 0.8),
+    ):
+        prep_state(cdp, opts)
+        cdp.evaluate("Ferma.App.showScreen('farm'); 1")
+        try:
+            wait_overview(cdp)
+        except Exception:
+            log("  [maps] предупреждение: overview не подтвердил готовность (" + name + ")")
+        time.sleep(0.3)
+        clear_gift_plate(cdp)
+        time.sleep(pause)
+        clear_gift_plate(cdp)
+        cdp.shot(os.path.join(CAP, name + ".png"))
 
 
-def scene_cut(cdp, url, name, opts, ex_id):
+def scene_cut(cdp, url, name, opts, ex_id, seed=1, pre=2.0, post=1.75):
     fresh_page(cdp, url)
     o = dict(opts)
-    o["targetId"] = ex_id
+    o["seriesIds"] = [ex_id]
+    o["seed"] = seed
     prep_state(cdp, o)
     with SceneRecorder(cdp, name) as rec:
         open_exercise(cdp, ex_id)
         rec.mark("q")
-        time.sleep(2.1)
-        ans = answer_id(cdp)
-        rec.mark("click")
-        cdp.click_selector('.fg-option[data-option-id="%s"]' % ans)
-        time.sleep(1.7)
+        time.sleep(pre)
+        click_answer(cdp, rec, "click")
+        time.sleep(post)
+        rec.mark("end")
 
 
 def scene_care(cdp, url):
+    """Уход: 3-й корм цыплёнка -> новая карточка в альбоме."""
     fresh_page(cdp, url)
     prep_state(cdp, {"giftDays": 1, "fullSecs": ["a"], "owned": ["hen", "chick"], "care": {"chick": 2}})
     cdp.evaluate("Ferma.App.showScreen('zone', {zoneId:'coop'}); 1")
     time.sleep(0.9)
+    cdp.evaluate("Ferma.App.openCare('coop'); 1")
+    time.sleep(1.0)
     with SceneRecorder(cdp, "care") as rec:
-        rec.mark("zone")
-        cdp.evaluate("Ferma.App.openCare('coop'); 1")
+        rec.mark("start")
+        cdp.scroll_into_view('[data-testid="care-feed-quick"]', "nearest", "center", smooth=True)
+        time.sleep(0.75)
+        click_mark(cdp, rec, '[data-testid="care-feed-quick"]', "fed")
+        time.sleep(0.5)
         time.sleep(0.95)
-        rec.mark("panel")
+        click_mark(cdp, rec, '[data-testid="hero-scene-ok"]', "ok")
         time.sleep(0.95)
-        rec.mark("fed")
-        cdp.click_selector('[data-testid="care-feed-quick"]')
-        time.sleep(0.35)
-        rec.mark("modal")
-        time.sleep(1.75)
-        rec.mark("ok")
-        cdp.click_selector('[data-testid="hero-scene-ok"]')
-        time.sleep(0.9)
+        rec.mark("end")
 
 
 def scene_album(cdp, url):
     fresh_page(cdp, url)
     prep_state(cdp, {"giftDays": 150, "fullSecs": ["a", "b", "c", "d", "e", "f"], "max": True})
     cdp.evaluate("Ferma.App.showScreen('album'); 1")
-    time.sleep(0.9)
+    time.sleep(1.25)
     with SceneRecorder(cdp, "album") as rec:
-        rec.mark("top")
-        time.sleep(0.35)
-        # плавная прокрутка альбома средствами страницы (rAF)
+        rec.mark("start")
         cdp.evaluate("""(function(){
-          window.__promoScroll = function(to, ms){
-            var t0 = performance.now();
-            function step(now){
-              var k = Math.min(1, (now - t0) / ms);
-              var e = k < 0.5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2) / 2;
-              window.scrollTo(0, Math.round(to * e));
-              if (k < 1) requestAnimationFrame(step);
-            }
-            requestAnimationFrame(step);
-          };
-          window.__promoScroll(980, 2300);
+          var t0 = performance.now();
+          function step(now){
+            var k = Math.min(1, (now - t0) / 2000);
+            var e = k < 0.5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2) / 2;
+            window.scrollTo(0, Math.round(900 * e));
+            if (k < 1) requestAnimationFrame(step);
+          }
+          requestAnimationFrame(step);
           return 1;
         })()""")
-        time.sleep(2.5)
+        time.sleep(2.15)
+        rec.mark("end")
 
 
-def scene_zone_max(cdp, url, name, zone):
+def scene_zone(cdp, url, name, zone):
     fresh_page(cdp, url)
     prep_state(cdp, {"giftDays": 150, "fullSecs": ["a", "b", "c", "d", "e", "f"], "max": True})
     cdp.evaluate("Ferma.App.showScreen('zone', {zoneId:%s}); 1" % json.dumps(zone))
-    time.sleep(0.9)
+    time.sleep(1.15)
     with SceneRecorder(cdp, name) as rec:
         rec.mark("start")
-        time.sleep(3.4)
+        time.sleep(1.75)
+        rec.mark("end")
 
 
 def scene_prize(cdp, url):
     fresh_page(cdp, url)
     prep_state(cdp, {"giftDays": 150, "fullSecs": ["a", "b", "c", "d", "e", "f"], "max": True})
     cdp.evaluate("Ferma.App.showScreen('prize', {sectionId:'a'}); 1")
-    time.sleep(1.6)
-    cdp.shot(os.path.join(CAP, "prize.png"))
+    time.sleep(1.45)
+    with SceneRecorder(cdp, "prize") as rec:
+        rec.mark("start")
+        time.sleep(0.95)
+        click_mark(cdp, rec, '[data-testid="hero-scene-ok"]', "ok")
+        time.sleep(1.85)
+        rec.mark("end")
 
 
 CAPTURE_PLAN = [
-    ("title", lambda cdp, url: scene_title(cdp, url)),
-    ("ex_a", lambda cdp, url: scene_ex_a(cdp, url)),
+    ("hook", lambda cdp, url: scene_hook(cdp, url)),
+    ("learn", lambda cdp, url: scene_learn(cdp, url)),
     ("shop", lambda cdp, url: scene_shop(cdp, url)),
-    ("farm_stills", lambda cdp, url: scene_farm_stills(cdp, url)),
-    ("cut_b", lambda cdp, url: scene_cut(cdp, url, "cut_b", {"giftDays": 20, "fullSecs": ["a"], "partialSec": "b", "partialCount": 6}, "b-07")),
-    ("cut_c", lambda cdp, url: scene_cut(cdp, url, "cut_c", {"giftDays": 20, "fullSecs": ["a", "b"], "partialSec": "c", "partialCount": 0}, "c-01")),
-    ("cut_d", lambda cdp, url: scene_cut(cdp, url, "cut_d", {"giftDays": 20, "fullSecs": ["a", "b", "c"], "partialSec": "d", "partialCount": 0}, "d-01")),
-    ("cut_e", lambda cdp, url: scene_cut(cdp, url, "cut_e", {"giftDays": 20, "fullSecs": ["a", "b", "c", "d"], "partialSec": "e", "partialCount": 0}, "e-04")),
-    ("cut_f", lambda cdp, url: scene_cut(cdp, url, "cut_f", {"giftDays": 20, "fullSecs": ["a", "b", "c", "d", "e"], "partialSec": "f", "partialCount": 0}, "f-01")),
+    ("farm_maps", lambda cdp, url: scene_farm_stills(cdp, url)),
+    ("cut_b", lambda cdp, url: scene_cut(cdp, url, "cut_b",
+                                         {"giftDays": 20, "fullSecs": ["a"]}, "b-23", seed=1)),
+    ("cut_c", lambda cdp, url: scene_cut(cdp, url, "cut_c",
+                                         {"giftDays": 20, "fullSecs": ["a", "b"]}, "c-19", seed=1, pre=1.1, post=1.75)),
+    ("cut_d", lambda cdp, url: scene_cut(cdp, url, "cut_d",
+                                         {"giftDays": 20, "fullSecs": ["a", "b", "c"]}, "d-25", seed=1)),
+    ("cut_e", lambda cdp, url: scene_cut(cdp, url, "cut_e",
+                                         {"giftDays": 20, "fullSecs": ["a", "b", "c", "d"]}, "e-01", seed=1)),
+    ("cut_f", lambda cdp, url: scene_cut(cdp, url, "cut_f",
+                                         {"giftDays": 20, "fullSecs": ["a", "b", "c", "d", "e"]}, "f-08", seed=1, post=1.9)),
     ("care", lambda cdp, url: scene_care(cdp, url)),
     ("album", lambda cdp, url: scene_album(cdp, url)),
-    ("zone_coop_max", lambda cdp, url: scene_zone_max(cdp, url, "zone_coop_max", "coop")),
-    ("zone_pond_max", lambda cdp, url: scene_zone_max(cdp, url, "zone_pond_max", "pond")),
-    ("zone_cowshed_max", lambda cdp, url: scene_zone_max(cdp, url, "zone_cowshed_max", "cowshed")),
+    ("zone_coop", lambda cdp, url: scene_zone(cdp, url, "zone_coop", "coop")),
+    ("zone_pond", lambda cdp, url: scene_zone(cdp, url, "zone_pond", "pond")),
+    ("zone_cowshed", lambda cdp, url: scene_zone(cdp, url, "zone_cowshed", "cowshed")),
     ("prize", lambda cdp, url: scene_prize(cdp, url)),
 ]
 
 
 def capture_all(only=None):
+    if os.path.exists(INDEX_HTML):
+        log("index.html: %d байт, SHA-256 %s" % (os.path.getsize(INDEX_HTML), sha256_file(INDEX_HTML)))
     os.makedirs(CAP, exist_ok=True)
     if only is None:
         for n in os.listdir(CAP):
@@ -685,21 +782,22 @@ def capture_all(only=None):
 # Загрузка захвата
 # ----------------------------------------------------------------------------
 
-STILL_SCENES = ["title", "farm_fresh", "farm_after_a", "farm_max", "prize", "sections_max"]
+STILL_SCENES = ["farm_start", "farm_after_a", "farm_max"]
 
 
 def load_scene(name):
-    """Кадры сцены: список (t_сек_от_первого_кадра, путь). Для стоп-кадра — один кадр."""
+    """Кадры сцены: (t_сек_от_первого_кадра, путь); для стоп-кадра — один кадр."""
     still = os.path.join(CAP, name + ".png")
     if name in STILL_SCENES and os.path.exists(still):
-        return {"frames": [(0.0, still)], "times": [0.0], "marks": {}, "still": True}
+        return {"frames": [(0.0, still)], "times": [0.0], "marks": {}, "taps": [], "still": True}
     d = os.path.join(CAP, name)
     with open(os.path.join(d, "meta.json"), encoding="utf-8") as f:
         meta = json.load(f)
     t0 = meta["frames"][0]
     frames = [(t - t0, os.path.join(d, fn)) for t, fn in zip(meta["frames"], meta["files"])]
     marks = {k: (v - t0) for k, v in meta["marks"].items()}
-    return {"frames": frames, "times": [t for t, _ in frames], "marks": marks, "still": False}
+    taps = [(v[0] - t0, v[1], v[2]) for v in meta.get("taps", [])]
+    return {"frames": frames, "times": [t for t, _ in frames], "marks": marks, "taps": taps, "still": False}
 
 
 _scene_cache = {}
@@ -716,7 +814,7 @@ def S(name, mark, off=0.0):
 
 
 # ----------------------------------------------------------------------------
-# Таймлайн (сценарий по решению владельца, п.13)
+# Таймлайн (сценарий M7: хук -> счёт -> покупки и карта -> задания -> ферма-максимум -> финал)
 # ----------------------------------------------------------------------------
 
 def build_timeline():
@@ -730,75 +828,62 @@ def build_timeline():
         state["t"] += dur
         return seg
 
-    # 1. Титул поверх меню и сцены героя
-    add("title", "title", 0.0, 4.15, [
-        (0.0, 540, 640, 1.20), (4.15, 540, 745, 1.34)])
+    # 1. Хук: меню + приветствие Герасима и Пирата
+    h_end = S("hook", "ok") + 1.72
+    add("hook", "hook", 0.0, h_end, [(0.0, 540, 960, 1.0), (h_end, 540, 960, 1.03)])
 
-    # 2. Задание «а»: вопрос -> верный ответ -> сбор монеток +2 (два задания подряд)
-    a0 = S("ex_a", "click1", -1.80)
-    a1 = 9.86
-    add("ex_a", "ex_a", a0, a1, [
-        (a0, 540, 930, 1.0),
-        (S("ex_a", "click1"), 540, 905, 1.02),
-        (S("ex_a", "coin1") - 0.6, 540, 900, 1.02),
-        (a1, 540, 890, 1.02)])
+    # 2. Учимся считать: a-01 крупно -> монетка +2 -> счёты
+    l0 = S("learn", "q") - 0.30
+    l1 = S("learn", "end")
+    add("learn", "learn", l0, l1, [(l0, 540, 1035, 1.0), (l1, 540, 1035, 1.03)])
 
-    # 3. Магазин: покупка курочки и цыплёнка (сцена покупки + доставка)
-    add("shop_a", "shop", 0.0, S("shop", "hen_ok", 0.55), [
-        (0.0, 540, 650, 1.06),
-        (S("shop", "hen_click"), 540, 675, 1.09),
-        (S("shop", "hen_modal"), 540, 700, 1.24),
-        (S("shop", "hen_ok", 0.55), 540, 700, 1.26)])
-    add("shop_b", "shop", S("shop", "chick_click", -0.25), S("shop", "chick_ok", 0.50), [
-        (S("shop", "chick_click", -0.25), 540, 700, 1.24),
-        (S("shop", "chick_ok", 0.50), 540, 700, 1.27)])
+    # 3. Магазин: курочка и цыплёнок
+    s0 = S("shop", "chip") - 0.42
+    s1 = S("shop", "end")
+    add("shop", "shop", s0, s1, [(s0, 540, 860, 1.0), (s1, 540, 860, 1.02)])
 
-    # 4. Ферма на старте -> после раздела «а» -> курятник с новыми питомцами
-    add("farm_fresh", "farm_fresh", 0.0, 1.50, [
-        (0.0, 540, 960, 1.0), (1.50, 540, 950, 1.025)])
-    add("farm_after", "farm_after_a", 0.0, 1.40, [
-        (0.0, 540, 955, 1.0), (1.40, 540, 945, 1.03)])
-    add("coop_after", "shop", S("shop", "coop", -0.02), S("shop", "coop", 1.50), [
-        (S("shop", "coop", -0.02), 540, 480, 1.18),
-        (S("shop", "coop", 1.50), 540, 490, 1.22)])
+    # 4. Карта фермы: старт -> после раздела «а»
+    add("farm_start", "farm_start", 0.0, 1.45, [(0.0, 540, 930, 1.0), (1.45, 540, 930, 1.02)])
+    add("farm_after", "farm_after_a", 0.0, 1.70, [(0.0, 540, 930, 1.02), (1.70, 540, 930, 1.0)])
 
-    # 5. Нарезка успешных решений: разделы «б»..«е»
-    for scn, dur in (("cut_b", 2.30), ("cut_c", 2.30), ("cut_d", 2.30), ("cut_e", 2.30), ("cut_f", 2.60)):
-        c0 = S(scn, "click", -1.05)
-        add(scn, scn, c0, c0 + dur, [
-            (c0, 540, 930, 1.0),
-            (S(scn, "click"), 540, 905, 1.02),
-            (c0 + dur, 540, 890, 1.02)])
+    # 5. Нарезка заданий: разделы «б»..«е»
+    cuts = [
+        ("cut_b", -1.05, 1.15),
+        ("cut_c", -1.85, 1.20),
+        ("cut_d", -1.05, 1.15),
+        ("cut_e", -1.05, 1.15),
+        ("cut_f", -1.05, 1.80),
+    ]
+    for scn, a_off, b_off in cuts:
+        c = S(scn, "click")
+        add(scn, scn, c + a_off, c + b_off, [
+            (c + a_off, 540, 1035, 1.0), (c + b_off, 540, 1035, 1.03)])
 
-    # 6. Уход: 3-е кормление -> новая карточка, трюк, аксессуар, рост
-    add("care", "care", S("care", "panel", -0.40), S("care", "ok", 0.37), [
-        (S("care", "panel", -0.40), 540, 900, 1.04),
-        (S("care", "fed"), 540, 880, 1.08),
-        (S("care", "modal"), 540, 850, 1.10),
-        (S("care", "ok", 0.37), 540, 840, 1.10)])
+    # 6. Уход: 3-й корм -> новая карточка
+    c0 = S("care", "fed") - 0.50
+    c1 = S("care", "ok") + 0.92
+    add("care", "care", c0, c1, [(c0, 540, 800, 1.0), (c1, 540, 800, 1.025)])
 
     # 7. Альбом: 17 видов животных
-    add("album", "album", 0.02, 2.62, [
-        (0.02, 540, 960, 1.0), (2.62, 540, 940, 1.03)])
+    al0 = S("album", "start") + 0.02
+    al1 = al0 + 2.20
+    add("album", "album", al0, al1, [(al0, 540, 900, 1.0), (al1, 540, 900, 1.03)])
 
-    # 8. Ферма на максимуме: все 13 зон, крупные планы
-    add("farm_max", "farm_max", 0.0, 2.80, [
-        (0.0, 540, 960, 1.02), (2.80, 540, 900, 1.12)])
-    for zs, scn in (("zone_coop", "zone_coop_max"), ("zone_pond", "zone_pond_max"), ("zone_cowshed", "zone_cowshed_max")):
-        z0 = S(scn, "start", 0.05)
-        add(zs, scn, z0, z0 + 1.55, [
-            (z0, 540, 941, 1.12), (z0 + 1.55, 540, 904, 1.17)])
+    # 8. Ферма на максимуме: все 13 зон + офферы
+    add("farm_max", "farm_max", 0.0, 2.75, [(0.0, 540, 930, 1.0), (2.75, 540, 930, 1.02)])
 
-    # 9. Приз раздела
-    add("prize", "prize", 0.0, 2.10, [
-        (0.0, 540, 960, 1.0),
-        (0.55, 540, 945, 1.03),
-        (1.25, 540, 900, 1.16),
-        (2.10, 540, 895, 1.19)])
+    # 9. Крупные планы зон: курятник, пруд, коровник
+    for zs, scn in (("zone_coop", "zone_coop"), ("zone_pond", "zone_pond"), ("zone_cowshed", "zone_cowshed")):
+        z0 = S(scn, "start") + 0.02
+        add(zs, scn, z0, z0 + 1.28, [(z0, 540, 900, 1.0), (z0 + 1.28, 540, 900, 1.025)])
 
-    # 10. Финальный кадр: максимальная ферма + финальный титр
-    add("final", "farm_max", 0.0, 5.60, [
-        (0.0, 540, 900, 1.14), (5.60, 540, 960, 1.0)])
+    # 10. Приз раздела
+    p0 = S("prize", "ok") - 0.62
+    p1 = S("prize", "ok") + 1.98
+    add("prize", "prize", p0, p1, [(p0, 540, 760, 1.0), (p1, 540, 760, 1.03)])
+
+    # 11. Финал на максимальной ферме
+    add("final", "farm_max", 0.0, 5.25, [(0.0, 540, 930, 1.04), (5.25, 540, 930, 1.0)])
 
     return segs
 
@@ -903,7 +988,7 @@ def write_wav(path, mix):
 
 
 def build_audio(segs, cues, total, out_wav):
-    """cues: список (kind, clip, t_final)."""
+    """cues: список (kind, clip, t_final). Мастер: I ~ -16 LUFS, true peak <= -1.5 dBFS."""
     import numpy as np
     n = int(round(total * SR))
     mix = np.zeros((n, 2), dtype=np.float32)
@@ -919,11 +1004,9 @@ def build_audio(segs, cues, total, out_wav):
         fo = min(int(0.012 * SR), m)
         part[m - fo:] *= np.linspace(1.0, 0.0, fo, dtype=np.float32)[:, None]
         if m < len(clip):
-            # обрезка по концу ролика — мягкое затухание
             fcut = min(int(0.25 * SR), m)
             part[m - fcut:] *= np.linspace(1.0, 0.0, fcut, dtype=np.float32)[:, None]
         mix[start:start + m] += part
-    # общие фейды начала и конца
     fin = int(0.12 * SR)
     mix[:fin] *= np.linspace(0.0, 1.0, fin, dtype=np.float32)[:, None]
     fout = int(0.90 * SR)
@@ -933,13 +1016,22 @@ def build_audio(segs, cues, total, out_wav):
     write_wav(pre_wav, mix)
     lufs0, tp0 = measure_loudness(pre_wav)
     ff = ffmpeg_exe()
-    p = subprocess.run([ff, "-y", "-v", "error", "-i", pre_wav,
-                        "-af", "loudnorm=I=-14.8:TP=-1.6:LRA=9",
-                        "-ar", str(SR), "-ac", "2", out_wav],
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if p.returncode != 0:
-        raise RuntimeError("loudnorm: " + p.stderr.decode("utf-8", "replace")[:400])
-    lufs2, tp2 = measure_loudness(out_wav)
+    target_i = -15.0
+    lufs2, tp2 = None, None
+    for _ in range(4):
+        p = subprocess.run([ff, "-y", "-v", "error", "-i", pre_wav,
+                            "-af", "loudnorm=I=%.1f:TP=-2.4:LRA=9" % target_i,
+                            "-ar", str(SR), "-ac", "2", out_wav],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if p.returncode != 0:
+            raise RuntimeError("loudnorm: " + p.stderr.decode("utf-8", "replace")[:400])
+        lufs2, tp2 = measure_loudness(out_wav)
+        if lufs2 is None:
+            break
+        diff = -16.0 - lufs2
+        if abs(diff) <= 0.35:
+            break
+        target_i += diff
     try:
         os.remove(pre_wav)
     except OSError:
@@ -947,7 +1039,7 @@ def build_audio(segs, cues, total, out_wav):
     log("  аудио: до мастера I=%.1f LUFS, пик %.1f dBFS; после мастера I=%.1f LUFS, true peak %.1f dBFS" % (
         lufs0 if lufs0 is not None else 0.0, tp0 if tp0 is not None else 0.0,
         lufs2 if lufs2 is not None else 0.0, tp2 if tp2 is not None else 0.0))
-    return {"lufs": lufs2, "true_peak": tp2}
+    return {"lufs": lufs2, "true_peak": tp2, "pre_lufs": lufs0, "pre_tp": tp0}
 
 
 def build_cues(segs):
@@ -956,74 +1048,74 @@ def build_cues(segs):
     def c(kind, clip, sid, scene_t, off=0.0):
         cues.append((kind, clip, final_t(segs, sid, scene_t) + off))
 
-    # 1. Титул: приветствие Герасима и радостный лай
-    c("voice", "greeting_first", "title", 0.0, 0.45)
-    c("dog", "bark_happy_2", "title", 0.0, 3.38)
+    # 1. Хук: приветствие Герасима и радостный лай
+    c("voice", "greeting_first", "hook", 0.35)
+    c("dog", "bark_happy_2", "hook", S("hook", "ok") + 0.72)
 
-    # 2. Задание «а» и монетки
-    c("voice", "short_choose_answer", "ex_a", seg_by_id(segs, "ex_a")["src0"], 0.15)
-    c("voice", "correct_1", "ex_a", S("ex_a", "click1"), 0.10)
-    c("voice", "short_otlichno", "ex_a", S("ex_a", "click2"), 0.10)
-    c("voice", "short_collect_coins", "ex_a", S("ex_a", "click2"), 0.95)
-    c("dog", "yap_1", "ex_a", S("ex_a", "coin1"), 0.02)
-    c("dog", "yap_2", "ex_a", S("ex_a", "coin2"), 0.02)
+    # 2. Задание a-01: выбор ответа, "Верно!", монетка, счёты
+    l = seg_by_id(segs, "learn")
+    c("voice", "short_choose_answer", "learn", l["src0"] + 0.16)
+    c("voice", "correct_1", "learn", S("learn", "click1") + 0.10)
+    c("dog", "yap_1", "learn", S("learn", "coin") + 0.02)
+    c("voice", "short_umnitsa", "learn", S("learn", "bead") + 0.12)
+    c("dog", "bark_happy_2", "learn", S("learn", "done") + 0.08)
 
-    # 3. Магазин: покупки
-    c("voice", "purchase_1", "shop_a", S("shop", "hen_click"), 0.10)
-    c("voice", "purchase_2", "shop_b", S("shop", "chick_click"), 0.08)
-    c("dog", "yap_1", "shop_b", S("shop", "chick_ok"), 0.08)
+    # 3. Магазин: покупка курочки и цыплёнка
+    c("voice", "purchase_1", "shop", S("shop", "hen") + 0.12)
+    c("voice", "purchase_2", "shop", S("shop", "chick") + 0.05)
+    c("dog", "yap_2", "shop", S("shop", "chick_later") + 0.33)
 
-    # 4. Ферма растёт
-    c("dog", "bark_happy_2", "farm_fresh", 0.0, 0.12)
-    c("dog", "bark_happy_3", "farm_after", 0.0, 0.08)
-    c("dog", "yap_2", "coop_after", S("shop", "coop", -0.02), 0.45)
+    # 4. Карта фермы растёт
+    c("dog", "bark_happy_2", "farm_start", 0.12)
+    c("dog", "bark_happy_3", "farm_after", 0.10)
 
-    # 5. Нарезка «б»..«е»
-    c("voice", "short_molodets", "cut_b", S("cut_b", "click"), 0.10)
-    c("dog", "yap_1", "cut_b", S("cut_b", "click"), 0.75)
-    c("voice", "short_otlichno", "cut_c", S("cut_c", "click"), 0.10)
-    c("dog", "bark_happy_1", "cut_c", S("cut_c", "click"), 0.85)
-    c("voice", "short_umnitsa", "cut_d", S("cut_d", "click"), 0.10)
-    c("dog", "yap_2", "cut_d", S("cut_d", "click"), 0.80)
-    c("voice", "short_verno", "cut_e", S("cut_e", "click"), 0.10)
-    c("dog", "bark_happy_2", "cut_e", S("cut_e", "click"), 0.75)
-    c("voice", "correct_2", "cut_f", S("cut_f", "click"), 0.10)
+    # 5. Нарезка заданий «б»..«е»
+    c("voice", "short_molodets", "cut_b", S("cut_b", "click") + 0.10)
+    c("dog", "yap_1", "cut_b", S("cut_b", "click") + 0.88)
+    c("voice", "short_verno", "cut_c", S("cut_c", "click") + 0.10)
+    c("dog", "bark_happy_1", "cut_c", S("cut_c", "click") + 0.82)
+    c("voice", "short_umnitsa", "cut_d", S("cut_d", "click") + 0.10)
+    c("dog", "yap_2", "cut_d", S("cut_d", "click") + 0.88)
+    c("voice", "short_otlichno", "cut_e", S("cut_e", "click") + 0.10)
+    c("dog", "bark_happy_2", "cut_e", S("cut_e", "click") + 0.88)
+    c("voice", "correct_2", "cut_f", S("cut_f", "click") + 0.08)
 
-    # 6. Уход и 3-й корм
-    c("voice", "short_feed_question", "care", seg_by_id(segs, "care")["src0"], 0.28)
-    c("voice", "feeding_2", "care", S("care", "fed"), 0.18)
-    c("dog", "bark_happy_1", "care", S("care", "ok"), 0.05)
+    # 6. Уход: 3-й корм
+    c("voice", "short_feed_question", "care", seg_by_id(segs, "care")["src0"] + 0.08)
+    c("voice", "feeding_2", "care", S("care", "fed") + 0.26)
 
     # 7. Альбом
-    c("voice", "correct_3", "album", 0.12)
-    c("dog", "bark_happy_1", "album", 2.10)
+    c("voice", "correct_3", "album", seg_by_id(segs, "album")["src0"] + 0.08)
 
     # 8. Ферма на максимуме
-    c("voice", "correct_4", "farm_max", 0.12)
-    c("dog", "bark_happy_1", "zone_coop", seg_by_id(segs, "zone_coop")["src0"], 0.30)
-    c("dog", "whine_happy_1", "zone_pond", seg_by_id(segs, "zone_pond")["src0"], 0.30)
-    c("dog", "yap_1", "zone_pond", seg_by_id(segs, "zone_pond")["src0"], 1.08)
-    c("dog", "bark_happy_3", "zone_cowshed", seg_by_id(segs, "zone_cowshed")["src0"], 0.10)
+    c("voice", "correct_4", "farm_max", 0.15)
+    c("dog", "bark_happy_1", "farm_max", 2.55)
 
-    # 9. Приз раздела
-    c("voice", "section_done_1", "prize", 0.12)
+    # 9. Зоны
+    c("dog", "whine_happy_1", "zone_pond", S("zone_pond", "start") + 0.20)
+    c("dog", "yap_1", "zone_pond", S("zone_pond", "start") + 0.85)
+    c("dog", "bark_happy_3", "zone_cowshed", S("zone_cowshed", "start") + 0.16)
 
-    # 10. Финал
-    c("voice", "section_done_2", "final", 0.0, 0.62)
-    c("dog", "bark_happy_3", "final", 0.0, 2.55)
-    c("dog", "bark_happy_2", "final", 0.0, 4.35)
+    # 10. Приз раздела
+    c("voice", "section_done_1", "prize", seg_by_id(segs, "prize")["src0"] + 0.12)
+    c("dog", "bark_happy_2", "prize", S("prize", "ok") + 0.42)
+
+    # 11. Финал
+    c("voice", "section_done_2", "final", 0.55)
+    c("dog", "bark_happy_3", "final", 2.45)
+    c("dog", "bark_happy_2", "final", 4.15)
 
     cues.sort(key=lambda x: x[2])
     return cues
 
 
 # ----------------------------------------------------------------------------
-# Титры и подписи (Pillow, только текст поверх реальных кадров)
+# Титры и подписи (Pillow, только текст/плашки поверх реальных кадров)
 # ----------------------------------------------------------------------------
 
 def _font(path, size):
     from PIL import ImageFont
-    return ImageFont.truetype(path, size)
+    return ImageFont.truetype(path, max(6, int(size)))
 
 
 def _text_w(draw, text, font, stroke=0):
@@ -1035,8 +1127,8 @@ def _scrim_overlay(s, y0, y1, a_max, color=(32, 20, 10)):
     import numpy as np
     from PIL import Image
     Wp, Hp = int(W * s), int(H * s)
-    yy = np.arange(Hp, dtype=np.float32)
-    k = np.clip((yy - y0 * s) / max(1.0, (y1 - y0) * s), 0.0, 1.0)
+    yy = np.arange(Hp, dtype=np.float32) / s
+    k = np.clip((yy - y0) / max(1.0, (y1 - y0)), 0.0, 1.0)
     alpha = (a_max * k).astype(np.uint8)
     arr = np.zeros((Hp, Wp, 4), dtype=np.uint8)
     arr[:, :, 0] = color[0]
@@ -1046,80 +1138,163 @@ def _scrim_overlay(s, y0, y1, a_max, color=(32, 20, 10)):
     return Image.fromarray(arr, "RGBA")
 
 
-def draw_caption(text, s=1.0, y_text=1772):
+def draw_chapter(text, s=1.0):
+    """Глава-титр: тёмная плашка на месте верхнего бара (0..205) с градиентным сходом."""
+    import numpy as np
     from PIL import Image, ImageDraw
     Wp, Hp = int(W * s), int(H * s)
-    img = _scrim_overlay(s, 1490, 1915, 200)
+    yy = np.arange(Hp, dtype=np.float32) / s
+    aa = np.where(yy <= 205.0, 253.0, np.clip((300.0 - yy) / 95.0, 0.0, 1.0) * 253.0)
+    arr = np.zeros((Hp, Wp, 4), dtype=np.uint8)
+    arr[..., 0] = 46
+    arr[..., 1] = 29
+    arr[..., 2] = 13
+    arr[..., 3] = aa.astype(np.uint8)[:, None]
+    img = Image.fromarray(arr, "RGBA")
     d = ImageDraw.Draw(img)
-    size = int(56 * s)
+    size = int(54 * s)
     font = _font(FONT_BOLD, size)
-    max_w = int(1000 * s)
-    while _text_w(d, text, font, 6) > max_w and size > int(30 * s):
-        size -= int(2 * s) or 1
+    max_w = int(1010 * s)
+    while _text_w(d, text, font, int(5 * s)) > max_w and size > int(28 * s):
+        size -= max(1, int(2 * s))
         font = _font(FONT_BOLD, size)
-    y = int(y_text * s)
-    d.text((Wp // 2, y + int(4 * s)), text, font=font, fill=(20, 12, 4, 170), anchor="mm", stroke_width=int(6 * s), stroke_fill=(20, 12, 4, 170))
-    d.text((Wp // 2, y), text, font=font, fill=(255, 250, 240, 255), anchor="mm", stroke_width=int(6 * s), stroke_fill=(58, 36, 16, 255))
+    y = int(100 * s)
+    cx = Wp // 2
+    d.text((cx, y + int(4 * s)), text, font=font, fill=(12, 7, 3, 180), anchor="mm",
+           stroke_width=int(5 * s), stroke_fill=(12, 7, 3, 180))
+    d.text((cx, y), text, font=font, fill=(255, 250, 240, 255), anchor="mm",
+           stroke_width=int(5 * s), stroke_fill=(46, 29, 13, 255))
+    lw = int(96 * s)
+    ly = int((100 + 50) * s)
+    d.rounded_rectangle([cx - lw, ly, cx + lw, ly + int(6 * s)], radius=int(3 * s), fill=(240, 176, 44, 255))
     return img
 
 
-def draw_title(s=1.0):
+def draw_caption(text, s=1.0, y_text=1770):
+    """Нижняя подпись: градиентная затемняющая подложка + крупный текст."""
     from PIL import ImageDraw
-    Wp = int(W * s)
-    img = _scrim_overlay(s, 1250, 1920, 150)
+    Wp, Hp = int(W * s), int(H * s)
+    img = _scrim_overlay(s, 1480, 1900, 208)
     d = ImageDraw.Draw(img)
-    f1 = _font(FONT_BOLD, int(116 * s))
+    size = int(60 * s)
+    font = _font(FONT_BOLD, size)
+    max_w = int(1000 * s)
+    while _text_w(d, text, font, int(6 * s)) > max_w and size > int(30 * s):
+        size -= max(1, int(2 * s))
+        font = _font(FONT_BOLD, size)
+    y = int(y_text * s)
+    d.text((Wp // 2, y + int(4 * s)), text, font=font, fill=(20, 12, 4, 180), anchor="mm",
+           stroke_width=int(6 * s), stroke_fill=(20, 12, 4, 180))
+    d.text((Wp // 2, y), text, font=font, fill=(255, 250, 240, 255), anchor="mm",
+           stroke_width=int(6 * s), stroke_fill=(58, 36, 16, 255))
+    return img
+
+
+def _pill(d, cx, cy, text, font, bg, fg, s, pad_x=52, height=104, outline=(255, 250, 235)):
+    tw = _text_w(d, text, font, 0)
+    pw = tw + int(pad_x * 2 * s)
+    ph = int(height * s)
+    box = [cx - pw // 2, cy - ph // 2, cx + pw // 2, cy + ph // 2]
+    d.rounded_rectangle([box[0], box[1] + int(7 * s), box[2], box[3] + int(7 * s)], radius=ph // 2, fill=(15, 9, 4, 110))
+    d.rounded_rectangle(box, radius=ph // 2, fill=bg, outline=outline, width=int(5 * s))
+    d.text((cx, cy - int(1 * s)), text, font=font, fill=fg, anchor="mm")
+    return pw
+
+
+def draw_title(s=1.0):
+    """Хук: титул + оффер поверх низа экрана приветствия."""
+    from PIL import ImageDraw
+    Wp, Hp = int(W * s), int(H * s)
+    img = _scrim_overlay(s, 800, 1090, 232, color=(30, 19, 9))
+    d = ImageDraw.Draw(img)
     title = "Ферма Герасима"
-    ty = int(1435 * s)
-    d.text((Wp // 2, ty + int(6 * s)), title, font=f1, fill=(30, 18, 8, 160), anchor="mm", stroke_width=int(10 * s), stroke_fill=(30, 18, 8, 160))
-    d.text((Wp // 2, ty), title, font=f1, fill=(255, 247, 228, 255), anchor="mm", stroke_width=int(10 * s), stroke_fill=(92, 54, 20, 255))
-    sub = "Учимся считать, играя"
-    f2 = _font(FONT_BOLD, int(52 * s))
-    tw = _text_w(d, sub, f2, 0)
-    pw = tw + int(96 * s)
-    ph = int(104 * s)
-    py = int(1580 * s)
-    box = [(Wp - pw) // 2, py - ph // 2, (Wp + pw) // 2, py + ph // 2]
-    d.rounded_rectangle([box[0], box[1] + int(6 * s), box[2], box[3] + int(6 * s)], radius=ph // 2, fill=(20, 40, 12, 120))
-    d.rounded_rectangle(box, radius=ph // 2, fill=(84, 158, 54, 255), outline=(255, 250, 235, 255), width=int(5 * s))
-    d.text((Wp // 2, py), sub, font=f2, fill=(255, 255, 250, 255), anchor="mm")
+    size = int(118 * s)
+    font = _font(FONT_BOLD, size)
+    while _text_w(d, title, font, int(10 * s)) > int(1010 * s) and size > int(70 * s):
+        size -= max(1, int(2 * s))
+        font = _font(FONT_BOLD, size)
+    ty = int(1175 * s)
+    d.text((Wp // 2, ty + int(7 * s)), title, font=font, fill=(15, 9, 4, 190), anchor="mm",
+           stroke_width=int(10 * s), stroke_fill=(15, 9, 4, 190))
+    d.text((Wp // 2, ty), title, font=font, fill=(255, 247, 228, 255), anchor="mm",
+           stroke_width=int(10 * s), stroke_fill=(92, 54, 20, 255))
+    f2 = _font(FONT_BOLD, int(54 * s))
+    _pill(d, Wp // 2, int(1352 * s), "Учимся считать, играя! 6+", f2, (84, 158, 54), (255, 255, 250), s, pad_x=54, height=112)
+    f3 = _font(FONT_BOLD, int(40 * s))
+    sub = "Счёт до 100 · таблица умножения · 13 зон фермы"
+    d.text((Wp // 2, int(1486 * s) + int(3 * s)), sub, font=f3, fill=(18, 10, 4, 160), anchor="mm",
+           stroke_width=int(4 * s), stroke_fill=(18, 10, 4, 160))
+    d.text((Wp // 2, int(1486 * s)), sub, font=f3, fill=(255, 246, 226, 245), anchor="mm",
+           stroke_width=int(4 * s), stroke_fill=(58, 36, 16, 240))
+    return img
+
+
+def draw_offers(s=1.0):
+    """Офферы-плашки 2x2 в нижней полосе (вместо кнопок фермы): 13 зон, 116 покупок и т.д."""
+    from PIL import ImageDraw
+    Wp, Hp = int(W * s), int(H * s)
+    img = _scrim_overlay(s, 1585, 1690, 240, color=(34, 22, 10))
+    d = ImageDraw.Draw(img)
+    items = [
+        ("13 зон фермы", (240, 176, 44), (70, 40, 12)),
+        ("116 покупок", (84, 158, 54), (255, 255, 250)),
+        ("17 видов животных", (84, 158, 54), (255, 255, 250)),
+        ("Голос Герасима и Пират", (240, 176, 44), (70, 40, 12)),
+    ]
+    cols = [int(292 * s), int(788 * s)]
+    rows = [int(1726 * s), int(1846 * s)]
+    max_w = int(472 * s)
+    for i, (text, bg, fg) in enumerate(items):
+        cx = cols[i % 2]
+        cy = rows[i // 2]
+        size = int(42 * s)
+        font = _font(FONT_BOLD, size)
+        while _text_w(d, text, font, 0) + int(92 * s) > max_w and size > int(26 * s):
+            size -= max(1, int(2 * s))
+            font = _font(FONT_BOLD, size)
+        _pill(d, cx, cy, text, font, bg, fg, s, pad_x=44, height=94)
     return img
 
 
 def draw_final(s=1.0):
     from PIL import ImageDraw
-    Wp = int(W * s)
-    img = _scrim_overlay(s, 980, 1920, 236)
+    Wp, Hp = int(W * s), int(H * s)
+    img = _scrim_overlay(s, 850, 1130, 236, color=(28, 18, 8))
     d = ImageDraw.Draw(img)
-    f1 = _font(FONT_BOLD, int(112 * s))
     title = "Ферма Герасима"
-    ty = int(1430 * s)
-    d.text((Wp // 2, ty + int(6 * s)), title, font=f1, fill=(15, 9, 4, 170), anchor="mm", stroke_width=int(10 * s), stroke_fill=(15, 9, 4, 170))
-    d.text((Wp // 2, ty), title, font=f1, fill=(255, 247, 228, 255), anchor="mm", stroke_width=int(10 * s), stroke_fill=(92, 54, 20, 255))
-    sub = "Считаем, играя!"
-    f2 = _font(FONT_BOLD, int(64 * s))
-    tw = _text_w(d, sub, f2, 0)
-    pw = tw + int(110 * s)
-    ph = int(122 * s)
-    py = int(1580 * s)
-    box = [(Wp - pw) // 2, py - ph // 2, (Wp + pw) // 2, py + ph // 2]
-    d.rounded_rectangle([box[0], box[1] + int(6 * s), box[2], box[3] + int(6 * s)], radius=ph // 2, fill=(20, 40, 12, 130))
-    d.rounded_rectangle(box, radius=ph // 2, fill=(240, 176, 44, 255), outline=(255, 252, 240, 255), width=int(5 * s))
-    d.text((Wp // 2, py), sub, font=f2, fill=(70, 40, 12, 255), anchor="mm")
-    # значок возраста 6+
-    r = int(78 * s)
-    cx, cy = Wp // 2, int(1778 * s)
+    size = int(112 * s)
+    font = _font(FONT_BOLD, size)
+    while _text_w(d, title, font, int(10 * s)) > int(1010 * s) and size > int(70 * s):
+        size -= max(1, int(2 * s))
+        font = _font(FONT_BOLD, size)
+    ty = int(1318 * s)
+    d.text((Wp // 2, ty + int(7 * s)), title, font=font, fill=(10, 6, 3, 190), anchor="mm",
+           stroke_width=int(10 * s), stroke_fill=(10, 6, 3, 190))
+    d.text((Wp // 2, ty), title, font=font, fill=(255, 247, 228, 255), anchor="mm",
+           stroke_width=int(10 * s), stroke_fill=(92, 54, 20, 255))
+    f2 = _font(FONT_BOLD, int(62 * s))
+    _pill(d, Wp // 2, int(1478 * s), "Считаем, играя!", f2, (240, 176, 44), (70, 40, 12), s, pad_x=64, height=122)
+    f3 = _font(FONT_BOLD, int(42 * s))
+    _pill(d, Wp // 2, int(1622 * s), "В библиотеке детских игр", f3, (84, 158, 54), (255, 255, 250), s, pad_x=48, height=96)
+    r = int(60 * s)
+    cx, cy = Wp // 2, int(1762 * s)
     d.ellipse([cx - r, cy - r + int(5 * s), cx + r, cy + r + int(5 * s)], fill=(15, 9, 4, 150))
     d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(84, 158, 54, 255), outline=(255, 252, 240, 255), width=int(6 * s))
-    f3 = _font(FONT_BOLD, int(76 * s))
-    d.text((cx, cy - int(2 * s)), "6+", font=f3, fill=(255, 252, 240, 255), anchor="mm")
+    f4 = _font(FONT_BOLD, int(60 * s))
+    d.text((cx, cy - int(2 * s)), "6+", font=f4, fill=(255, 252, 240, 255), anchor="mm")
     return img
 
 
+def draw_fade(s=1.0, color=(28, 18, 9)):
+    from PIL import Image
+    return Image.new("RGBA", (int(W * s), int(H * s)), color + (255,))
+
+
 def build_overlays(segs, s, ov_dir):
-    """Рисует PNG титров/подписей и возвращает список {path, t_in, t_out, fi, fo}."""
+    """PNG титров/подписей: список {name, path, t_in, t_out, fi, fo}."""
     os.makedirs(ov_dir, exist_ok=True)
     items = []
+    total = total_duration(segs)
 
     def save(name, img):
         p = os.path.join(ov_dir, name + ".png")
@@ -1131,28 +1306,74 @@ def build_overlays(segs, s, ov_dir):
 
     seg = lambda sid: seg_by_id(segs, sid)
 
-    # титул и финал
-    add("o_title", draw_title(s), seg("title")["t0"] + 0.28, seg("title")["t0"] + seg("title")["dur"] - 0.05, 0.45, 0.3)
-    add("o_final", draw_final(s), seg("final")["t0"] + 0.35, seg("final")["t0"] + seg("final")["dur"] - 0.02, 0.5, 0.04)
+    # общие фейды
+    add("o_fadein", draw_fade(s), -0.02, 0.42, 0.001, 0.42)
+    add("o_fadeout", draw_fade(s), total - 0.55, total + 0.05, 0.55, 0.001)
 
-    def cap(name, text, sid, t_in, t_out):
-        add(name, draw_caption(text, s), t_in, t_out, 0.18, 0.18)
+    # хук: титул + оффер; финал
+    add("o_title", draw_title(s), 0.22, final_t(segs, "hook", S("hook", "ok")) - 0.06, 0.35, 0.22)
+    add("o_final", draw_final(s), seg("final")["t0"] + 0.40, total - 0.30, 0.45, 0.25)
 
-    ex = seg("ex_a")
-    cap("c_a1", "Раздел «а»: порядковый счёт", "ex_a", ex["t0"] + 0.15, final_t(segs, "ex_a", S("ex_a", "click1")) - 0.12)
-    cap("c_a2", "Верно! Ловим монетки +2", "ex_a", final_t(segs, "ex_a", S("ex_a", "click2")) + 0.55, ex["t0"] + ex["dur"] - 0.05)
-    cap("c_shop", "Магазин: покупаем первых животных", "shop_a", seg("shop_a")["t0"] + 0.12, seg("shop_b")["t0"] + seg("shop_b")["dur"] - 0.05)
-    cap("c_fresh", "Старт: дом, колодец и загон с Ромашкой", "farm_fresh", seg("farm_fresh")["t0"] + 0.08, seg("farm_fresh")["t0"] + seg("farm_fresh")["dur"] - 0.04)
-    cap("c_after", "Раздел «а» пройден — открылись новые зоны", "farm_after", seg("farm_after")["t0"] + 0.08, seg("farm_after")["t0"] + seg("farm_after")["dur"] - 0.04)
-    cap("c_b", "Раздел «б»: устный счёт до 20", "cut_b", seg("cut_b")["t0"] + 0.1, seg("cut_b")["t0"] + seg("cut_b")["dur"] - 0.04)
-    cap("c_c", "Раздел «в»: умножение", "cut_c", seg("cut_c")["t0"] + 0.1, seg("cut_c")["t0"] + seg("cut_c")["dur"] - 0.04)
-    cap("c_d", "Раздел «г»: таблица умножения", "cut_d", seg("cut_d")["t0"] + 0.1, seg("cut_d")["t0"] + seg("cut_d")["dur"] - 0.04)
-    cap("c_e", "Раздел «д»: счёт до 100", "cut_e", seg("cut_e")["t0"] + 0.1, seg("cut_e")["t0"] + seg("cut_e")["dur"] - 0.04)
-    cap("c_f", "Раздел «е»: примерчики-микс", "cut_f", seg("cut_f")["t0"] + 0.1, seg("cut_f")["t0"] + seg("cut_f")["dur"] - 0.04)
-    cap("c_care", "Каждый 3-й корм — новая карточка и трюк", "care", seg("care")["t0"] + 0.1, seg("care")["t0"] + seg("care")["dur"] - 0.04)
-    cap("c_album", "Альбом: 17 видов животных", "album", seg("album")["t0"] + 0.1, seg("album")["t0"] + seg("album")["dur"] - 0.04)
-    cap("c_max", "Ферма на максимуме: 13 зон, 116 покупок", "farm_max", seg("farm_max")["t0"] + 0.1, seg("farm_max")["t0"] + seg("farm_max")["dur"] - 0.04)
-    cap("c_prize", "Приз раздела ждёт на ферме!", "prize", seg("prize")["t0"] + 0.12, seg("prize")["t0"] + seg("prize")["dur"] - 0.04)
+    # «главы» (верхняя плашка)
+    def chap(name, text, sid, t_in, t_out, fi=0.16, fo=0.16):
+        add(name, draw_chapter(text, s), t_in, t_out, fi, fo)
+
+    # нижние подписи
+    def cap(name, text, sid, t_in, t_out, fi=0.16, fo=0.16):
+        add(name, draw_caption(text, s), t_in, t_out, fi, fo)
+
+    # учимся считать (a-01)
+    le = seg("learn")
+    chap("ch_learn1", "Считаем цыплят — и показываем ответ", "learn",
+         le["t0"] + 0.10, final_t(segs, "learn", S("learn", "click1")) - 0.04)
+    chap("ch_learn2", "Верно! Монетка +2", "learn",
+         final_t(segs, "learn", S("learn", "click1")) + 0.12, final_t(segs, "learn", S("learn", "ab_open")) + 0.08)
+    chap("ch_learn3", "Считаем на счётах — учимся понимать число", "learn",
+         final_t(segs, "learn", S("learn", "ab_open")) + 0.18, seg("learn")["t0"] + seg("learn")["dur"] - 0.04)
+
+    # магазин (нижняя подпись: в кадре модалки покупки и доставки)
+    cap("cp_shop", "Магазин: новые друзья на ферме", "shop",
+        seg("shop")["t0"] + 0.10, seg("shop")["t0"] + seg("shop")["dur"] - 0.04)
+
+    # карта фермы
+    chap("ch_farm1", "Старт: дом, колодец и загон с Ромашкой", "farm_start",
+         seg("farm_start")["t0"] + 0.08, seg("farm_start")["t0"] + seg("farm_start")["dur"] - 0.03)
+    chap("ch_farm2", "Раздел «а» пройден — открылись Курятник и Поле!", "farm_after",
+         seg("farm_after")["t0"] + 0.08, seg("farm_after")["t0"] + seg("farm_after")["dur"] - 0.03)
+
+    # нарезка заданий
+    for sid, text in (
+        ("cut_b", "Раздел «б» · Счёт до 20"),
+        ("cut_c", "Раздел «в» · Умножение"),
+        ("cut_d", "Раздел «г» · Таблица умножения"),
+        ("cut_e", "Раздел «д» · Счёт до 100"),
+        ("cut_f", "Раздел «е» · Микс заданий"),
+    ):
+        chap("ch_" + sid, text, sid, seg(sid)["t0"] + 0.08, seg(sid)["t0"] + seg(sid)["dur"] - 0.03)
+
+    # уход и альбом
+    cap("cp_care", "Каждый 3-й корм — новая карточка и трюк", "care",
+        seg("care")["t0"] + 0.10, seg("care")["t0"] + seg("care")["dur"] - 0.04)
+    cap("cp_album", "Альбом: 17 видов животных", "album",
+        seg("album")["t0"] + 0.10, seg("album")["t0"] + seg("album")["dur"] - 0.04)
+
+    # ферма на максимуме + офферы
+    chap("ch_max", "Ферма на максимуме", "farm_max",
+         seg("farm_max")["t0"] + 0.08, seg("farm_max")["t0"] + seg("farm_max")["dur"] - 0.04)
+    add("o_offers", draw_offers(s), seg("farm_max")["t0"] + 0.35, seg("farm_max")["t0"] + seg("farm_max")["dur"] - 0.02, 0.28, 0.08)
+
+    # зоны
+    chap("ch_coop", "Курятник: цыплята, курочки, петушки", "zone_coop",
+         seg("zone_coop")["t0"] + 0.06, seg("zone_coop")["t0"] + seg("zone_coop")["dur"] - 0.03)
+    chap("ch_pond", "Пруд: рыбки, утки и гуси", "zone_pond",
+         seg("zone_pond")["t0"] + 0.06, seg("zone_pond")["t0"] + seg("zone_pond")["dur"] - 0.03)
+    chap("ch_cowshed", "Коровник: коровы и телята", "zone_cowshed",
+         seg("zone_cowshed")["t0"] + 0.06, seg("zone_cowshed")["t0"] + seg("zone_cowshed")["dur"] - 0.03)
+
+    # приз
+    cap("cp_prize", "Приз раздела ждёт на ферме!", "prize",
+        seg("prize")["t0"] + 0.10, seg("prize")["t0"] + seg("prize")["dur"] - 0.04)
+
     return items
 
 
@@ -1173,10 +1394,17 @@ def cam_at(seg, st):
     return ks[-1][1], ks[-1][2], ks[-1][3]
 
 
-def render_scene_frame(scn, src_t, cam, out_size):
-    """Берёт реальный кадр игры (ближайший предыдущий) и применяет зум/пан."""
-    from PIL import Image
-    sc = scene(scn)
+def cam_box(cam):
+    """Прямоугольник кропа в исходном кадре 1080x1920 по (cx, cy, zoom)."""
+    cx, cy, zoom = cam
+    cw = W / zoom
+    chh = H / zoom
+    left = min(max(cx - cw / 2.0, 0.0), W - cw)
+    top = min(max(cy - chh / 2.0, 0.0), H - chh)
+    return left, top, cw, chh
+
+
+def _pick_frame(sc, src_t):
     times = sc["times"]
     idx = len(times) - 1
     lo, hi = 0, len(times) - 1
@@ -1189,22 +1417,39 @@ def render_scene_frame(scn, src_t, cam, out_size):
             hi = mid - 1
     if src_t < times[0]:
         idx = 0
+    return idx
+
+
+def render_scene_frame(scn, src_t, cam, out_size):
+    from PIL import Image
+    sc = scene(scn)
+    idx = _pick_frame(sc, src_t)
     img = Image.open(sc["frames"][idx][1])
     img.load()
-    cx, cy, zoom = cam
-    cw = W / zoom
-    chh = H / zoom
-    left = min(max(cx - cw / 2.0, 0.0), W - cw)
-    top = min(max(cy - chh / 2.0, 0.0), H - chh)
+    if img.size != (W, H):
+        img = img.resize((W, H), Image.BICUBIC)
+    left, top, cw, chh = cam_box(cam)
     box = (int(round(left)), int(round(top)), int(round(left + cw)), int(round(top + chh)))
-    if box[2] - box[0] < 4:
-        box = (0, 0, W, H)
     if box == (0, 0, W, H) and out_size == (W, H):
         return img.convert("RGB")
     return img.crop(box).resize(out_size, Image.BICUBIC)
 
 
 _overlay_img_cache = {}
+_tap_sprite_cache = {}
+
+
+def tap_sprite():
+    from PIL import Image, ImageDraw
+    if "s" not in _tap_sprite_cache:
+        size = 220
+        img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        c = size // 2
+        d.ellipse([c - 46, c - 46, c + 46, c + 46], fill=(255, 255, 255, 105))
+        d.ellipse([c - 54, c - 54, c + 54, c + 54], outline=(255, 255, 255, 205), width=10)
+        _tap_sprite_cache["s"] = img
+    return _tap_sprite_cache["s"]
 
 
 def paste_overlay(base, path, k):
@@ -1215,6 +1460,8 @@ def paste_overlay(base, path, k):
         ov.load()
         _overlay_img_cache[path] = ov.convert("RGBA")
     ov = _overlay_img_cache[path]
+    if ov.size != base.size:
+        ov = ov.resize(base.size, Image.BILINEAR)
     if k >= 0.999:
         base.paste(ov, (0, 0), ov)
         return
@@ -1223,6 +1470,22 @@ def paste_overlay(base, path, k):
     a2 = a.point(lut)
     faded = Image.merge("RGBA", (r, g, b, a2))
     base.paste(faded, (0, 0), faded)
+
+
+def paste_tap(base, ox, oy, k, zoom, scale):
+    """«Касание»: расходящееся белое кольцо; k — фаза 0..1, ox/oy — в пикселях кадра."""
+    from PIL import Image
+    f = 0.62 + 0.78 * k
+    size = max(8, int(220 * f * zoom * scale))
+    spr = tap_sprite().resize((size, size), Image.BILINEAR)
+    alpha = max(0.0, 1.0 - k) ** 1.25 * 0.9
+    if alpha <= 0.01:
+        return
+    lut = [int(v * alpha) for v in range(256)]
+    r, g, b, a = spr.split()
+    a2 = a.point(lut)
+    faded = Image.merge("RGBA", (r, g, b, a2))
+    base.paste(faded, (int(ox - size / 2), int(oy - size / 2)), faded)
 
 
 def compose_video(segs, overlays, total, scale, fps, out_path, preset, crf):
@@ -1244,6 +1507,7 @@ def compose_video(segs, overlays, total, scale, fps, out_path, preset, crf):
     n_frames = int(round(total * fps))
     seg_i = 0
     t_start = time.time()
+    TAP_DUR = 0.40
     for i in range(n_frames):
         t = i / float(fps)
         while seg_i < len(segs) - 1 and t >= segs[seg_i]["t0"] + segs[seg_i]["dur"]:
@@ -1252,6 +1516,19 @@ def compose_video(segs, overlays, total, scale, fps, out_path, preset, crf):
         st = sg["src0"] + (t - sg["t0"])
         cam = cam_at(sg, st)
         frame = render_scene_frame(sg["scene"], st, cam, out_size).convert("RGB")
+        # «касания» внутри этого сегмента
+        sc = scene(sg["scene"])
+        for (tt, sx, sy) in sc.get("taps", []):
+            if not (sg["src0"] - 0.05 <= tt <= sg["src1"]):
+                continue
+            tf = sg["t0"] + (tt - sg["src0"])
+            if t < tf - 0.01 or t > tf + TAP_DUR:
+                continue
+            k = max(0.0, min(1.0, (t - tf) / TAP_DUR))
+            left, top, cw, chh = cam_box(cam)
+            ox = (sx - left) * (Wp / cw)
+            oy = (sy - top) * (Hp / chh)
+            paste_tap(frame, ox, oy, k, cam[2], Wp / float(W))
         for ov in overlays:
             if ov["t_in"] <= t <= ov["t_out"]:
                 fi = (t - ov["t_in"]) / ov["fi"] if ov["fi"] > 0 else 1.0
@@ -1282,13 +1559,14 @@ def ffmpeg_streams(path):
         s = ln.strip()
         if s.startswith("Duration:") or s.startswith("Stream #"):
             lines.append(s)
-    # громкость аудиодорожки
     p2 = subprocess.run([ff, "-hide_banner", "-nostats", "-i", path, "-af", "volumedetect", "-vn", "-f", "null", "-"],
                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     t2 = p2.stderr.decode("utf-8", "replace")
     mv = re.search(r"mean_volume:\s+(-?[\d.]+)\s+dB", t2)
     mx = re.search(r"max_volume:\s+(-?[\d.]+)\s+dB", t2)
-    return {"lines": lines, "mean_volume": float(mv.group(1)) if mv else None, "max_volume": float(mx.group(1)) if mx else None}
+    lufs, tp = measure_loudness(path)
+    return {"lines": lines, "mean_volume": float(mv.group(1)) if mv else None,
+            "max_volume": float(mx.group(1)) if mx else None, "lufs": lufs, "true_peak": tp}
 
 
 def make_720(src1080, out720):
@@ -1308,27 +1586,29 @@ def make_720(src1080, out720):
 
 def make_contact_sheet(video, segs, out_path):
     from PIL import Image, ImageDraw
+    total = total_duration(segs)
+    sg = lambda sid: seg_by_id(segs, sid)
     picks = [
-        ("Титул", seg_by_id(segs, "title"), 0.55),
-        ("Задание «а»", seg_by_id(segs, "ex_a"), -1.2),
-        ("Верно!", seg_by_id(segs, "ex_a"), -0.25),
-        ("Монетки +2", seg_by_id(segs, "ex_a"), 4.35),
-        ("Покупка 1", seg_by_id(segs, "shop_a"), S("shop", "hen_modal") - seg_by_id(segs, "shop_a")["src0"] + 0.2),
-        ("Покупка 2", seg_by_id(segs, "shop_b"), 1.2),
-        ("Старт фермы", seg_by_id(segs, "farm_fresh"), 0.8),
-        ("Зоны открыты", seg_by_id(segs, "farm_after"), 0.7),
-        ("Курятник", seg_by_id(segs, "coop_after"), 0.75),
-        ("«б» до 20", seg_by_id(segs, "cut_b"), 1.5),
-        ("«в» умножение", seg_by_id(segs, "cut_c"), 1.5),
-        ("«г» таблица", seg_by_id(segs, "cut_d"), 1.5),
-        ("«д» до 100", seg_by_id(segs, "cut_e"), 1.5),
-        ("«е» микс", seg_by_id(segs, "cut_f"), 1.55),
-        ("Кормление", seg_by_id(segs, "care"), 2.6),
-        ("Альбом", seg_by_id(segs, "album"), 1.4),
-        ("Ферма-максимум", seg_by_id(segs, "farm_max"), 1.5),
-        ("Пруд", seg_by_id(segs, "zone_pond"), 0.8),
-        ("Приз", seg_by_id(segs, "prize"), 1.1),
-        ("Финал", seg_by_id(segs, "final"), 4.6),
+        ("Хук: титул", sg("hook"), 1.15),
+        ("Ответ +2", sg("learn"), final_t(segs, "learn", S("learn", "click1")) + 0.55 - sg("learn")["t0"]),
+        ("Счёты: 5 и 5", sg("learn"), final_t(segs, "learn", S("learn", "bead")) + 0.55 - sg("learn")["t0"]),
+        ("Магазин", sg("shop"), S("shop", "chip") + 0.25 - sg("shop")["src0"]),
+        ("Новый друг", sg("shop"), S("shop", "hen") + 0.55 - sg("shop")["src0"]),
+        ("Карта: старт", sg("farm_start"), 0.8),
+        ("Карта: после «а»", sg("farm_after"), 0.9),
+        ("«б» до 20", sg("cut_b"), 1.6),
+        ("«в» умножение", sg("cut_c"), 1.9),
+        ("«г» таблица", sg("cut_d"), 1.6),
+        ("«д» до 100", sg("cut_e"), 1.6),
+        ("«е» микс", sg("cut_f"), 1.6),
+        ("Кормление", sg("care"), 1.45),
+        ("Альбом", sg("album"), 1.1),
+        ("Ферма-максимум", sg("farm_max"), 2.0),
+        ("Курятник", sg("zone_coop"), 0.7),
+        ("Пруд", sg("zone_pond"), 0.7),
+        ("Коровник", sg("zone_cowshed"), 0.7),
+        ("Приз", sg("prize"), 0.45),
+        ("Финал", sg("final"), 3.9),
     ]
     tmp = os.path.join(TMP, "cs")
     shutil.rmtree(tmp, ignore_errors=True)
@@ -1343,20 +1623,12 @@ def make_contact_sheet(video, segs, out_path):
     sheet = Image.new("RGB", (sheet_w, sheet_h), (250, 246, 234))
     d = ImageDraw.Draw(sheet)
     font = _font(FONT_BOLD, 16)
-    for i, (label, sg, rel) in enumerate(picks):
-        tt = sg["t0"] + rel if rel >= 0 else sg["t0"] + 1.05
-        if label == "Задание «а»":
-            tt = final_t(segs, "ex_a", S("ex_a", "click1")) - 0.5
-        if label == "Верно!":
-            tt = final_t(segs, "ex_a", S("ex_a", "click1")) + 0.75
-        if label == "Монетки +2":
-            tt = final_t(segs, "ex_a", S("ex_a", "coin1")) - 0.35
-        if label == "Покупка 1":
-            tt = final_t(segs, "shop_a", S("shop", "hen_modal")) + 0.25
+    for i, (label, sgx, rel) in enumerate(picks):
+        tt = sgx["t0"] + rel
         if tt < 0:
             tt = 0.0
-        if tt > total_duration(segs) - 0.05:
-            tt = total_duration(segs) - 0.05
+        if tt > total - 0.05:
+            tt = total - 0.05
         fpath = os.path.join(tmp, "p%02d.jpg" % i)
         subprocess.run([ff, "-y", "-v", "error", "-ss", "%.3f" % tt, "-i", video, "-frames:v", "1", "-q:v", "2", fpath], check=True)
         im = Image.open(fpath).convert("RGB").resize((cw, ch), Image.LANCZOS)
@@ -1370,11 +1642,19 @@ def make_contact_sheet(video, segs, out_path):
     shutil.rmtree(tmp, ignore_errors=True)
 
 
+def check_faststart(path):
+    with open(path, "rb") as f:
+        data = f.read(2 * 1024 * 1024)
+    i_moov = data.find(b"moov")
+    i_mdat = data.find(b"mdat")
+    return i_moov != -1 and i_mdat != -1 and i_moov < i_mdat
+
+
 # ----------------------------------------------------------------------------
 # Точка входа
 # ----------------------------------------------------------------------------
 
-def montage(preview=False, sheet_only=False):
+def montage(preview=False):
     global W, H, FPS
     os.makedirs(TMP, exist_ok=True)
     os.makedirs(OV, exist_ok=True)
@@ -1382,8 +1662,11 @@ def montage(preview=False, sheet_only=False):
     total = total_duration(segs)
     log("Таймлайн:")
     for s in segs:
-        log("  %-12s %6.2f–%6.2f (%4.2f с)  сцена %s [%.2f..%.2f]" % (s["id"], s["t0"], s["t0"] + s["dur"], s["dur"], s["scene"], s["src0"], s["src1"]))
+        log("  %-12s %6.2f–%6.2f (%4.2f с)  сцена %s [%.2f..%.2f]" % (
+            s["id"], s["t0"], s["t0"] + s["dur"], s["dur"], s["scene"], s["src0"], s["src1"]))
     log("Итого: %.2f с" % total)
+    if not (45.0 <= total <= 60.0):
+        log("  ВНИМАНИЕ: длительность %.2f с вне диапазона 45–60 с" % total)
 
     scale = 0.5 if preview else 1.0
     fps = 15 if preview else FPS
@@ -1400,7 +1683,7 @@ def montage(preview=False, sheet_only=False):
 
     log("Видео: %s (%dx%d, %d fps)" % (out1080, int(W * scale), int(H * scale), fps))
     compose_video(segs, overlays, total, scale, fps,
-                  out1080, "veryfast" if preview else "medium", 27 if preview else 21.5)
+                  out1080, "veryfast" if preview else "medium", 27 if preview else 23.0)
     if preview:
         log("Черновик готов: " + out1080)
         return
@@ -1408,17 +1691,24 @@ def montage(preview=False, sheet_only=False):
     log("720p из 1080p...")
     make_720(out1080, out720)
     log("Контакт-лист...")
-    make_contact_sheet(out1080, segs, os.path.join(PROMO, "storyboard_sheet.jpg"))
+    sheet = os.path.join(PROMO, "storyboard_sheet.jpg")
+    make_contact_sheet(out1080, segs, sheet)
 
     res = {"total": total, "audio": mix_info, "files": {}}
-    for p in (out1080, out720):
-        info = ffmpeg_streams(p)
-        info["size_bytes"] = os.path.getsize(p)
+    for p in (out1080, out720, sheet):
+        info = {"size_bytes": os.path.getsize(p), "sha256": sha256_file(p)}
+        if p != sheet:
+            info.update(ffmpeg_streams(p))
+            info["faststart"] = check_faststart(p)
+            log(os.path.basename(p) + ": %.2f МБ, SHA-256 %s, faststart=%s" % (
+                info["size_bytes"] / 1048576.0, info["sha256"], info["faststart"]))
+            for ln in info["lines"]:
+                log("  " + ln)
+            log("  mean_volume=%s dB, max_volume=%s dB, I=%s LUFS, TP=%s dBFS" % (
+                info["mean_volume"], info["max_volume"], info["lufs"], info["true_peak"]))
+        else:
+            log(os.path.basename(p) + ": %d байт, SHA-256 %s" % (info["size_bytes"], info["sha256"]))
         res["files"][os.path.basename(p)] = info
-        log(os.path.basename(p) + ": %.2f МБ" % (os.path.getsize(p) / 1048576.0))
-        for ln in info["lines"]:
-            log("  " + ln)
-        log("  mean_volume=%s dB, max_volume=%s dB" % (info["mean_volume"], info["max_volume"]))
     with open(os.path.join(TMP, "result.json"), "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, indent=2)
     log("Готово: %.2f с" % total)
@@ -1437,7 +1727,7 @@ def main():
     if "--capture-only" in args:
         capture_all(only)
         return
-    if need_capture or not os.path.exists(os.path.join(CAP, "ex_a", "meta.json")):
+    if need_capture or not os.path.exists(os.path.join(CAP, "hook", "meta.json")):
         capture_all(only)
     montage(preview="--preview" in args)
 

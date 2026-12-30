@@ -162,7 +162,7 @@
       checkInt(d.left, ex.id + ": W2.left");
       checkInt(d.right, ex.id + ": W2.right");
       assert(d.left >= 0 && d.left <= 10 && d.right >= 0 && d.right <= 10, ex.id + ": W2 рамки вне 0..10");
-      assert(["chick", "grain", "egg", "apple", "carrot", "coin"].indexOf(d.item) !== -1, ex.id + ": W2.item=" + d.item);
+      assert(["chick", "duckling", "grain", "egg", "apple", "carrot", "coin"].indexOf(d.item) !== -1, ex.id + ": W2.item=" + d.item);
       assert(typeof d.showEmpty === "boolean", ex.id + ": W2.showEmpty не boolean");
     } else if (ex.widget === "W3") {
       checkInt(d.count, ex.id + ": W3.count");
@@ -664,7 +664,7 @@
       var target = -1;
       groups.forEach(function (g, i) {
         ckEq(g.count, 1, "в группе 1 утёнок");
-        ckEq(g.icon, "chick", "иконка утёнка: " + g.icon);
+        ckEq(g.icon, "duckling", "иконка утёнка: " + g.icon);
         ck(g.label === undefined, "подпись не должна выдавать позицию: " + g.label);
         if (g.tone === "green") {
           ck(target === -1, "зелёных утят больше одного");
@@ -771,6 +771,7 @@
       ck(a + b >= 1 && a + b <= 10, "сумма вне 1..10: " + (a + b));
       ckEq(inst.visual.data.left, a, "W2.left");
       ckEq(inst.visual.data.right, b, "W2.right");
+      ckEq(inst.visual.data.item, "duckling", "W2.item: утята — duckling");
     },
     "b-02": function (ex, inst) {
       var m = inst.prompt.match(/^У Пирата было (\d+) [а-яё]+, (\d+) он закопал\. Сколько осталось\?$/);
@@ -782,8 +783,10 @@
       ck(a - b >= 1 && a - b <= 20, "разность вне 1..20: " + (a - b));
     },
     "b-03": function (ex, inst) {
-      var m = inst.prompt.match(/^В домике (\d+) живут (\d+) и ещё кто-то\. Кто\?$/);
+      var m = inst.prompt.match(/^В домике (\d+) (?:цыплёнка|цыплят)\. (\d+) (?:вышел|вышли) погулять\. Сколько осталось в домике\?$/);
       ck(m, "формат prompt: " + inst.prompt);
+      var mm = inst.prompt.match(/^В домике \d+ (цыплёнка|цыплят)\./);
+      ck(mm && (Number(m[1]) <= 4 ? mm[1] === "цыплёнка" : mm[1] === "цыплят"), "согласование «N цыплёнок»: " + inst.prompt);
       var n = Number(m[1]), p = Number(m[2]);
       ck(n >= 3 && n <= 6, "n вне 3..6: " + n);
       ck(p >= 1 && p <= n - 1, "p вне 1..(n−1): " + p);
@@ -993,6 +996,7 @@
       ck(b >= 11 - a && b <= 9, "b вне (11−a)..9: " + b + " при a=" + a);
       ckEq(answerNum(inst), a + b, "a + b");
       ck(a + b >= 11 && a + b <= 18, "сумма вне 11..18: " + (a + b));
+      ckEq(inst.visual.data.item, "duckling", "W2.item: утки — duckling");
     },
     "b-23": function (ex, inst) {
       var m = inst.prompt.match(/^В лукошке (\d+) яиц, (\d+) переложили в корзинку\. Сколько осталось\?$/);
@@ -1571,7 +1575,7 @@
       var g18 = i18.visual.data.groups;
       m18[g18.length] = true;
       for (var a = 0; a < g18.length; a++) if (g18[a].tone === "green") pos18[a + 1] = true;
-      ck(g18.every(function (g) { return g.label === undefined && g.count === 1 && g.icon === "chick"; }), "a-18: все утята одинаковые chick без подписей");
+      ck(g18.every(function (g) { return g.label === undefined && g.count === 1 && g.icon === "duckling"; }), "a-18: все утята одинаковые duckling без подписей");
       var greens = g18.filter(function (g) { return g.tone === "green"; });
       ckEq(greens.length, 1, "a-18: ровно один зелёный (tone)");
       ckEq(i18.visual.data.columns, g18.length, "a-18: columns = m");

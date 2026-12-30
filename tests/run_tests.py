@@ -32,8 +32,11 @@ BUILD = ROOT / "tools" / "build.py"
 # M4-D: полный прогон M1+M2+M3+аудио+M4 (ядро 31, контент 17, движки 42, загон 31,
 # mult 11, mixed 19, m2_catalog 40, m3_catalog 19, care 44, zones 43? — итог прежних 278
 # + 13 тестов M4-B audio + 13 тестов M4-D интеграции + 5 тестов M4-F = 309;
-# M5-F: +1 тест движка (bubbles с длинными подписями e-01) = 310).
-MIN_TESTS = 310
+# M5-F: +1 тест движка (bubbles с длинными подписями e-01) = 310;
+# M7-VIS: +10 тестов = 320? — фактически 331 после M7-MAP/M7-VOICE/M7-VIS;
+# M7-F: +5 тестов (W3 без зачёркнутых, countAlong в разделе «в», таймер подарка,
+#        plan без data, составные числительные ж.р.) = 336).
+MIN_TESTS = 336
 REQUIRED_TEST_MARKERS = [
     ("PASS  M2-контент:", "M2-контент"),
     ("PASS  M2-D:", "M2-D"),
@@ -47,6 +50,7 @@ REQUIRED_TEST_MARKERS = [
     ("PASS  M3-ревью", "правки замечаний M3-ревью"),
     ("PASS  M4-B", "M4-B аудио и голос"),
     ("PASS  M4-D", "M4-D интеграция: спрайты, аудио, PWA, лицензии"),
+    ("PASS  M7-VOICE", "M7-VOICE озвучка заданий, подсказок и награды"),
     ("PASS  App:", "оболочка App"),
 ]
 
@@ -244,8 +248,8 @@ def check_build(problems):
                             ("assets/icons/icon-192.png", "icon-192"), ("assets/icons/icon-512.png", "icon-512")):
         if not (ROOT / pwa_file).is_file():
             problems.append("нет файла PWA в корне проекта: " + label)
-    if len(data) > 8 * 1024 * 1024:
-        problems.append("index.html больше 8 МиБ: " + str(len(data)) + " байт")
+    if len(data) > 40 * 1024 * 1024:
+        problems.append("index.html больше 40 МиБ: " + str(len(data)) + " байт")
     for needle, label in checks:
         if needle not in text:
             problems.append("index.html: нет «" + label + "»")

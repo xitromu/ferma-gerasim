@@ -16,19 +16,20 @@ https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ru
 
 - **Фоны и предметы зон**: `assets/zones/<zone>/bg.jpg` (13 зон), `assets/zones/pen/{pen_bg.jpg,romashka.png,ram.png,goat.png,feeder.png,drinker.png}`.
 - **Спрайты животных (17 видов)**: оригиналы `assets/animals/<id>.png` (14 новых) и оптимизированные копии `assets/sprites/<id>.png` (для встраивания в `index.html`).
+- **Предметные спрайты и фон карты обзора**: `assets/items/{egg,apple,carrot,grain,coin,plate,duckling}.png`, `assets/overview/meadow.jpg` — иллюстрации Qwen ImageGen (M7, 31.12.2026), материал проекта.
 - **Портреты героев и иконки**: `assets/ui/gerasim_hero.jpg`, `assets/ui/gerasim_joy.jpg`, `assets/icons/icon-192.png`, `assets/icons/icon-512.png`.
 - **Тексты игры**: реплики Герасима и Пирата (`src/content/lines.js`), 150 упражнений и подсказки (`src/content/*`), названия и описания товаров, механик ухода, зон и призов.
 - **Звуковые сигналы** (`F.Audio.playSfx`: correct, soft, coin, buy, prize) — синтезируются кодом Web Audio непосредственно в игре.
 - **Постер**: `poster/poster.png` (1024×1792, PNG-мастер) и `poster/poster.jpg` (1024×1792, JPEG для карточки) — иллюстрация «Утро на крыльце», создана для проекта генератором **Qwen ImageGen** (материал проекта, 30.12.2026).
 - **Проморолик**: `promo/ferma_gerasim_promo_1080x1920.mp4`, `promo/ferma_gerasim_promo_720x1280.mp4`, `promo/storyboard_sheet.jpg` — видеоряд из кадров игры (`index.html`) и текстовых титров; аудио — голос Герасима (Silero `eugene`, CC BY-NC-SA 4.0, раздел 2) и звуки Пирата (Freesound, CC0 1.0, раздел 3). Ролик распространяется под **CC BY-NC-SA 4.0** (из-за голоса Silero, см. разделы 1–3 `NOTICE`).
 
-Иллюстрации созданы для проекта с помощью генератора изображений **Qwen ImageGen** (сессии генерации M2–M5, 30.12.2026); сторонние стоковые фотографии, рисунки и персонажи не использовались. Подробности — в `NOTICE`.
+Иллюстрации созданы для проекта с помощью генератора изображений **Qwen ImageGen** (сессии генерации M2–M7, 30–31.12.2026); сторонние стоковые фотографии, рисунки и персонажи не использовались. Подробности — в `NOTICE`.
 
 ## 2. Голос Герасима — Silero TTS v5_ru (голос `eugene`), некоммерческая лицензия
 
-Файлы: `voice/gerasim/*.mp3`, `voice/gerasim/manifest.json`, `src/audio/voice.js` (38 клипов: 25 реплик + 13 коротких фраз).
+Файлы: `voice/gerasim/*.mp3` (38 клипов: 25 реплик + 13 коротких фраз), `voice/gerasim/manifest.json`, банк заданий `voice/gerasim_tasks/{full,chunks,nums,reward}/*.mp3` + `voice/gerasim_tasks/manifest.json` (1758 клипов: 536 полных формулировок заданий, 855 фрагментов, 364 числительных 0–100, 3 фразы награды), а также встроенная копия `src/audio/voice.js` (всего 1796 клипов).
 
-Голос синтезирован моделью **Silero TTS v5_ru**, голос **eugene**, в натуральном режиме (pitch/tempo 1.0, без сатурации и эффектов, меняющих тембр; только обрезка тишины, ресемпл 24 кГц и нормализация громкости). Обработка — `tools/build_voice_m4.py`, журнал — `voice/gerasim/_raw/run.log`.
+Голос синтезирован моделью **Silero TTS v5_ru**, голос **eugene**, в натуральном режиме (pitch/tempo 1.0, без сатурации и эффектов, меняющих тембр; только обрезка тишины, паддинг 80 мс и нормализация громкости). Обработка — `tools/build_voice_m4.py` (реплики: 24 кГц mono MP3 64 кбит/с, журнал — `voice/gerasim/_raw/run.log`) и `tools/build_voice_tasks.py` (банк заданий: 22,05 кГц mono MP3 32 кбит/с, тексты собраны `tools/collect_voice_tasks.py`).
 
 - Проект и лицензия модели: https://github.com/snakers4/silero-models
 - Файл лицензии модели: https://github.com/snakers4/silero-models/blob/master/LICENSE
@@ -55,7 +56,7 @@ https://creativecommons.org/publicdomain/zero/1.0/ — можно копиров
 | Материал | Лицензия |
 |---|---|
 | Код игры, сборка, тесты | MIT (`LICENSE`) |
-| Иллюстрации, тексты, сигналы | CC BY-NC-SA 4.0 |
+| Иллюстрации (включая `assets/items/*`, `assets/overview/meadow.jpg`), тексты, сигналы | CC BY-NC-SA 4.0 |
 | Постер (`poster/poster.png`, `poster/poster.jpg`) | CC BY-NC-SA 4.0 |
 | Проморолик (`promo/*.mp4`, `promo/storyboard_sheet.jpg`) | CC BY-NC-SA 4.0 (видеоряд из кадров игры; аудио — Silero eugene CC BY-NC-SA 4.0 + звуки Пирата CC0 1.0) |
 | Голос Герасима (Silero v5_ru eugene) | CC BY-NC-SA 4.0, некоммерческое использование |

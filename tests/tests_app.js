@@ -286,6 +286,44 @@
     });
   });
 
+  test("App: плашка «Подарок: +5» сама скрывается через ~4 с (fade) и убирается с карты", function () {
+    var st = F.Storage.defaultState();
+    var origST = window.setTimeout, origCT = window.clearTimeout;
+    var timers = [], nextId = 1;
+    window.setTimeout = function (cb, ms) {
+      var id = nextId++;
+      timers.push({ id: id, cb: cb, ms: ms });
+      return id;
+    };
+    window.clearTimeout = function (id) {
+      for (var i = 0; i < timers.length; i++) if (timers[i].id === id) { timers.splice(i, 1); return; }
+    };
+    var host = makeHost();
+    try {
+      F.App.init({ root: host, state: st });
+      click(tid(host, "menu-continue"), "Продолжить/Начать");
+      var gift = tid(host, "farm-daily-gift");
+      assert(gift && gift.textContent.indexOf("+5") !== -1, "плашка подарка при входе на ферму");
+      var giftTimer = timers.filter(function (t) { return t.ms >= 4000 && t.ms <= 5000; })[0];
+      assert(giftTimer, "поставлен таймер автоскрытия 4–5 с");
+      timers.splice(timers.indexOf(giftTimer), 1);
+      var before = timers.length;
+      giftTimer.cb();
+      assert(gift.classList.contains("app-gift-hide"), "плавное скрытие: класс app-gift-hide");
+      var rmTimer = timers.filter(function (t) { return t.ms > 0 && t.ms <= 1000; })[0];
+      assert(rmTimer, "поставлен таймер удаления плашки после fade");
+      timers.splice(timers.indexOf(rmTimer), 1);
+      rmTimer.cb();
+      eq(tid(host, "farm-daily-gift"), null, "плашка удалена с карты");
+      eq(timers.length, before, "лишних таймеров не осталось");
+    } finally {
+      try { F.App.destroy(); } catch (e0) {}
+      window.setTimeout = origST;
+      window.clearTimeout = origCT;
+      removeHost(host);
+    }
+  });
+
   test("App: меню → ферма → загон → магазин → назад", function () {
     var st = baseState({ claimGift: true });
     withApp({ state: st }, function (host) {

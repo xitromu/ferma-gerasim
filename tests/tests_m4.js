@@ -702,13 +702,13 @@
     }
   });
 
-  test("M4-D аудио: 38 клипов Герасима по ключам и 16 клипов Пирата по категориям доступны", function () {
+  test("M4-D аудио: 38 старых клипов Герасима + банк M7-VOICE и 16 клипов Пирата доступны", function () {
     var V = window.FERMA_VOICE;
     var D = window.FERMA_DOG;
     assert(V && V.clips && V.manifest && V.meta, "FERMA_VOICE загружен");
     assert(D && D.clips && D.manifest && D.meta, "FERMA_DOG загружен");
     var vk = Object.keys(V.clips);
-    eq(vk.length, 38, "38 клипов Герасима");
+    assert(vk.length > 38, "клипов Герасима больше 38 (старые 38 + банк M7): " + vk.length);
     eq(V.meta.speaker, "eugene", "голос eugene");
     eq(V.meta.mode, "natural", "натуральный режим");
     vk.forEach(function (k) {
@@ -716,13 +716,20 @@
     });
     var lines = 0;
     var shorts = 0;
+    var bank = {};
     vk.forEach(function (k) {
-      if (V.manifest[k].kind === "line") lines++;
-      else shorts++;
+      var kind = V.manifest[k].kind;
+      if (kind === "line") lines++;
+      else if (kind === "ui") shorts++;
+      else bank[kind] = (bank[kind] || 0) + 1;
       eq(V.manifest[k].speaker, "eugene", "speaker " + k);
     });
     eq(lines, 25, "25 реплик");
     eq(shorts, 13, "13 коротких фраз");
+    assert(bank.full > 0 && bank.chunk > 0 && bank.num > 0 && bank.reward > 0, "клипы банка M7-VOICE на месте: " + JSON.stringify(bank));
+    ["reward/one", "reward/two", "reward/series", "nums/71_gen", "nums/7_nom", "nums/5_gen"].forEach(function (k) {
+      assert(has(V.clips, k), "клип банка " + k);
+    });
     ["short_molodets", "short_verno", "short_umnitsa", "short_otlichno", "short_try_again", "short_show_answer",
       "short_choose_answer", "short_feed_question", "short_later", "short_next", "short_back", "short_buy", "short_collect_coins"
     ].forEach(function (k) {
@@ -776,7 +783,7 @@
     var sw = readLocal("../sw.js");
     assert(sw && sw.length > 500, "sw.js прочитан");
     assert(sw.indexOf("ferma-gerasim-") !== -1, "версионированный префикс кеша");
-    assert(sw.indexOf('var CACHE_VERSION = "4.0.0"') !== -1, "версия кеша 4.0.0");
+    assert(sw.indexOf('var CACHE_VERSION = "4.1.0"') !== -1, "версия кеша 4.1.0");
     ['"./"', '"./index.html"', '"./manifest.webmanifest"', '"./assets/icons/icon-192.png"', '"./assets/icons/icon-512.png"'].forEach(function (entry) {
       assert(sw.indexOf(entry) !== -1, "precache " + entry);
     });
