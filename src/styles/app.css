@@ -4148,7 +4148,7 @@ button {
 .app-pirat-run .app-pirat-actor {
   bottom: 2px;
   left: -80px;
-  animation: app-pirat-run-fwd 1.5s linear 1 both;
+  animation: app-pirat-run-fwd 3s linear 1 both;
 }
 
 .app-pirat-run[data-dir="rev"] .app-pirat-actor {
@@ -4188,7 +4188,7 @@ button {
 .app-pirat-peek .app-pirat-actor {
   bottom: 0;
   right: 8px;
-  animation: app-pirat-peek-up 1.45s ease-out 1 both;
+  animation: app-pirat-peek-up 2.4s ease-out 1 both;
 }
 
 .app-pirat-peek[data-side="left"] .app-pirat-actor {
@@ -4202,8 +4202,10 @@ button {
 
 @keyframes app-pirat-peek-up {
   0% { transform: translateY(105%); opacity: 0; }
-  15% { transform: translateY(0); opacity: 1; }
-  78% { transform: translateY(0) rotate(-2deg); opacity: 1; }
+  10% { transform: translateY(0); opacity: 1; }
+  46% { transform: translateY(0) rotate(-2deg); opacity: 1; }
+  78% { transform: translateY(0) rotate(2deg); opacity: 1; }
+  88% { transform: translateY(0); opacity: 1; }
   100% { transform: translateY(105%); opacity: 0; }
 }
 
@@ -4260,39 +4262,166 @@ button {
   }
 }
 
-/* ---------- Сцена Герасима на рубеже 5/10/15/20 ---------- */
+/* ---------- M11-C В4: камео Герасима между делами (реже Пирата) ---------- */
+
+.app-gerasim-layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 68px;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.app-gerasim-actor {
+  position: absolute;
+  bottom: 0;
+  right: 10px;
+  display: flex;
+  align-items: flex-end;
+  pointer-events: none;
+  will-change: transform;
+  animation: app-gerasim-peek-up 2.8s ease-out 1 both;
+}
+
+.app-gerasim-peek[data-side="left"] .app-gerasim-actor {
+  right: auto;
+  left: 10px;
+}
+
+.app-gerasim-sprite {
+  display: block;
+  width: 60px;
+  height: 60px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 3px solid #f0d9a8;
+  background: #fff8e6;
+  box-shadow: 0 3px 8px rgba(40, 28, 14, 0.3);
+  pointer-events: none;
+  user-select: none;
+}
+
+@keyframes app-gerasim-peek-up {
+  0% { transform: translateY(105%); opacity: 0; }
+  10% { transform: translateY(0); opacity: 1; }
+  46% { transform: translateY(0) rotate(-2deg); opacity: 1; }
+  78% { transform: translateY(0) rotate(2deg); opacity: 1; }
+  88% { transform: translateY(0); opacity: 1; }
+  100% { transform: translateY(105%); opacity: 0; }
+}
+
+.app-gerasim-side .app-gerasim-actor {
+  right: auto;
+  left: -72px;
+  bottom: 2px;
+  animation: app-gerasim-side-in 2.8s ease-out 1 both;
+}
+
+.app-gerasim-side[data-side="right"] .app-gerasim-actor {
+  left: auto;
+  right: -72px;
+  animation-name: app-gerasim-side-in-right;
+}
+
+@keyframes app-gerasim-side-in {
+  0% { transform: translateX(-120%); opacity: 0; }
+  12% { transform: translateX(0); opacity: 1; }
+  82% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(-120%); opacity: 0; }
+}
+
+@keyframes app-gerasim-side-in-right {
+  0% { transform: translateX(120%); opacity: 0; }
+  12% { transform: translateX(0); opacity: 1; }
+  82% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(120%); opacity: 0; }
+}
+
+/* reduced motion: статичное появление у края без анимации */
+.reduced-motion .app-gerasim-actor,
+.app-gerasim-actor.is-reduced {
+  animation: none !important;
+  transform: none !important;
+  opacity: 1 !important;
+}
+
+@media (max-width: 480px) {
+  .app-gerasim-layer {
+    height: 56px;
+  }
+
+  .app-gerasim-sprite {
+    width: 50px;
+    height: 50px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-gerasim-actor {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}
+
+/* ---------- Сцена Герасима на рубеже 5/10/15/20 (M11-C: крупнее и теплее) ---------- */
 
 .app-level-scene {
   z-index: 145;
+  padding: 16px;
+  align-items: center;
+  container-type: inline-size;
 }
 
 .app-level-card {
-  width: min(100%, 640px);
+  width: 60%;
+  max-width: 100%;
+  min-height: 480px;
+  padding: 22px 26px;
+  gap: 24px;
   align-items: center;
+  border-width: 4px;
+  box-shadow: 0 18px 44px rgba(40, 28, 14, 0.34), 0 0 0 6px rgba(255, 250, 240, 0.22);
 }
 
 .app-level-portraits {
-  position: relative;
-  flex: 0 0 150px;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  align-self: flex-start;
+  justify-content: center;
+  align-self: center;
+}
+
+.app-level-portrait-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .app-level-portrait {
-  width: 150px;
-  height: 150px;
-  flex: 0 0 150px;
+  width: clamp(240px, 19cqw, 260px);
+  height: clamp(240px, 19cqw, 260px);
+  flex: 0 0 auto;
+  border-radius: 28px;
+  border-width: 4px;
+  box-shadow: 0 8px 18px rgba(40, 28, 14, 0.22);
 }
 
 .app-level-pirat {
-  width: 84px;
-  height: 84px;
+  position: absolute;
+  right: -14px;
+  bottom: -8px;
+  width: 124px;
+  height: 124px;
   object-fit: contain;
   display: block;
   pointer-events: none;
+  filter: drop-shadow(0 4px 6px rgba(40, 28, 14, 0.25));
   animation: app-level-pirat 1.5s ease-in-out infinite;
 }
 
@@ -4306,40 +4435,42 @@ button {
 }
 
 .app-level-body {
-  gap: 8px;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: center;
 }
 
 .app-level-title {
-  font-size: clamp(22px, 4.6vw, 30px);
+  font-size: clamp(28px, 3.2cqw, 38px);
   font-weight: 800;
   color: #2f5f2f;
-  line-height: 1.15;
+  line-height: 1.12;
 }
 
 .app-level-medal {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border-radius: 16px;
+  gap: 14px;
+  padding: 12px 18px;
+  border-radius: 20px;
   background: linear-gradient(180deg, #fff8dc, #ffe9a8);
-  border: 2px solid #e0b04a;
-  box-shadow: 0 3px 0 rgba(190, 140, 50, 0.35);
+  border: 3px solid #e0b04a;
+  box-shadow: 0 4px 0 rgba(190, 140, 50, 0.35);
   max-width: 100%;
 }
 
 .app-level-medal-star {
-  width: 56px;
-  height: 56px;
-  flex: 0 0 56px;
+  width: 84px;
+  height: 84px;
+  flex: 0 0 84px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 30px;
+  font-size: 46px;
   color: #ffffff;
   background: radial-gradient(circle at 35% 30%, #ffe680, #f0a020 60%, #c97a10);
-  box-shadow: 0 3px 0 #a8670c;
+  box-shadow: 0 4px 0 #a8670c;
   animation: app-level-medal-spin 0.8s ease-out 1;
 }
 
@@ -4354,53 +4485,95 @@ button {
 }
 
 .app-level-medal-name {
-  font-size: clamp(16px, 4vw, 20px);
+  font-size: clamp(20px, 2.4cqw, 26px);
   font-weight: 800;
   color: #6b4406;
   line-height: 1.2;
 }
 
 .app-level-text {
-  font-size: clamp(16px, 4vw, 19px);
+  font-size: clamp(18px, 2cqw, 22px);
+  line-height: 1.35;
+}
+
+.app-level-body .app-hero-extra {
+  font-size: clamp(15px, 1.6cqw, 17px);
 }
 
 .app-level-ok {
-  margin-top: 6px;
+  margin-top: 8px;
   align-self: stretch;
+  min-height: 52px;
+  font-size: 20px;
+  font-weight: 800;
 }
 
-@media (max-width: 480px) {
+@container (max-width: 820px) {
   .app-level-card {
     flex-direction: column;
-    align-items: center;
+    width: 100%;
+    max-width: 100%;
+    min-height: 0;
+    padding: 14px 14px 16px;
+    gap: 10px;
     text-align: center;
   }
 
   .app-level-portraits {
     flex-direction: row;
-    flex: 0 0 auto;
     align-self: center;
+    justify-content: center;
     gap: 8px;
   }
 
   .app-level-portrait {
-    width: 118px;
-    height: 118px;
-    flex: 0 0 118px;
+    width: min(280px, 72cqw);
+    height: min(280px, 72cqw);
+    flex: 0 0 auto;
+    border-radius: 24px;
   }
 
   .app-level-pirat {
-    width: 66px;
-    height: 66px;
+    width: 96px;
+    height: 96px;
+    right: -10px;
+    bottom: -6px;
   }
 
   .app-level-body {
     align-items: stretch;
     text-align: center;
+    gap: 8px;
+  }
+
+  .app-level-title {
+    font-size: clamp(24px, 6.6cqw, 30px);
   }
 
   .app-level-medal {
     justify-content: center;
+    gap: 10px;
+    padding: 8px 12px;
+  }
+
+  .app-level-medal-star {
+    width: 64px;
+    height: 64px;
+    flex-basis: 64px;
+    font-size: 36px;
+  }
+
+  .app-level-medal-name {
+    font-size: clamp(17px, 4.4cqw, 20px);
+  }
+
+  .app-level-text {
+    font-size: clamp(16px, 4.2cqw, 18px);
+  }
+
+  .app-level-ok {
+    min-height: 48px;
+    font-size: 19px;
   }
 }
 
@@ -4572,6 +4745,107 @@ button {
   .app-coin--rain.is-new,
   .app-coin-spark {
     animation: none !important;
+  }
+}
+
+/* ---------- M11-C В5.1: drag-сбор на счётчик и плавный возврат ---------- */
+
+.app-coins.is-coin-drop-target {
+  filter: brightness(1.08) saturate(1.15);
+  box-shadow: 0 0 0 4px rgba(255, 214, 102, 0.95), 0 6px 16px rgba(120, 74, 10, 0.35);
+  transform: scale(1.06);
+  transition: filter 0.12s ease, box-shadow 0.12s ease, transform 0.12s ease, opacity 0.12s ease;
+}
+
+.app-coin.is-returning {
+  transition: left 0.32s ease-out, top 0.32s ease-out;
+}
+
+.reduced-motion .app-coin.is-returning {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-coin.is-returning {
+    transition: none !important;
+  }
+}
+
+/* ---------- M11-C В5: перетаскивание монеток и строки-примеры «a+b=c» ---------- */
+
+.app-coin.is-draggable {
+  touch-action: none;
+  cursor: grab;
+}
+
+.app-coin.is-dragging {
+  z-index: 10 !important;
+  cursor: grabbing;
+  filter: brightness(1.08) drop-shadow(0 10px 14px rgba(120, 74, 10, 0.38));
+  will-change: left, top;
+}
+
+.app-coin.is-drag-target {
+  box-shadow: 0 0 0 5px rgba(255, 236, 150, 0.9), 0 4px 12px rgba(120, 74, 10, 0.4);
+  filter: brightness(1.08);
+}
+
+.app-coin-formula-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 128;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.app-coin-formula {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 3px solid #e0b04a;
+  background: rgba(255, 249, 225, 0.96);
+  color: #5a3a08;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-weight: 900;
+  font-size: clamp(20px, 7vw, 30px);
+  line-height: 1.1;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(120, 74, 10, 0.35), 0 0 0 4px rgba(255, 232, 150, 0.45) inset;
+  pointer-events: none;
+  user-select: none;
+  animation: app-coin-formula-fade 5s ease-out 1 both;
+}
+
+@keyframes app-coin-formula-fade {
+  0% { opacity: 0; transform: translate(-50%, -50%) translateY(0) scale(0.88); }
+  6% { opacity: 1; transform: translate(-50%, -50%) translateY(-2px) scale(1.06); }
+  12% { transform: translate(-50%, -50%) translateY(0) scale(1); }
+  70% { opacity: 1; transform: translate(-50%, -50%) translateY(-8px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) translateY(-30px) scale(1); }
+}
+
+@keyframes app-coin-formula-fade-reduced {
+  0% { opacity: 0; }
+  2% { opacity: 1; }
+  98% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.reduced-motion .app-coin-formula {
+  animation: app-coin-formula-fade-reduced 5s linear 1 both;
+  animation-duration: 5s !important;
+  animation-iteration-count: 1 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-coin-formula,
+  .app-root .app-coin-formula {
+    animation-name: app-coin-formula-fade-reduced;
+    animation-duration: 5s !important;
+    animation-timing-function: linear;
+    animation-iteration-count: 1 !important;
   }
 }
 
@@ -4765,4 +5039,182 @@ button {
     width: 100%;
     max-width: 320px;
   }
+}
+
+/* ============================================================
+   M11-C В9: кормление-«дразнилка» — полка лакомств в зоне
+   ============================================================ */
+
+.zone-tease-shelf {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 24;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  padding: 5px 10px;
+  background: rgba(255, 248, 230, 0.86);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  border: 2px solid rgba(230, 210, 168, 0.9);
+  border-radius: 999px;
+  box-shadow: 0 3px 12px rgba(76, 58, 28, 0.18);
+}
+
+.app-pen .zone-tease-shelf {
+  bottom: 192px;
+}
+
+.app-zone .zone-tease-shelf {
+  bottom: 88px;
+}
+
+@container (max-width: 480px) {
+  .app-pen .zone-tease-shelf {
+    bottom: 240px;
+  }
+}
+
+.zone-tease-label {
+  flex: 0 0 auto;
+  font-weight: 800;
+  font-size: 12px;
+  color: #6b4a24;
+  white-space: nowrap;
+}
+
+.zone-tease-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  color: #7a5a34;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tease-treat {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px 3px 3px;
+  border: 2px solid rgba(160, 120, 60, 0.4);
+  border-radius: 999px;
+  background: #fff;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.tease-treat img,
+.tease-treat .tease-treat-fallback {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.tease-treat-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #5b3a22;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tease-treat.is-armed {
+  border-color: #3d8b2f;
+  box-shadow: 0 0 0 3px rgba(127, 194, 79, 0.35);
+}
+
+.tease-ghost {
+  position: fixed;
+  z-index: 320;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  opacity: 0.92;
+  filter: drop-shadow(0 4px 6px rgba(40, 55, 25, 0.35));
+}
+
+.tease-ghost img {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}
+
+.farm-scene.is-tease-over .farm-canvas {
+  outline: 3px dashed rgba(127, 194, 79, 0.9);
+  outline-offset: -3px;
+}
+
+@media (max-width: 600px) {
+  .tease-treat img,
+  .tease-treat .tease-treat-fallback {
+    width: 34px;
+    height: 34px;
+  }
+  .tease-treat-name {
+    display: none;
+  }
+  .zone-tease-label {
+    display: none;
+  }
+}
+
+/* ============================================================
+   M11-C В12: подавление браузерных меню/жестов, мешающих игре
+   ============================================================ */
+
+/* pull-to-refresh и пружинящий скролл страницы — выключены */
+html,
+body {
+  overscroll-behavior: none;
+}
+
+/* скроллящиеся игровые экраны/списки скроллят сами себя, не страницу */
+.app-screen {
+  overscroll-behavior: contain;
+}
+
+/* долгое нажатие: без «Открыть картинку/копировать/выделить» на игровом слое */
+body {
+  -webkit-touch-callout: none;
+}
+.app-screen,
+.app-screen img,
+.app-screen canvas {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.app-screen img,
+.app-coin img,
+.coin-layer img,
+.farm-scene img {
+  -webkit-user-drag: none;
+  user-drag: none;
+  -webkit-touch-callout: none;
+}
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* safe-area: шапка и нижние панели кнопок не уезжают под вырезы/статус-бар */
+.app-topbar {
+  padding-left: max(0px, env(safe-area-inset-left));
+  padding-right: max(0px, env(safe-area-inset-right));
+  padding-top: max(4px, env(safe-area-inset-top));
+}
+.app-zone-actions,
+.farm-zone-actions.app-zone-actions,
+.care-actions,
+.fg-controls {
+  padding-bottom: max(0px, env(safe-area-inset-bottom));
 }

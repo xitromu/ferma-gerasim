@@ -904,7 +904,7 @@
       eq(imported.care.sheep_romashka.feedings, 2, "feedings сохранены");
       eq(imported.care.sheep_romashka.cards, 0, "cards сохранены");
       eq(imported.care.sheep_romashka.stage, 0, "stage сохранены");
-      deepEq(Object.keys(imported.care.sheep_romashka).sort(), ["accessory", "cards", "feedings", "lastFedAt", "stage"], "в файле только 5 полей контракта");
+      deepEq(Object.keys(imported.care.sheep_romashka).sort(), ["accessory", "cards", "feedings", "lastFedAt", "stage"], "в файле 5 полей контракта (growth убран в В8-уточнении)");
       F.Care.ensure(imported);
       assert(Array.isArray(imported.care.sheep_romashka.lastEvents), "история eventId инициализируется после импорта");
       var cont = F.Care.feed(imported, "sheep_romashka", { eventId: "st-9" });

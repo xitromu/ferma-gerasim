@@ -6,8 +6,8 @@
 "use strict";
 
 var CACHE_PREFIX = "ferma-gerasim-";
-/* Версия кеша релиза M11-B; соответствует версии игры 1.2.0 из tools/build.py (window.FERMA_VERSION). */
-var CACHE_VERSION = "4.2.0";
+/* Версия кеша релиза M11-C; соответствует версии игры 1.2.1 из tools/build.py (window.FERMA_VERSION). */
+var CACHE_VERSION = "4.2.1";
 var CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 
 var PRECACHE = [

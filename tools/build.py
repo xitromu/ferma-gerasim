@@ -18,9 +18,9 @@ TEMPLATE = SRC / "index.template.html"
 OUT = ROOT / "index.html"
 
 # Единый источник версии игры (M11-B / Б12).
-# Релиз M11-B = версия 1.2.0; ей соответствует CACHE_VERSION = "4.2.0" в sw.js
+# Релиз M11-C = версия 1.2.1; ей соответствует CACHE_VERSION = "4.2.1" в sw.js
 # (связь проверяется тестом tests/tests_m11_b.js и tests/test_offline.py).
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 
 CSS_FILES = [
     "styles/app.css",
@@ -73,6 +73,18 @@ ANIMAL_IDS = [
 ]
 
 ITEM_IDS = ["egg", "apple", "carrot", "grain", "coin", "plate", "duckling", "delivery_tractor", "delivery_crate"]
+# M11-C В6: спрайты приоритетных товаров магазина (лакомства, декор, для животных).
+ITEM_GEN_IDS = [
+    "treat_carrots", "treat_seeds", "treat_fishfood", "treat_ringbread",
+    "treat_apples", "treat_cheesecrust", "treat_bone", "treat_gingerbread",
+    "decor_flags", "decor_meadow", "decor_stump", "decor_flowercart",
+    "decor_balloons", "decor_sundial", "decor_fireflies", "decor_familyphoto", "decor_arch",
+    "animal_bell", "animal_bow", "animal_blanket", "animal_hat", "animal_scarf",
+    "animal_lunch", "animal_bedding", "animal_ball", "animal_brush",
+    "animal_cookie", "animal_ribbon", "animal_raincoat",
+    # M11-C В6.1: спрайт купленного апгрейда «Новое пугало в шляпе» для отрисовки в зоне
+    "field_scarecrow",
+]
 
 CHAR_IDS = ["pirat_run", "pirat_peek", "train", "frog", "bee", "caterpillar", "rocket", "candle"]
 
@@ -91,6 +103,20 @@ ASSETS = [
 ] + [
     ("item/" + a, "assets/items/" + a + ".png", "image/png")
     for a in ITEM_IDS
+] + [
+    ("item/" + a, "assets/items/" + a + ".png", "image/png")
+    for a in ITEM_GEN_IDS
+] + [
+    ("baby/" + a, "assets/baby/" + a + ".png", "image/png")
+    for a in ["sheep_romashka", "sheep_ram", "goat"] + ANIMAL_IDS
+] + [
+    # M11-C В8 (уточнение): подростковые стадии — juvenile/<id>
+    ("juvenile/" + a, "assets/juvenile/" + a + ".png", "image/png")
+    for a in ["sheep_romashka", "sheep_ram", "goat"] + ANIMAL_IDS
+] + [
+    # M11-C В10: реквизит мини-игр ухода
+    ("prop/" + p, "assets/props/" + p + ".png", "image/png")
+    for p in ["sack", "scoop", "bucket", "barn", "basket"]
 ] + [
     ("char/" + a, "assets/chars/" + a + ".png", "image/png")
     for a in CHAR_IDS

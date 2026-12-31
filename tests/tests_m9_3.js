@@ -416,8 +416,12 @@
         assert(stRun.present, "слой Пирата показан (run)");
         eq(stRun.mode, "run", "режим run");
         eq(stRun.char, "char/pirat_run", "спрайт char/pirat_run");
+        assert(stRun.duration >= 2800 && stRun.duration <= 3200, "бег Пирата 2,8–3,2 с: " + stRun.duration);
         var layer = tid(host, "pirat-layer");
         assert(layer && layer.classList.contains("app-pirat-run"), "класс .app-pirat-run");
+        var actorRun = q(layer, ".app-pirat-actor");
+        var animRun = parseFloat(window.getComputedStyle(actorRun).animationDuration);
+        assert(animRun >= 2.8 && animRun <= 3.2, "CSS-анимация бега ~3 с: " + animRun);
         var img = q(layer, ".app-pirat-sprite");
         assert(img && img.getAttribute("data-char") === "char/pirat_run", "img data-char");
         eq(window.getComputedStyle(layer).pointerEvents, "none", "слой не ловит клики");
@@ -440,6 +444,7 @@
         var lastCall = dogCalls[dogCalls.length - 1];
         var dm = window.FERMA_DOG && window.FERMA_DOG.manifest ? window.FERMA_DOG.manifest[lastCall.k] : null;
         assert(dm && (dm.category === "yap" || dm.category === "bark_happy"), "лай одобрительный (yap/bark_happy): " + lastCall.k + " / " + (dm && dm.category));
+        assert(F.Dog && Array.isArray(F.Dog.HAPPY_CATEGORIES) && F.Dog.HAPPY_CATEGORIES.indexOf(dm.category) !== -1, "категория из радостного пула Ferma.Dog");
         assert(lastCall.o && typeof lastCall.o.volume === "number" && lastCall.o.volume <= 0.6, "лай тише (volume ≤ 0.6)");
         eq(layer.getAttribute("data-sound"), dm.category, "data-sound совпадает с категорией");
         // клик в точке спрайта не попадает в слой
@@ -451,8 +456,12 @@
         assert(stPeek.present, "слой Пирата показан (peek)");
         eq(stPeek.mode, "peek", "режим peek");
         eq(stPeek.char, "char/pirat_peek", "спрайт char/pirat_peek");
+        assert(stPeek.duration >= 2200 && stPeek.duration <= 2600, "выглядывание 2,2–2,6 с: " + stPeek.duration);
         var layer2 = tid(host, "pirat-layer");
         assert(layer2 && layer2.classList.contains("app-pirat-peek"), "класс .app-pirat-peek");
+        var actorPeek = q(layer2, ".app-pirat-actor");
+        var animPeek = parseFloat(window.getComputedStyle(actorPeek).animationDuration);
+        assert(animPeek >= 2.2 && animPeek <= 2.6, "CSS-анимация выглядывания ~2,4 с: " + animPeek);
         eq(window.getComputedStyle(layer2).pointerEvents, "none", "peek не ловит клики");
         assert(dogCalls.length >= 2, "лай при peek");
         // clear
@@ -480,7 +489,7 @@
     });
   });
 
-  test("M9-3 Пират: счётчик 3–5 верных ответов, вероятность 25–35% на новом задании (детерминированно), после приза", function () {
+  test("M9-3 Пират: счётчик 2–3 верных ответов, вероятность 55–65% на новом задании (детерминированно), после приза", function () {
     withAssets(MOCK_ASSETS, function () {
       var host = makeHost();
       try {
@@ -488,27 +497,27 @@
         st.settings.voice = false;
         st.settings.sound = false;
         F.App.init({ root: host, state: st });
-        // порог: 3-й верный ответ → Пират
-        F.App._debugPiratSet({ answers: 2, nextAt: 3, shows: 0, lastAnswer: -99 });
+        // порог: 2-й верный ответ → Пират
+        F.App._debugPiratSet({ answers: 1, nextAt: 2, shows: 0, lastAnswer: -99 });
         openExercise(st, "n1", "n1-01");
         var inst = F.App.getCurrent().instance;
         answerCorrect(host, inst);
         var ps = F.App._debugPiratState();
-        assert(ps.present, "после 3-го верного ответа Пират появился");
+        assert(ps.present, "после 2-го верного ответа Пират появился");
         eq(ps.mode, "run", "первый показ — пробегает");
         eq(ps.shows, 1, "счётчик показов 1");
-        eq(ps.answers, 3, "счётчик ответов 3");
-        assert(ps.nextAt >= 3 + 3 && ps.nextAt <= 3 + 5, "следующий порог через 3–5 ответов: " + ps.nextAt);
+        eq(ps.answers, 2, "счётчик ответов 2");
+        assert(ps.nextAt >= 2 + 2 && ps.nextAt <= 2 + 3, "следующий порог через 2–3 ответа: " + ps.nextAt);
         F.App._debugPirat("clear");
-        // порог 5 (следующий раз — «выглядывает»)
-        F.App._debugPiratSet({ answers: 6, nextAt: 7, shows: 1, lastAnswer: 6 });
+        // второй порог (следующий раз — «выглядывает»)
+        F.App._debugPiratSet({ answers: 5, nextAt: 6, shows: 1, lastAnswer: 5 });
         openExercise(st, "n1", "n1-02");
         answerCorrect(host, F.App.getCurrent().instance);
         var ps2 = F.App._debugPiratState();
         assert(ps2.present && ps2.mode === "peek", "второй показ — выглядывает");
         F.App._debugPirat("clear");
 
-        // вероятность на новом задании: детерминированная, ~30%
+        // вероятность на новом задании: детерминированная, ~60%
         var hits = 0;
         for (var i = 0; i < 200; i++) {
           var r1 = F.App._debugPiratRoll("task:n1-01:" + i);
@@ -516,7 +525,7 @@
           eq(r1, r2, "roll детерминирован");
           if (r1) hits++;
         }
-        assert(hits >= 50 && hits <= 70, "доля срабатываний ~25–35%: " + hits + "/200");
+        assert(hits >= 105 && hits <= 135, "доля срабатываний ~55–65%: " + hits + "/200");
         // фактическое срабатывание по хэшу при фиксированном счётчике
         var trueId = null, falseId = null;
         for (var n = 1; n <= 25 && (!trueId || !falseId); n++) {

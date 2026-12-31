@@ -75,6 +75,16 @@
     return null;
   }
 
+  // M11-C В5.1: разблокировка аудио тем же жестом, что и сбор (unlock → collect в одном обработчике).
+  function ensureAudioUnlocked() {
+    try {
+      var A = audioApi();
+      if (!A || typeof A.unlock !== "function") return;
+      var stt = typeof A.getState === "function" ? A.getState() : null;
+      if (!stt || !stt.unlocked) A.unlock();
+    } catch (e) {}
+  }
+
   function playSound(name) {
     var A = audioApi();
     if (!A || typeof A.playSfx !== "function") return false;
@@ -112,6 +122,28 @@
 
   var _dogCycle = {};
 
+  // M11-C: радостные события Пирата — только короткие весёлые лаи (bark_happy/yap),
+  // визг-скулёж whine_happy из показа Пирата убран совсем.
+  var DOG_HAPPY_CATEGORIES = ["bark_happy", "yap"];
+
+  F.Dog = {
+    HAPPY_CATEGORIES: DOG_HAPPY_CATEGORIES,
+    happyKeys: function () {
+      var out = [];
+      for (var i = 0; i < DOG_HAPPY_CATEGORIES.length; i++) {
+        var ks = dogKeysByCategory(DOG_HAPPY_CATEGORIES[i]);
+        for (var j = 0; j < ks.length; j++) out.push(ks[j]);
+      }
+      return out;
+    },
+    _debugPick: function (seed) {
+      var keys = F.Dog.happyKeys();
+      if (!keys.length) return null;
+      var h = (F.Util && typeof F.Util.hashStr === "function") ? F.Util.hashStr(String(seed)) : 0;
+      return keys[Math.abs(h) % keys.length];
+    }
+  };
+
   function playDogCategory(category, opts) {
     var A = audioApi();
     if (!A || typeof A.playDog !== "function") return null;
@@ -136,16 +168,12 @@
     var s = String(situation || "");
     if (s.indexOf("greeting") === 0) return "bark_happy";
     if (s.indexOf("correct") === 0) {
-      if (s === "correct_2") return "paw";
-      if (s === "correct_4") return "whine_happy";
-      if (s === "correct_3") return "bark_happy";
+      if (s === "correct_2" || s === "correct_4") return "bark_happy";
       return "yap";
     }
-    if (s === "streak_3") return "whine_happy";
-    if (s === "streak_5") return "yap";
+    if (s === "streak_3" || s === "streak_5") return "bark_happy";
     if (s.indexOf("section_done") === 0) return "bark_happy";
-    if (s === "purchase_1") return "whine_happy";
-    if (s === "purchase_2") return "bark_happy";
+    if (s === "purchase_1" || s === "purchase_2") return "bark_happy";
     if (s === "purchase_3") return "yap";
     if (s === "feeding_1") return "sniff";
     if (s === "feeding_2") return "eat";
@@ -396,6 +424,62 @@
     return null;
   }
 
+  // M11-C В8 (уточнение): стадии из движка ухода — care.stage 0/1/2 (Малыш/Подросток/Взрослый).
+  // Сейвы без поля stage — взрослый (обратная совместимость).
+  function animalStageValue(animalId, state) {
+    try {
+      if (careReady() && state && state.care && Object.prototype.hasOwnProperty.call(state.care, animalId)) {
+        var raw = state.care[animalId];
+        if (raw && typeof raw === "object" && Object.prototype.hasOwnProperty.call(raw, "stage")) {
+          var s = Number(raw.stage);
+          if (isFinite(s)) return Math.max(0, Math.min(2, Math.floor(s)));
+        }
+        return 2;
+      }
+    } catch (e) {}
+    return 2;
+  }
+
+  function animalGrowthStage(animalId, state) {
+    try {
+      if (F.Farm && typeof F.Farm.animalStageName === "function") return F.Farm.animalStageName(animalStageValue(animalId, state));
+    } catch (e) {}
+    return "adult";
+  }
+
+  function animalSpriteKeyForState(item, state) {
+    if (!item) return null;
+    if (item.kind === "animal") {
+      try {
+        if (F.Farm && typeof F.Farm.animalSpriteKeyForStage === "function") {
+          var k = F.Farm.animalSpriteKeyForStage(item.id, animalStageValue(item.id, state));
+          if (k) return k;
+        }
+      } catch (e2) {}
+    }
+    return itemSpriteKey(item);
+  }
+
+  function animalShortPetName(animalId) {
+    var full = animalShortName(animalId);
+    var parts = String(full || "").trim().split(/\s+/);
+    return parts.length ? parts[parts.length - 1] : String(animalId || "");
+  }
+
+  var CARE_FOOD_SPRITES = {
+    grain: "item/grain", seeds: "item/treat_seeds", grass: "item/treat_seeds",
+    carrot: "item/carrot", cabbage: "item/treat_carrots", hay: "item/treat_carrots",
+    flakes: "item/treat_fishfood", worms: "item/treat_fishfood",
+    bone: "item/treat_bone", cookie: "item/animal_cookie"
+  };
+
+  function careFoodSpriteKey(foodSel) {
+    var k = CARE_FOOD_SPRITES[String(foodSel || "")];
+    if (k && spriteAsset(k)) return k;
+    if (spriteAsset("item/apple")) return "item/apple";
+    return "item/grain";
+  }
+
   function itemIconGlyph(item) {
     if (!item) return "";
     if (item.kind === "animal_upgrade") return ANIMAL_UPGRADE_GLYPHS[item.id] || "🐾";
@@ -543,16 +627,18 @@
     });
     var card = make("div", { cls: "app-hero-card app-level-card" });
     var portraits = make("div", { cls: "app-level-portraits" });
+    var portraitWrap = make("div", { cls: "app-level-portrait-wrap" });
     var src = spriteAsset("ui/gerasim_joy");
     if (src) {
-      portraits.appendChild(make("img", { cls: "app-hero-portrait is-joy app-level-portrait", attrs: { src: src, alt: "Герасим радуется" } }));
+      portraitWrap.appendChild(make("img", { cls: "app-hero-portrait is-joy app-level-portrait", attrs: { src: src, alt: "Герасим радуется" } }));
     } else {
-      portraits.appendChild(make("div", { cls: "app-hero-portrait app-hero-portrait-fallback", attrs: { "aria-hidden": "true" }, text: "Г" }));
+      portraitWrap.appendChild(make("div", { cls: "app-hero-portrait app-hero-portrait-fallback app-level-portrait", attrs: { "aria-hidden": "true" }, text: "Г" }));
     }
     var piratSrc = spriteAsset("char/pirat_peek");
     if (piratSrc) {
-      portraits.appendChild(make("img", { cls: "app-level-pirat", attrs: { src: piratSrc, alt: "", "data-char": "char/pirat_peek" } }));
+      portraitWrap.appendChild(make("img", { cls: "app-level-pirat", attrs: { src: piratSrc, alt: "", "data-char": "char/pirat_peek" } }));
     }
+    portraits.appendChild(portraitWrap);
     card.appendChild(portraits);
     var body = make("div", { cls: "app-hero-body app-level-body" });
     body.appendChild(make("div", { cls: "app-hero-name app-level-title", testid: "hero-level-title", text: title }));
@@ -594,7 +680,27 @@
   // M9-3: Пират в кадре (пробегает по нижней кромке или выглядывает)
   // ============================================================
 
-  var PIRAT_GAPS = [3, 4, 5];
+  var PIRAT_GAPS = [2, 3];
+  var PIRAT_RUN_MS = 3000;
+  var PIRAT_PEEK_MS = 2400;
+  var PIRAT_RUN_REDUCED_MS = 1800;
+  var PIRAT_PEEK_REDUCED_MS = 2000;
+
+  // M11-C В4: камео Герасима между делами — реже Пирата, через 6–9 верных ответов.
+  var GERASIM_GAPS = [6, 7, 8, 9];
+  var GERASIM_MS = 2800;
+  var GERASIM_REDUCED_MS = 2400;
+  var LIVE_GAP_ANSWERS = 2;
+  var GERASIM_PHRASES = [
+    { key: "short_molodets", text: "Молодец!" },
+    { key: "short_otlichno", text: "Отлично!" },
+    { key: "short_umnitsa", text: "Умница!" }
+  ];
+
+  function nextGerasimGap(shows) {
+    var n = Math.abs(Math.floor(Number(shows) || 0));
+    return GERASIM_GAPS[n % GERASIM_GAPS.length];
+  }
 
   function nextPiratGap(shows) {
     var n = Math.abs(Math.floor(Number(shows) || 0));
@@ -656,10 +762,12 @@
     App._piratLayer = layer;
     App._piratShows = seq + 1;
     App._piratLastAnswer = App._piratAnswers || 0;
+    App._liveLastAnswer = App._piratLastAnswer;
     App._piratNextAt = (App._piratAnswers || 0) + nextPiratGap(App._piratShows);
     try { App._root.setAttribute("data-pirat", k); } catch (eD) {}
     if (cat) { try { playDogCategory(cat, { volume: 0.55 }); } catch (eS) {} }
-    var dur = reduced ? 1150 : (k === "run" ? 1550 : 1450);
+    var dur = reduced ? (k === "run" ? PIRAT_RUN_REDUCED_MS : PIRAT_PEEK_REDUCED_MS) : (k === "run" ? PIRAT_RUN_MS : PIRAT_PEEK_MS);
+    layer.setAttribute("data-duration", String(dur));
     App._piratTimer = setTimeout(function () {
       App._piratTimer = null;
       if (App._piratLayer === layer) removePiratLayer();
@@ -667,25 +775,122 @@
     return layer;
   }
 
+  function removeGerasimLayer() {
+    if (App._gerasimTimer) {
+      try { clearTimeout(App._gerasimTimer); } catch (e0) {}
+      App._gerasimTimer = null;
+    }
+    try {
+      if (App._gerasimLayer && App._gerasimLayer.parentNode) App._gerasimLayer.parentNode.removeChild(App._gerasimLayer);
+    } catch (e1) {}
+    App._gerasimLayer = null;
+  }
+
+  function showGerasim(kind, opts) {
+    if (!App._root) return null;
+    if (App._piratLayer) return null;
+    try { if (App._root.querySelector(".app-hero-scene")) return null; } catch (eM) {}
+    var silent = !!(opts && opts.silent);
+    var host = piratHost();
+    if (!host) return null;
+    removeGerasimLayer();
+    var k = kind === "side" ? "side" : "peek";
+    var s = App._state && App._state.settings;
+    var reduced = !!(s && s.reducedMotion);
+    var seq = App._gerasimShows || 0;
+    var phrase = GERASIM_PHRASES[seq % GERASIM_PHRASES.length];
+    var layer = make("div", {
+      cls: "app-gerasim-layer app-gerasim-" + k,
+      testid: "gerasim-layer",
+      attrs: {
+        "aria-hidden": "true",
+        "data-mode": k,
+        "data-reduced": reduced ? "true" : "false",
+        "data-side": (seq % 2 === 0 ? "right" : "left"),
+        "data-phrase": phrase.key
+      }
+    });
+    var actor = make("div", { cls: "app-gerasim-actor" + (reduced ? " is-reduced" : "") });
+    var img = make("img", { cls: "app-gerasim-sprite" + (reduced ? " is-reduced" : ""), attrs: { "data-char": "ui/gerasim_joy", "data-phrase": phrase.key, alt: "" } });
+    var src = spriteAsset("ui/gerasim_joy");
+    if (src) img.setAttribute("src", src);
+    actor.appendChild(img);
+    layer.appendChild(actor);
+    host.appendChild(layer);
+    layer.setAttribute("data-sound", silent ? "" : phrase.key);
+    App._gerasimLayer = layer;
+    App._gerasimShows = seq + 1;
+    App._gerasimLastAnswer = App._gerasimAnswers || 0;
+    App._gerasimPhrase = phrase.key;
+    App._gerasimPhraseText = phrase.text;
+    App._liveLastAnswer = App._gerasimLastAnswer;
+    App._gerasimNextAt = (App._gerasimAnswers || 0) + nextGerasimGap(App._gerasimShows);
+    try { App._root.setAttribute("data-gerasim", k); } catch (eD) {}
+    if (!silent) { try { speak(phrase.key, { volume: 0.7 }); } catch (eS) {} }
+    var dur = reduced ? GERASIM_REDUCED_MS : GERASIM_MS;
+    layer.setAttribute("data-duration", String(dur));
+    App._gerasimTimer = setTimeout(function () {
+      App._gerasimTimer = null;
+      if (App._gerasimLayer === layer) removeGerasimLayer();
+    }, dur);
+    return layer;
+  }
+
   function piratRoll(seedKey) {
     var h = (F.Util && typeof F.Util.hashStr === "function") ? F.Util.hashStr(String(seedKey)) : 0;
-    return (h % 100) < 30;
+    return (h % 100) < 60;
+  }
+
+  function liveLast() {
+    return (typeof App._liveLastAnswer === "number") ? App._liveLastAnswer : -99;
   }
 
   function maybePiratOnAnswer() {
     App._piratAnswers = (App._piratAnswers || 0) + 1;
-    if (App._piratAnswers >= (App._piratNextAt || 3)) {
+    if (App._piratAnswers >= (App._piratNextAt || 2)) {
+      if (App._gerasimLayer || (App._piratAnswers - liveLast()) < LIVE_GAP_ANSWERS) {
+        App._piratNextAt = App._piratAnswers + 1;
+        return;
+      }
       var kind = ((App._piratShows || 0) % 2 === 0) ? "run" : "peek";
       showPirat(kind);
     }
   }
 
+  function maybeGerasimOnAnswer(opts) {
+    opts = opts || {};
+    App._gerasimAnswers = (App._gerasimAnswers || 0) + 1;
+    if (App._gerasimAnswers < (App._gerasimNextAt || 6)) return false;
+    if (App._piratLayer) {
+      App._gerasimSkips = (App._gerasimSkips || 0) + 1;
+      App._gerasimNextAt = App._gerasimAnswers + 2;
+      return false;
+    }
+    var milestone = !!(opts.milestone || App._pendingLevelScene || App._screen === "prize");
+    if (milestone) {
+      App._gerasimNextAt = App._gerasimAnswers + 1;
+      return false;
+    }
+    try {
+      if (App._root && App._root.querySelector(".app-hero-scene")) {
+        App._gerasimNextAt = App._gerasimAnswers + 1;
+        return false;
+      }
+    } catch (eM) {}
+    if ((App._gerasimAnswers - liveLast()) < LIVE_GAP_ANSWERS) {
+      App._gerasimNextAt = App._gerasimAnswers + 1;
+      return false;
+    }
+    return !!showGerasim();
+  }
+
   function maybePiratOnTask(exerciseId) {
     if (!App._root || !App._state) return false;
-    if ((App._piratAnswers || 0) < 2) return false;
-    if (App._piratLayer) return false;
+    if ((App._piratAnswers || 0) < 1) return false;
+    if (App._piratLayer || App._gerasimLayer) return false;
     var last = (typeof App._piratLastAnswer === "number") ? App._piratLastAnswer : -99;
-    if (((App._piratAnswers || 0) - last) < 2) return false;
+    if (((App._piratAnswers || 0) - last) < 1) return false;
+    if (((App._piratAnswers || 0) - liveLast()) < LIVE_GAP_ANSWERS) return false;
     if (!piratRoll("task:" + String(exerciseId || "") + ":" + App._piratAnswers)) return false;
     showPirat(((App._piratAnswers || 0) % 2 === 0) ? "run" : "peek");
     return true;
@@ -757,6 +962,226 @@
     } catch (e) {}
     return null;
   }
+
+  // ---------- M11-C В9: кормление-«дразнилка» ----------
+
+  var TEASE_DRAG_THRESHOLD = 9; // тот же порог, что у монет (В5)
+
+  var TREAT_FOOD_CATEGORY = {
+    treat_carrots: "veggies",
+    treat_apples: "veggies",
+    treat_ringbread: "veggies",
+    treat_seeds: "grain",
+    treat_cheesecrust: "grain",
+    treat_fishfood: "fish",
+    treat_bone: "bone",
+    treat_gingerbread: "any"
+  };
+
+  function teaseAnimalIdsForTreat(state, zoneId, treatId) {
+    var cat = TREAT_FOOD_CATEGORY[treatId] || "any";
+    var animals = ownedAnimalsInZone(state, zoneId);
+    if (cat === "any") return animals.map(function (a) { return a.id; });
+    var out = [];
+    for (var i = 0; i < animals.length; i++) {
+      try {
+        var f = F.Care.foodFor(animals[i].id);
+        if (f && f.category === cat) out.push(animals[i].id);
+      } catch (e) {}
+    }
+    return out;
+  }
+
+  function teaseTreatsForZone(state, zoneId) {
+    var out = [];
+    if (!careReady()) return out;
+    var animals = ownedAnimalsInZone(state, zoneId);
+    if (!animals.length) return out;
+    var cats = {};
+    for (var i = 0; i < animals.length; i++) {
+      try {
+        var f = F.Care.foodFor(animals[i].id);
+        if (f && f.category) cats[f.category] = true;
+      } catch (e) {}
+    }
+    var items = catalogItems();
+    for (var k = 0; k < items.length; k++) {
+      var it = items[k];
+      if (!it || it.kind !== "treat" || !it.id) continue;
+      var n = 0;
+      try { n = F.Economy.ownedCount(state, it.id); } catch (e2) { n = 0; }
+      if (n <= 0) continue;
+      var cat = TREAT_FOOD_CATEGORY[it.id] || "any";
+      if (cat !== "any" && !cats[cat]) continue;
+      out.push(it);
+    }
+    return out;
+  }
+
+  function teaseEat(ev) {
+    var state = App._state;
+    if (!state || !careReady() || !ev || !ev.animalItemId) return null;
+    F.Care.ensure(state);
+    App._careNonce++;
+    var eventId = "tease:" + ev.animalItemId + ":" + ev.treatItemId + ":" + Date.now() + ":" + App._careNonce;
+    var res = null;
+    try { res = F.Care.feed(state, ev.animalItemId, { eventId: eventId }); } catch (e) { res = null; }
+    App._teaseLast = { ev: ev, res: res };
+    if (!res || !res.ok) return res;
+    try { F.Storage.save(state); } catch (e2) {}
+    updateCoins();
+    playSound("correct");
+    if (res.grew) {
+      var nm = animalShortPetName(ev.animalItemId);
+      toast(res.stage === 1 ? nm + " подросла!" : nm + " выросла!");
+    }
+    if (res.milestone) {
+      var extra = res.message;
+      if (res.trickName) extra += " Трюк: «" + res.trickName + "».";
+      if (res.accessoryUnlocked) extra += " Аксессуар: «" + animalUpgradeName(res.accessoryUnlocked) + "».";
+      showHeroScene({
+        situation: "feeding_2",
+        portrait: "joy",
+        title: "Новая карточка в альбоме!",
+        text: lineText("feeding_2", "Смотри, как уплетает! На здоровье!"),
+        extra: extra,
+        buttonText: "Дальше",
+        testid: "hero-scene-milestone"
+      });
+    } else {
+      playSituationAudio("feeding_2");
+    }
+    return res;
+  }
+
+  // Полка лакомств в зоне: drag спрайта в точку зоны или «тап по иконке → тап по зоне».
+  function bindTeaseShelf(scene, canvas, view, zoneId) {
+    var state = App._state;
+    if (!state || !view || typeof view.placeTeaseFood !== "function") return null;
+    var treats = teaseTreatsForZone(state, zoneId);
+    if (!treats.length) return null;
+    var shelf = make("div", { cls: "zone-tease-shelf", testid: "tease-shelf", attrs: { "data-zone-id": zoneId } });
+    shelf.appendChild(make("span", { cls: "zone-tease-label", text: "Полка лакомств" }));
+    var hintEl = make("span", { cls: "zone-tease-hint", testid: "tease-hint", text: "Перетащи лакомство в луг — зверята сами дойдут." });
+    var armed = null;
+    var suppressClick = false;
+    var defaultHint = "Перетащи лакомство в луг — зверята сами дойдут.";
+
+    function disarm() {
+      if (armed && armed.btn) armed.btn.classList.remove("is-armed");
+      armed = null;
+      hintEl.textContent = defaultHint;
+    }
+
+    function canvasPoint(clientX, clientY) {
+      var r = null;
+      try { r = canvas.getBoundingClientRect(); } catch (e) { return null; }
+      if (!r || !r.width || !r.height) return null;
+      if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) return null;
+      return { px: clientX - r.left, py: clientY - r.top };
+    }
+
+    function placeAt(px, py, it, key) {
+      var hit = null;
+      try { hit = view.animalHitAt(px, py); } catch (eH) {}
+      var o = { itemId: it.id, foodKey: key };
+      if (hit) {
+        o.animalInstanceId = hit.instanceId;
+      } else {
+        var mp = view.screenToMap(px, py);
+        o.x = mp.x;
+        o.y = mp.y;
+        var ids = teaseAnimalIdsForTreat(state, zoneId, it.id);
+        if (ids.length) o.animalIds = ids;
+      }
+      var res = view.placeTeaseFood(o);
+      if (res && res.ok) hintEl.textContent = hit ? it.name + " — прямо в мордочку, жуёт!" : "Положили: «" + it.name + "» — зверята заметили.";
+      else if (res && res.reason === "limit") hintEl.textContent = "Уже разложено много лакомств.";
+      else if (res && res.reason === "occupied") hintEl.textContent = "Там тесно — выбери свободное местечко.";
+      return res;
+    }
+
+    treats.forEach(function (it) {
+      var key = "item/" + it.id;
+      var src = spriteAsset(key);
+      var kids = [];
+      if (src) kids.push(make("img", { cls: "tease-treat-img", attrs: { src: src, alt: "", "aria-hidden": "true", "data-sprite": key } }));
+      else kids.push(make("span", { cls: "tease-treat-fallback", attrs: { "aria-hidden": "true" }, text: "🍎" }));
+      kids.push(make("span", { cls: "tease-treat-name", text: it.name }));
+      var btn = make("button", {
+        cls: "tease-treat", testid: "tease-treat-" + it.id,
+        attrs: { type: "button", "data-item-id": it.id }
+      }, kids);
+      shelf.appendChild(btn);
+
+      btn.addEventListener("pointerdown", function (e) {
+        if (e && e.button != null && e.button !== 0) return;
+        var startX = e && isNumX(e.clientX) ? e.clientX : 0;
+        var startY = e && isNumX(e.clientY) ? e.clientY : 0;
+        var dragging = false;
+        var ghost = null;
+        function move(ev) {
+          var cx = ev.clientX, cy = ev.clientY;
+          if (!dragging) {
+            var ddx = cx - startX, ddy = cy - startY;
+            if (ddx * ddx + ddy * ddy < TEASE_DRAG_THRESHOLD * TEASE_DRAG_THRESHOLD) return;
+            dragging = true;
+            disarm();
+            ghost = make("div", { cls: "tease-ghost", attrs: { "aria-hidden": "true", "data-item-id": it.id } });
+            if (src) ghost.appendChild(make("img", { attrs: { src: src, alt: "" } }));
+            document.body.appendChild(ghost);
+          }
+          ghost.style.left = cx + "px";
+          ghost.style.top = cy + "px";
+          var over = !!canvasPoint(cx, cy);
+          try { scene.classList.toggle("is-tease-over", over); } catch (eT) {}
+        }
+        function cleanup() {
+          window.removeEventListener("pointermove", move);
+          window.removeEventListener("pointerup", up);
+          window.removeEventListener("pointercancel", cancel);
+          try { scene.classList.remove("is-tease-over"); } catch (eT2) {}
+          if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
+        }
+        function up(ev) {
+          cleanup();
+          if (!dragging) return;
+          suppressClick = true;
+          setTimeout(function () { suppressClick = false; }, 350);
+          var pt = canvasPoint(ev.clientX, ev.clientY);
+          if (pt) placeAt(pt.px, pt.py, it, key);
+        }
+        function cancel() { cleanup(); }
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", up);
+        window.addEventListener("pointercancel", cancel);
+      });
+
+      btn.addEventListener("click", function () {
+        if (suppressClick) return;
+        if (armed && armed.itemId === it.id) { disarm(); return; }
+        disarm();
+        armed = { itemId: it.id, key: key, btn: btn };
+        btn.classList.add("is-armed");
+        hintEl.textContent = "Тапни по зоне — туда положим «" + it.name + "».";
+      });
+    });
+
+    shelf.appendChild(hintEl);
+    canvas.addEventListener("pointerup", function (e) {
+      if (!armed) return;
+      var pt = canvasPoint(e.clientX, e.clientY);
+      if (!pt) return;
+      var it = null;
+      try { it = F.Content.getCatalogById(armed.itemId); } catch (eC) {}
+      var key = armed.key;
+      disarm();
+      if (it) placeAt(pt.px, pt.py, it, key);
+    });
+    return shelf;
+  }
+
+  function isNumX(v) { return typeof v === "number" && isFinite(v); }
 
   var MECH_ICONS = {
     tap_feed: "🍎",
@@ -1077,6 +1502,7 @@
   function collectCoin(coinId, deferRender) {
     var state = App._state;
     if (!state || !coinId) return null;
+    ensureAudioUnlocked();
     var layer = App._coinLayer;
     var nodes = [];
     if (layer) {
@@ -1125,6 +1551,29 @@
   var coinPhys = null;
   var coinBurst = null;
   var coinRain = null;
+
+  // M11-C В5: ручное слияние перетаскиванием и пример «a+b=c».
+  var COIN_DRAG_THRESHOLD = 9;
+  var COIN_FORMULA_MS = 5000;
+  var COIN_FORMULA_MAX = 4;
+  var COIN_COLLISION_FORMULA_MAX = 2;
+  var COIN_COLLISION_FORMULA_WINDOW_MS = 1000;
+
+  // M11-C В5.3: короткодействующая гравитация рассыпанных монет (не дальнобойный магнит M11-A).
+  // Сила пары ~ G * m1 * m2 / d^2 (m = номинал), мягко гаснет к нулю на границе зоны 2.4*(r1+r2);
+  // масса же задаёт инерцию дрейфа: тяжёлые монеты «вялее» и слабее разгоняются.
+  var COIN_GRAVITY_G = 80000;
+  var COIN_GRAVITY_RANGE_MULT = 2.4;
+  var COIN_GRAVITY_MAX_ACCEL = 32;
+  var COIN_GRAVITY_DAMPING = 1.2;
+  var COIN_GRAVITY_MIN_DIST_FACTOR = 0.9;
+  var COIN_MASS_INERTIA_EXP = 0.35;
+  var COIN_SEPARATION_RESTITUTION = 0.45;
+  var COIN_SEPARATION_NUDGE = 12;
+  var coinDrag = null;
+  var coinFormulas = [];
+  var coinFormulaSeq = 0;
+  var coinClickSuppress = null;
 
   function pieceInfoOf(id) {
     if (typeof id !== "string") return null;
@@ -1285,11 +1734,16 @@
       if (it.y >= maxY) { it.y = maxY; if (it.vy > 0) it.vy = -it.vy; }
     }
     bound();
+    var blockers = [];
+    if (obs && obs.card) blockers.push(obs.card);
     if (obs && obs.hard && obs.hard.length) {
+      for (var bh = 0; bh < obs.hard.length; bh++) blockers.push(obs.hard[bh]);
+    }
+    if (blockers.length) {
       for (var pass = 0; pass < 3; pass++) {
         var moved = false;
-        for (var h = 0; h < obs.hard.length; h++) {
-          if (pushCoinOutOfRect(it, obs.hard[h], 6)) moved = true;
+        for (var h = 0; h < blockers.length; h++) {
+          if (pushCoinOutOfRect(it, blockers[h], 6)) moved = true;
         }
         if (!moved) break;
         bound();
@@ -1301,6 +1755,7 @@
     if (!coinPhys || !coinPhys.items) return;
     for (var i = 0; i < coinPhys.items.length; i++) {
       var it = coinPhys.items[i];
+      if (it.returning) continue;
       if (it.node && it.node.style) {
         it.node.style.left = it.x.toFixed(1) + "px";
         it.node.style.top = it.y.toFixed(1) + "px";
@@ -1332,13 +1787,15 @@
     } catch (e2) {}
   }
 
-  function mergeCoinsAt(a, b) {
+  function mergeCoinsAt(a, b, opts) {
     var state = App._state;
     if (!state || !a || !b || a === b) return false;
     if (a.coinId === b.coinId) return false;
     var recA = pendingEntryById(state, a.coinId);
     var recB = pendingEntryById(state, b.coinId);
     if (recA && recB && coinPartsOf(recA) + coinPartsOf(recB) > coinPartLimit()) return false;
+    var amtA = recA ? Math.max(0, Math.floor(Number(recA.amount) || 0)) : Math.max(0, Math.floor(Number(a.amount) || 0));
+    var amtB = recB ? Math.max(0, Math.floor(Number(recB.amount) || 0)) : Math.max(0, Math.floor(Number(b.amount) || 0));
     var snap = coinStateSnapshot(state);
     var res = null;
     try { res = F.Economy.mergePending(state, a.coinId, b.coinId, App._now()); } catch (e) { res = null; }
@@ -1353,10 +1810,743 @@
     var my = total > 0 ? (a.y * a.r + b.y * b.r) / total : a.y;
     renderCoinLayer({ mergeAt: { x: mx, y: my, id: res.id }, mergePuff: { x: mx, y: my } });
     try { if (App._root) App._root.setAttribute("data-last-merge", String(res.amount)); } catch (e3) {}
+    if (opts && opts.formula) {
+      var cVal = Math.floor(Number(res.amount) || (amtA + amtB));
+      try { showCoinFormula(amtA, amtB, cVal, mx, my, { source: opts.source || "drag" }); } catch (eF) {}
+    }
     return true;
   }
 
-  // M11-A: слабый дрейф без дальнего притяжения; слияние только при пересечении дисков.
+  // ---------- M11-C В5: строки-примеры «a+b=c» над местом слияния ----------
+
+  function coinFormulaLayer() {
+    if (!App._root) return null;
+    var layer = App._coinFormulaLayer;
+    if (!layer) {
+      layer = make("div", { cls: "app-coin-formula-layer", testid: "coin-formula-layer", attrs: { "aria-live": "polite" } });
+      App._coinFormulaLayer = layer;
+    }
+    if (layer.parentNode !== App._root) App._root.appendChild(layer);
+    return layer;
+  }
+
+  function coinFormulaUpdateCount() {
+    try {
+      if (App._coinFormulaLayer) App._coinFormulaLayer.setAttribute("data-count", String(coinFormulas.length));
+    } catch (e) {}
+  }
+
+  function removeCoinFormula(entry) {
+    if (!entry) return;
+    if (entry.timer) {
+      try { clearTimeout(entry.timer); } catch (e) {}
+      entry.timer = null;
+    }
+    try {
+      if (entry.node && entry.node.parentNode) entry.node.parentNode.removeChild(entry.node);
+    } catch (e2) {}
+    var idx = coinFormulas.indexOf(entry);
+    if (idx !== -1) coinFormulas.splice(idx, 1);
+    entry.node = null;
+    coinFormulaUpdateCount();
+  }
+
+  function clearCoinFormulas() {
+    var list = coinFormulas.slice();
+    for (var i = 0; i < list.length; i++) removeCoinFormula(list[i]);
+    coinFormulas = [];
+    coinFormulaUpdateCount();
+  }
+
+  function positionCoinFormula(node, mx, my) {
+    var vp = viewportSize();
+    var obs = coinObstacles();
+    var w = Math.max(1, node.offsetWidth || 120);
+    var h = Math.max(1, node.offsetHeight || 36);
+    var gap = 4;
+    var safe = 8;
+    var minCx = safe + w / 2, maxCx = vp.w - safe - w / 2;
+    var minCy = safe + h / 2, maxCy = vp.h - safe - h / 2;
+    if (minCx > maxCx) minCx = maxCx = vp.w / 2;
+    if (minCy > maxCy) minCy = maxCy = vp.h / 2;
+    function clampC(cx, cy) {
+      if (cx < minCx) cx = minCx;
+      if (cx > maxCx) cx = maxCx;
+      if (cy < minCy) cy = minCy;
+      if (cy > maxCy) cy = maxCy;
+      return { x: cx, y: cy };
+    }
+    var forbidden = [];
+    if (obs && obs.card) forbidden.push(obs.card);
+    if (obs && obs.hard) {
+      for (var f = 0; f < obs.hard.length; f++) if (obs.hard[f]) forbidden.push(obs.hard[f]);
+    }
+    function overlaps(c) {
+      var x0 = c.x - w / 2 - gap, x1 = c.x + w / 2 + gap;
+      var y0 = c.y - h / 2 - gap, y1 = c.y + h / 2 + gap;
+      for (var i = 0; i < forbidden.length; i++) {
+        var r = forbidden[i];
+        if (x0 < r.right && x1 > r.left && y0 < r.bottom && y1 > r.top) return true;
+      }
+      return false;
+    }
+    var desired = clampC(mx, my - 34);
+    var cands = [desired, clampC(mx, my + 34), clampC(mx, my)];
+    for (var i = 0; i < forbidden.length; i++) {
+      var r = forbidden[i];
+      cands.push(clampC(mx, r.top - h / 2 - gap));
+      cands.push(clampC(mx, r.bottom + h / 2 + gap));
+      cands.push(clampC(r.left - w / 2 - gap, my - 34));
+      cands.push(clampC(r.right + w / 2 + gap, my - 34));
+      cands.push(clampC(r.left - w / 2 - gap, my + 34));
+      cands.push(clampC(r.right + w / 2 + gap, my + 34));
+    }
+    var best = desired, bestScore = Infinity;
+    for (var c = 0; c < cands.length; c++) {
+      var cand = cands[c];
+      var score = (overlaps(cand) ? 100000 : 0) + Math.sqrt((cand.x - desired.x) * (cand.x - desired.x) + (cand.y - desired.y) * (cand.y - desired.y));
+      if (score < bestScore) { bestScore = score; best = cand; }
+    }
+    var cx = best.x, cy = best.y;
+    if (cx - w / 2 < 0) cx = w / 2;
+    if (cx + w / 2 > vp.w) cx = vp.w - w / 2;
+    if (cy - h / 2 < 0) cy = h / 2;
+    if (cy + h / 2 > vp.h) cy = vp.h - h / 2;
+    node.style.left = cx.toFixed(1) + "px";
+    node.style.top = cy.toFixed(1) + "px";
+    return { x: cx, y: cy, w: w, h: h };
+  }
+
+  function showCoinFormula(a, b, c, x, y, opts) {
+    a = Math.max(1, Math.floor(Number(a) || 0));
+    b = Math.max(1, Math.floor(Number(b) || 0));
+    c = Math.max(1, Math.floor(Number(c) || (a + b)));
+    var source = (opts && opts.source) ? String(opts.source) : "drag";
+    var layer = coinFormulaLayer();
+    if (!layer) return null;
+    if (source === "collision") {
+      // M11-C В5.2: в серии столкновений не больше 2 строк за секунду — старые вытесняются.
+      var wall = Date.now();
+      var recent = [];
+      for (var ci = 0; ci < coinFormulas.length; ci++) {
+        var cf = coinFormulas[ci];
+        if (cf.source === "collision" && (wall - (cf.createdAt || 0)) < COIN_COLLISION_FORMULA_WINDOW_MS) recent.push(cf);
+      }
+      while (recent.length >= COIN_COLLISION_FORMULA_MAX) removeCoinFormula(recent.shift());
+    }
+    while (coinFormulas.length >= COIN_FORMULA_MAX) removeCoinFormula(coinFormulas[0]);
+    var text = a + "+" + b + "=" + c;
+    var id = ++coinFormulaSeq;
+    var node = make("div", {
+      cls: "app-coin-formula",
+      testid: "coin-formula",
+      text: text,
+      attrs: {
+        role: "status",
+        "data-formula-id": String(id),
+        "data-formula": text,
+        "data-a": String(a),
+        "data-b": String(b),
+        "data-c": String(c),
+        "data-formula-source": source
+      }
+    });
+    layer.appendChild(node);
+    var pos = positionCoinFormula(node, typeof x === "number" ? x : viewportSize().w / 2, typeof y === "number" ? y : viewportSize().h / 2);
+    var entry = { id: id, node: node, a: a, b: b, c: c, text: text, source: source, createdAt: Date.now(), x: pos.x, y: pos.y, timer: null };
+    try {
+      node.addEventListener("animationend", function () {
+        if (coinFormulas.indexOf(entry) !== -1) removeCoinFormula(entry);
+      });
+    } catch (eA) {}
+    entry.timer = setTimeout(function () {
+      entry.timer = null;
+      if (coinFormulas.indexOf(entry) !== -1) removeCoinFormula(entry);
+    }, COIN_FORMULA_MS + 200);
+    coinFormulas.push(entry);
+    coinFormulaUpdateCount();
+    return entry;
+  }
+
+  function coinFormulaState() {
+    var items = [];
+    for (var i = 0; i < coinFormulas.length; i++) {
+      var f = coinFormulas[i];
+      items.push({
+        id: f.id, a: f.a, b: f.b, c: f.c, text: f.text, source: f.source || "drag",
+        left: f.node ? f.node.style.left : null,
+        top: f.node ? f.node.style.top : null,
+        timed: !!f.timer
+      });
+    }
+    return {
+      count: coinFormulas.length,
+      max: COIN_FORMULA_MAX,
+      duration: COIN_FORMULA_MS,
+      items: items
+    };
+  }
+
+  // ---------- M11-C В5: pointer-drag монеток (тап без движения = прежний сбор) ----------
+
+  function coinNodeCenter(node) {
+    var x = parseFloat(node && node.style ? node.style.left : "");
+    var y = parseFloat(node && node.style ? node.style.top : "");
+    if (isFinite(x) && isFinite(y)) return { x: x, y: y };
+    try {
+      var r = node.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    } catch (e) {
+      return { x: 0, y: 0 };
+    }
+  }
+
+  function coinDragDetach() {
+    try {
+      window.removeEventListener("pointermove", onCoinDragMove, true);
+      window.removeEventListener("pointerup", onCoinDragUp, true);
+      window.removeEventListener("pointercancel", onCoinDragCancel, true);
+    } catch (e) {}
+  }
+
+  function coinDragClearHighlight(d) {
+    if (d && d.targetEl && d.targetEl.classList) {
+      try { d.targetEl.classList.remove("is-drag-target"); } catch (e) {}
+    }
+    if (d) d.targetEl = null;
+  }
+
+  function coinDragCancel() {
+    var d = coinDrag;
+    coinDrag = null;
+    coinDragDetach();
+    clearCoinCounterHighlight();
+    if (!d) return;
+    try { if (d.node && d.node.classList) { d.node.classList.remove("is-dragging"); d.node.classList.remove("is-drag-ready"); } } catch (e) {}
+    coinDragClearHighlight(d);
+    d.active = false;
+    if (d.dragging) restoreDraggedCoin(d);
+    else if (d.item) { d.item.dragging = false; d.item.held = false; }
+  }
+
+  function clearCoinClickSuppress() {
+    if (!coinClickSuppress) return;
+    try { window.removeEventListener("click", coinClickSuppress.handler, true); } catch (e) {}
+    if (coinClickSuppress.timer) {
+      try { clearTimeout(coinClickSuppress.timer); } catch (e1) {}
+    }
+    coinClickSuppress = null;
+  }
+
+  function suppressNextCoinClick() {
+    try {
+      clearCoinClickSuppress();
+      var rec = { handler: null, timer: null };
+      var handler = function (ev) {
+        try { if (ev && ev.stopPropagation) ev.stopPropagation(); if (ev && ev.preventDefault) ev.preventDefault(); } catch (e) {}
+        clearCoinClickSuppress();
+      };
+      rec.handler = handler;
+      coinClickSuppress = rec;
+      window.addEventListener("click", handler, true);
+      rec.timer = setTimeout(function () { clearCoinClickSuppress(); }, 450);
+    } catch (e3) {}
+  }
+
+  // M11-C В5.1: подсветка счётчика «Монетки N» при перетаскивании и плавный возврат монетки.
+  var coinCounterHighlightEl = null;
+
+  function coinCounterHit(x, y) {
+    if (!App._root) return null;
+    var pad = 8;
+    var found = null;
+    try {
+      var els = App._root.querySelectorAll(".app-coins");
+      for (var i = 0; i < els.length; i++) {
+        var r = els[i].getBoundingClientRect ? els[i].getBoundingClientRect() : null;
+        if (!r || !(r.width > 0) || !(r.height > 0)) continue;
+        if (x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad) {
+          found = els[i];
+          break;
+        }
+      }
+    } catch (e) {}
+    return found;
+  }
+
+  function setCoinCounterHighlight(el) {
+    if (coinCounterHighlightEl === el) return;
+    if (coinCounterHighlightEl && coinCounterHighlightEl.classList) {
+      try { coinCounterHighlightEl.classList.remove("is-coin-drop-target"); } catch (e) {}
+    }
+    coinCounterHighlightEl = el || null;
+    if (coinCounterHighlightEl && coinCounterHighlightEl.classList) {
+      try { coinCounterHighlightEl.classList.add("is-coin-drop-target"); } catch (e2) {}
+    }
+  }
+
+  function clearCoinCounterHighlight() {
+    setCoinCounterHighlight(null);
+  }
+
+  function releaseCoinDragItem(d) {
+    if (!d || !d.item) return;
+    d.item.dragging = false;
+    d.item.held = false;
+  }
+
+  function restoreDraggedCoin(d) {
+    if (!d) return;
+    var reduced = !!(App._state && App._state.settings && App._state.settings.reducedMotion);
+    var item = d.item || null;
+    if (item) {
+      item.dragging = false;
+      item.x = d.origX;
+      item.y = d.origY;
+      item.vx = 0;
+      item.vy = 0;
+      item.held = !reduced;
+      item.returning = true;
+    }
+    var node = d.node;
+    if (node && node.style) {
+      if (!reduced && node.classList) {
+        try { node.classList.add("is-returning"); } catch (eC) {}
+        try { void node.offsetWidth; } catch (eRf) {}
+      }
+      try {
+        node.style.left = d.origX.toFixed(1) + "px";
+        node.style.top = d.origY.toFixed(1) + "px";
+      } catch (eS) {}
+      if (!reduced && node.classList) {
+        setTimeout(function () {
+          try { node.classList.remove("is-returning"); } catch (eT) {}
+          if (item) { item.held = false; item.returning = false; }
+        }, 340);
+      } else if (item) {
+        item.held = false;
+        item.returning = false;
+      }
+    } else if (item) {
+      item.held = false;
+      item.returning = false;
+    }
+  }
+
+  function findCoinDropTarget(d, x, y) {
+    if (!d) return null;
+    var i, best = null, bestD = Infinity;
+    if (d.kind === "pending") {
+      var layer = App._coinLayer;
+      if (!layer) return null;
+      var nodes = layer.querySelectorAll(".app-coin[data-coin-id]");
+      for (i = 0; i < nodes.length; i++) {
+        var nd = nodes[i];
+        if (nd === d.node) continue;
+        var c = coinNodeCenter(nd);
+        var rr = parseFloat(nd.getAttribute("data-coin-radius") || "") || 24;
+        var dx = c.x - x, dy = c.y - y;
+        var dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist <= rr + 10 && dist < bestD) {
+          var item = null;
+          if (coinPhys && coinPhys.items) {
+            for (var j = 0; j < coinPhys.items.length; j++) {
+              if (coinPhys.items[j] && coinPhys.items[j].node === nd) { item = coinPhys.items[j]; break; }
+            }
+          }
+          best = {
+            kind: "pending", node: nd, item: item,
+            coinId: nd.getAttribute("data-coin-id"), r: rr,
+            x: c.x, y: c.y,
+            amount: Math.max(1, Math.floor(Number(nd.getAttribute("data-coin-amount")) || 1))
+          };
+          bestD = dist;
+        }
+      }
+      return best;
+    }
+    if (d.kind === "rain") {
+      var rain = coinRain;
+      if (!rain || !rain.active) return null;
+      var items = rain.items || [];
+      for (i = 0; i < items.length; i++) {
+        var it = items[i];
+        if (!it || it.collected || it === d.item || it.dragging || !it.node) continue;
+        var ddx = it.x - x, ddy = it.y - y;
+        var distR = Math.sqrt(ddx * ddx + ddy * ddy);
+        if (distR <= it.r + 10 && distR < bestD) {
+          best = {
+            kind: "rain", item: it, node: it.node, r: it.r, x: it.x, y: it.y,
+            amount: Math.max(1, Math.floor(Number(it.nominal) || 1))
+          };
+          bestD = distR;
+        }
+      }
+      return best;
+    }
+    return null;
+  }
+
+  function onCoinDragMove(ev) {
+    var d = coinDrag;
+    if (!d || !d.active) return;
+    if (ev && ev.pointerId != null && d.pointerId != null && ev.pointerId !== d.pointerId) return;
+    var px = ev && typeof ev.clientX === "number" ? ev.clientX : d.startX;
+    var py = ev && typeof ev.clientY === "number" ? ev.clientY : d.startY;
+    d.lastX = px; d.lastY = py;
+    var dx = px - d.startX, dy = py - d.startY;
+    if (!d.dragging && Math.sqrt(dx * dx + dy * dy) < COIN_DRAG_THRESHOLD) return;
+    d.dragging = true;
+    try { if (ev && ev.cancelable && ev.preventDefault) ev.preventDefault(); } catch (e) {}
+    if (d.node && d.node.classList && !d.node.classList.contains("is-dragging")) d.node.classList.add("is-dragging");
+    var vp = viewportSize();
+    var cx = px, cy = py;
+    if (cx < 4 + d.r) cx = 4 + d.r;
+    if (cx > vp.w - 4 - d.r) cx = vp.w - 4 - d.r;
+    if (cy < 4 + d.r) cy = 4 + d.r;
+    if (cy > vp.h - 4 - d.r) cy = vp.h - 4 - d.r;
+    d.curX = cx; d.curY = cy;
+    try {
+      if (d.node && d.node.style) {
+        d.node.style.left = cx.toFixed(1) + "px";
+        d.node.style.top = cy.toFixed(1) + "px";
+      }
+    } catch (eS) {}
+    if (d.item) {
+      d.item.dragging = true;
+      d.item.x = cx;
+      d.item.y = cy;
+      d.item.vx = 0;
+      d.item.vy = 0;
+    }
+    var counterEl = coinCounterHit(cx, cy);
+    setCoinCounterHighlight(counterEl);
+    d.counterEl = counterEl;
+    d.overCounter = !!counterEl;
+    var target = counterEl ? null : findCoinDropTarget(d, cx, cy);
+    var targetEl = target ? target.node : null;
+    if (d.targetEl !== targetEl) {
+      coinDragClearHighlight(d);
+      if (targetEl && targetEl.classList) {
+        try { targetEl.classList.add("is-drag-target"); } catch (eT) {}
+      }
+      d.targetEl = targetEl;
+    }
+    d.target = target;
+  }
+
+  function onCoinDragUp(ev) {
+    var d = coinDrag;
+    if (!d || !d.active) return;
+    if (ev && ev.pointerId != null && d.pointerId != null && ev.pointerId !== d.pointerId) return;
+    var wasDragging = d.dragging;
+    var px = ev && typeof ev.clientX === "number" ? ev.clientX : d.lastX;
+    var py = ev && typeof ev.clientY === "number" ? ev.clientY : d.lastY;
+    coinDrag = null;
+    coinDragDetach();
+    d.active = false;
+    try { if (d.node && d.node.classList) { d.node.classList.remove("is-dragging"); d.node.classList.remove("is-drag-ready"); } } catch (e) {}
+    coinDragClearHighlight(d);
+    clearCoinCounterHighlight();
+    if (!wasDragging) {
+      // короткий тап: собираем сразу в этом же обработчике (unlock → collect), клик браузера гасим
+      suppressNextCoinClick();
+      ensureAudioUnlocked();
+      releaseCoinDragItem(d);
+      if (d.kind === "pending") {
+        var resTap = null;
+        try { resTap = collectCoin(d.info.coinId); } catch (eTap) { resTap = null; }
+        if (resTap && resTap.ok && resTap.amount > 0) return;
+        return;
+      }
+      if (d.kind === "rain") {
+        try { collectRainPiece(d.item); } catch (eTapR) {}
+        return;
+      }
+      return;
+    }
+    suppressNextCoinClick();
+    var vp = viewportSize();
+    var cx = px, cy = py;
+    if (cx < 4 + d.r) cx = 4 + d.r;
+    if (cx > vp.w - 4 - d.r) cx = vp.w - 4 - d.r;
+    if (cy < 4 + d.r) cy = 4 + d.r;
+    if (cy > vp.h - 4 - d.r) cy = vp.h - 4 - d.r;
+    var counterEl = coinCounterHit(cx, cy);
+    if (counterEl) {
+      ensureAudioUnlocked();
+      if (d.kind === "pending") {
+        var coinId = d.info.coinId;
+        releaseCoinDragItem(d);
+        var resDrop = null;
+        try { resDrop = collectCoin(coinId); } catch (eDrop) { resDrop = null; }
+        if (resDrop && resDrop.ok && resDrop.amount > 0) return;
+        restoreDraggedCoin(d);
+        return;
+      }
+      if (d.kind === "rain") {
+        var rainC = coinRain;
+        if (rainC && rainC.active && d.item && !d.item.collected) {
+          releaseCoinDragItem(d);
+          var outR = null;
+          try { outR = collectRainPiece(d.item); } catch (eDropR) { outR = null; }
+          if (outR && outR.ok) return;
+          restoreDraggedCoin(d);
+          return;
+        }
+        restoreDraggedCoin(d);
+        return;
+      }
+    }
+    var target = findCoinDropTarget(d, cx, cy);
+    if (!target) {
+      restoreDraggedCoin(d);
+      return;
+    }
+    if (d.kind === "pending") {
+      var aItem = d.item || { coinId: d.info.coinId, r: d.r, x: cx, y: cy, node: d.node };
+      releaseCoinDragItem(d);
+      if (d.item) {
+        d.item.x = cx;
+        d.item.y = cy;
+      }
+      var bItem = target.item || { coinId: target.coinId, r: target.r, x: target.x, y: target.y, node: target.node };
+      if (!bItem.coinId) bItem.coinId = target.coinId;
+      var ok = false;
+      try { ok = mergeCoinsAt(aItem, bItem, { formula: true }); } catch (eM) { ok = false; }
+      if (!ok) {
+        restoreDraggedCoin(d);
+        return;
+      }
+      playSound("coin");
+      return;
+    }
+    if (d.kind === "rain") {
+      var rain = coinRain;
+      if (!rain || !rain.active || !d.item || !target.item || target.item.collected) {
+        restoreDraggedCoin(d);
+        return;
+      }
+      releaseCoinDragItem(d);
+      var a = Math.max(1, Math.floor(Number(d.item.nominal) || 0));
+      var b = Math.max(1, Math.floor(Number(target.item.nominal) || 0));
+      var c = a + b;
+      var mx = (cx + target.x) / 2;
+      var my = (cy + target.y) / 2;
+      d.item.nominal = c;
+      d.item.x = target.x;
+      d.item.y = target.y;
+      d.item.vx = 0;
+      d.item.vy = 0;
+      try {
+        if (d.node) {
+          d.node.style.left = target.x.toFixed(1) + "px";
+          d.node.style.top = target.y.toFixed(1) + "px";
+          d.node.setAttribute("data-rain-nominal", String(c));
+          d.node.setAttribute("data-coin-amount", String(c));
+          d.node.setAttribute("data-coin-nominal", String(c));
+          d.node.setAttribute("aria-label", "Монетка " + c);
+          var face = d.node.querySelector(".app-coin-face");
+          if (face) face.textContent = String(c);
+        }
+      } catch (eN) {}
+      target.item.collected = true;
+      target.item.held = false;
+      try { if (target.item.node && target.item.node.parentNode) target.item.node.parentNode.removeChild(target.item.node); } catch (eR) {}
+      target.item.node = null;
+      var left = [];
+      for (var ri = 0; ri < rain.items.length; ri++) {
+        if (rain.items[ri] && !rain.items[ri].collected) left.push(rain.items[ri]);
+      }
+      rain.items = left;
+      showCoinFormula(a, b, c, mx, my);
+      playSound("coin");
+      return;
+    }
+    restoreDraggedCoin(d);
+  }
+
+  function onCoinDragCancel(ev) {
+    if (coinDrag && ev && ev.pointerId != null && coinDrag.pointerId != null && ev.pointerId !== coinDrag.pointerId) return;
+    var d = coinDrag;
+    var wasDragging = !!(d && d.dragging);
+    coinDragCancel();
+    if (wasDragging) suppressNextCoinClick();
+  }
+
+  function bindCoinDrag(node, kind, info) {
+    if (!node || !node.addEventListener) return;
+    node.addEventListener("pointerdown", function (ev) {
+      try {
+        if (!ev) return;
+        if (ev.pointerType === "mouse" && typeof ev.button === "number" && ev.button !== 0) return;
+        if (coinDrag) return;
+        ensureAudioUnlocked();
+        var center = coinNodeCenter(node);
+        var r = parseFloat(node.getAttribute("data-coin-radius") || "") || 24;
+        var amount = Math.max(1, Math.floor(Number(node.getAttribute("data-coin-amount")) || 1));
+        var item = null;
+        if (kind === "pending") {
+          if (coinPhys && coinPhys.items && info && info.coinId) {
+            for (var i = 0; i < coinPhys.items.length; i++) {
+              if (coinPhys.items[i] && coinPhys.items[i].coinId === info.coinId) { item = coinPhys.items[i]; break; }
+            }
+          }
+        } else if (kind === "rain") {
+          item = info && info.rainItem ? info.rainItem : null;
+        }
+        var d = {
+          active: true, pointerId: ev.pointerId, kind: kind, node: node, info: info || {},
+          item: item, startX: ev.clientX, startY: ev.clientY, lastX: ev.clientX, lastY: ev.clientY,
+          origX: center.x, origY: center.y, curX: center.x, curY: center.y,
+          r: r, amount: amount, dragging: false, target: null, targetEl: null, counterEl: null, overCounter: false
+        };
+        if (item) item.held = true; // M11-C В5.1: монетка замирает под пальцем — тап не промахивается
+        clearCoinCounterHighlight();
+        coinDrag = d;
+        try { if (typeof node.setPointerCapture === "function" && ev.pointerId != null) node.setPointerCapture(ev.pointerId); } catch (eC) {}
+        try { node.classList.add("is-drag-ready"); } catch (eCls) {}
+        window.addEventListener("pointermove", onCoinDragMove, true);
+        window.addEventListener("pointerup", onCoinDragUp, true);
+        window.addEventListener("pointercancel", onCoinDragCancel, true);
+      } catch (eP) {}
+    });
+  }
+
+  // ---------- M11-C В5.3: короткодействующая гравитация и мягкое разделение ----------
+
+  function coinNominalOf(it) {
+    if (!it) return 1;
+    var n = Number(it.nominal);
+    if (!(n >= 1)) n = Number(it.mass);
+    if (!(n >= 1)) n = Number(it.amount);
+    if (!(n >= 1)) n = 1;
+    return Math.max(1, Math.floor(n));
+  }
+
+  function coinInertiaOf(it) {
+    return Math.pow(coinNominalOf(it), -COIN_MASS_INERTIA_EXP);
+  }
+
+  function coinGravityPair(ax, ay, ar, am, bx, by, br, bm) {
+    var ma = Math.max(1, Number(am) || 1);
+    var mb = Math.max(1, Number(bm) || 1);
+    var sumR = (Number(ar) || 24) + (Number(br) || 24);
+    var inner = sumR;
+    var outer = sumR * COIN_GRAVITY_RANGE_MULT;
+    var dx = Number(bx) - Number(ax);
+    var dy = Number(by) - Number(ay);
+    var dist = Math.sqrt(dx * dx + dy * dy);
+    if (!isFinite(dist) || dist >= outer || dist < 1e-6) {
+      return { active: false, dist: dist, w: 0, accelA: 0, accelB: 0, ax: 0, ay: 0, inner: inner, outer: outer };
+    }
+    var w;
+    if (dist <= inner) w = 1;
+    else {
+      var t = (dist - inner) / (outer - inner);
+      if (t < 0) t = 0;
+      if (t > 1) t = 1;
+      var smooth = t * t * (3 - 2 * t);
+      w = 1 - smooth;
+    }
+    var dEff = Math.max(dist, sumR * COIN_GRAVITY_MIN_DIST_FACTOR);
+    var base = COIN_GRAVITY_G * w / (dEff * dEff);
+    var aA = base * mb;
+    var aB = base * ma;
+    var maxA = Math.max(aA, aB);
+    if (maxA > COIN_GRAVITY_MAX_ACCEL) {
+      var sc = COIN_GRAVITY_MAX_ACCEL / maxA;
+      aA *= sc;
+      aB *= sc;
+    }
+    var ux = dx / dist, uy = dy / dist;
+    return { active: true, dist: dist, w: w, accelA: aA, accelB: aB, ax: ux, ay: uy, inner: inner, outer: outer };
+  }
+
+  function coinGravityField(items) {
+    if (!items || items.length < 2) return;
+    var active = [];
+    var i, j;
+    for (i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (!it) continue;
+      it._gx = 0;
+      it._gy = 0;
+      it._gnear = false;
+      if (it.collected || it.dragging || it.held || it.returning) continue;
+      active.push(it);
+    }
+    for (i = 0; i < active.length; i++) {
+      var a = active[i];
+      var ma = coinNominalOf(a);
+      for (j = i + 1; j < active.length; j++) {
+        var b = active[j];
+        var info = coinGravityPair(a.x, a.y, a.r, ma, b.x, b.y, b.r, coinNominalOf(b));
+        if (!info.active) continue;
+        a._gx += info.ax * info.accelA;
+        a._gy += info.ay * info.accelA;
+        b._gx -= info.ax * info.accelB;
+        b._gy -= info.ay * info.accelB;
+        a._gnear = true;
+        b._gnear = true;
+      }
+    }
+  }
+
+  function separateCoinPair(a, b, vp, obs) {
+    if (!a || !b) return;
+    var dx = b.x - a.x, dy = b.y - a.y;
+    var dist = Math.sqrt(dx * dx + dy * dy);
+    var sumR = (a.r || 24) + (b.r || 24);
+    if (dist >= sumR) return;
+    var nx, ny;
+    if (dist < 0.001) { nx = 1; ny = 0; dist = 0.001; }
+    else { nx = dx / dist; ny = dy / dist; }
+    var overlap = sumR - dist;
+    var ma = coinNominalOf(a), mb = coinNominalOf(b);
+    var total = ma + mb;
+    var wa = total > 0 ? mb / total : 0.5;
+    var wb = total > 0 ? ma / total : 0.5;
+    a.x -= nx * (overlap * wa + 0.02);
+    a.y -= ny * (overlap * wa + 0.02);
+    b.x += nx * (overlap * wb + 0.02);
+    b.y += ny * (overlap * wb + 0.02);
+    var rvx = b.vx - a.vx, rvy = b.vy - a.vy;
+    var vn = rvx * nx + rvy * ny;
+    if (vn < 0) {
+      var invA = 1 / ma, invB = 1 / mb;
+      var jImp = -(1 + COIN_SEPARATION_RESTITUTION) * vn / (invA + invB);
+      a.vx -= jImp * invA * nx;
+      a.vy -= jImp * invA * ny;
+      b.vx += jImp * invB * nx;
+      b.vy += jImp * invB * ny;
+    } else {
+      var invA2 = 1 / ma, invB2 = 1 / mb;
+      var jNudge = (COIN_SEPARATION_NUDGE * 0.5) / (invA2 + invB2);
+      a.vx -= jNudge * invA2 * nx;
+      a.vy -= jNudge * invA2 * ny;
+      b.vx += jNudge * invB2 * nx;
+      b.vy += jNudge * invB2 * ny;
+    }
+    if (vp && obs) {
+      try {
+        clampCoinToBounds(a, vp, obs);
+        clampCoinToBounds(b, vp, obs);
+      } catch (e) {}
+    }
+    try {
+      if (a.node && a.node.style) {
+        a.node.style.left = a.x.toFixed(1) + "px";
+        a.node.style.top = a.y.toFixed(1) + "px";
+      }
+      if (b.node && b.node.style) {
+        b.node.style.left = b.x.toFixed(1) + "px";
+        b.node.style.top = b.y.toFixed(1) + "px";
+      }
+    } catch (e2) {}
+  }
+
+  // M11-A/В5.3: слабый дрейф + короткодействующая гравитация у близких монет; слияние при касании.
   function stepCoinPhysics(dt) {
     if (!coinPhys || !coinPhys.items || !coinPhys.items.length) return false;
     var vp = viewportSize();
@@ -1365,24 +2555,40 @@
     if (!(dt > 0)) return false;
     if (dt > 0.05) dt = 0.05;
     var i, j;
+    coinGravityField(items);
     for (i = 0; i < items.length; i++) {
       var it = items[i];
+      if (it.dragging || it.held || it.returning) continue;
       it.age = (it.age || 0) + dt;
-      it.vx += Math.cos(it.phase + it.age * 0.35) * 18 * dt;
-      it.vy += Math.sin(it.phase * 1.7 + it.age * 0.3) * 18 * dt;
+      var inertia = coinInertiaOf(it);
+      if (!it.noDrift) {
+        it.vx += Math.cos(it.phase + it.age * 0.35) * 18 * inertia * dt;
+        it.vy += Math.sin(it.phase * 1.7 + it.age * 0.3) * 18 * inertia * dt;
+      }
+      if (it._gx || it._gy) {
+        it.vx += it._gx * dt;
+        it.vy += it._gy * dt;
+      }
+      if (it._gnear) {
+        var gd = Math.exp(-COIN_GRAVITY_DAMPING * dt);
+        it.vx *= gd;
+        it.vy *= gd;
+      }
       var sp = Math.sqrt(it.vx * it.vx + it.vy * it.vy);
-      var minSp = 22;
-      var maxSp = 62;
+      var maxSp = 62 * inertia;
       if (sp > maxSp) {
         var fr = Math.exp(-2.2 * dt);
         it.vx *= fr;
         it.vy *= fr;
-      } else if (sp < minSp) {
-        if (sp < 1) { it.vx = Math.cos(it.phase) * minSp; it.vy = Math.sin(it.phase) * minSp; }
-        else {
-          var f = (sp + (minSp - sp) * Math.min(1, dt * 2)) / sp;
-          it.vx *= f;
-          it.vy *= f;
+      } else if (!it.noDrift) {
+        var minSp = 22 * inertia;
+        if (sp < minSp) {
+          if (sp < 1) { it.vx = Math.cos(it.phase) * minSp; it.vy = Math.sin(it.phase) * minSp; }
+          else {
+            var f = (sp + (minSp - sp) * Math.min(1, dt * 2)) / sp;
+            it.vx *= f;
+            it.vy *= f;
+          }
         }
       }
       it.x += it.vx * dt;
@@ -1392,9 +2598,11 @@
     var limit = coinPartLimit();
     for (i = 0; i < items.length; i++) {
       var ca = items[i];
+      if (ca.dragging || ca.held || ca.returning) continue;
       if ((ca.age || 0) < 0) continue;
       for (j = i + 1; j < items.length; j++) {
         var cb = items[j];
+        if (cb.dragging || cb.held || cb.returning) continue;
         if ((cb.age || 0) < 0) continue;
         var ddx = cb.x - ca.x;
         var ddy = cb.y - ca.y;
@@ -1404,9 +2612,11 @@
           if (!coinPhys.blocked) coinPhys.blocked = {};
           var pk = ca.key < cb.key ? (ca.key + "|" + cb.key) : (cb.key + "|" + ca.key);
           coinPhys.blocked[pk] = true;
+          separateCoinPair(ca, cb, vp, obs);
           continue;
         }
-        if (mergeCoinsAt(ca, cb)) return true;
+        if (mergeCoinsAt(ca, cb, { formula: true, source: "collision" })) return true;
+        separateCoinPair(ca, cb, vp, obs);
       }
     }
     return false;
@@ -1577,10 +2787,12 @@
     var willStack = renderableCount > slotBudget;
     var maxIndividual = willStack ? Math.max(0, slotBudget - 1) : slotBudget;
 
-    function addPhysicsItem(node, key, coinId, r, isNew, bAt, bInfo, partsCount) {
-      var it = { key: key, coinId: coinId, r: r, parts: partsCount || 1, node: node, x: 0, y: 0, vx: 0, vy: 0, phase: 0, wobFreq: 1, age: 0 };
+    function addPhysicsItem(node, key, coinId, r, isNew, bAt, bInfo, partsCount, amount) {
+      var nominal = Math.max(1, Math.floor(Number(amount) || 1));
+      var it = { key: key, coinId: coinId, r: r, parts: partsCount || 1, nominal: nominal, mass: nominal, noDrift: false, node: node, x: 0, y: 0, vx: 0, vy: 0, phase: 0, wobFreq: 1, age: 0 };
       var prev = prevMap[key];
       var h = coinHash(key);
+      var inertia = coinInertiaOf(it);
       it.phase = (h % 628) / 100;
       it.wobFreq = 0.7 + ((Math.floor(h / 628)) % 60) / 100;
       if (bAt && bInfo) {
@@ -1600,7 +2812,7 @@
           it.y = band.y0 + h2 * (band.y1 - band.y0);
         }
         var ang = it.phase;
-        var speed = 90 + (h % 50);
+        var speed = (90 + (h % 50)) * inertia;
         it.vx = Math.cos(ang) * speed;
         it.vy = Math.sin(ang) * speed - 20;
         // стартовая защита после разлёта: 3,5 с без слияний
@@ -1610,8 +2822,8 @@
         it.x = mergeAt.x;
         it.y = mergeAt.y;
         var ang0 = ((Math.floor(h / 7) % 360) / 180) * Math.PI;
-        it.vx = Math.cos(ang0) * 90;
-        it.vy = Math.sin(ang0) * 90;
+        it.vx = Math.cos(ang0) * 90 * inertia;
+        it.vy = Math.sin(ang0) * 90 * inertia;
       } else if (prev) {
         it.x = prev.x;
         it.y = prev.y;
@@ -1626,7 +2838,7 @@
         it.x = band0.x0 + r1 * (band0.x1 - band0.x0);
         it.y = band0.y0 + r2 * (band0.y1 - band0.y0);
         var ang2 = it.phase;
-        var speed2 = 26 + (h % 22);
+        var speed2 = (26 + (h % 22)) * inertia;
         it.vx = Math.cos(ang2) * speed2;
         it.vy = Math.sin(ang2) * speed2;
       }
@@ -1656,6 +2868,7 @@
         var cls = "app-coin " + (big
           ? ("app-coin--merged" + (merged ? "" : " app-coin--legacy"))
           : ("app-coin--piece app-coin--n" + amount));
+        cls += " is-draggable";
         if (isNewEntry) cls += " is-new";
         var attrs = {
           type: "button",
@@ -1684,6 +2897,7 @@
             }
           }
         }, [make("span", { cls: "app-coin-face", attrs: { "aria-hidden": "true" }, text: label })]);
+        bindCoinDrag(node, "pending", { coinId: entry.id });
         node.style.width = (r * 2) + "px";
         node.style.height = (r * 2) + "px";
         node.style.minWidth = (r * 2) + "px";
@@ -1711,7 +2925,7 @@
             var bIdx = burstAt.ids.indexOf(entry.id);
             if (bIdx !== -1) bInfo = { index: bIdx, count: burstAt.ids.length };
           }
-          addPhysicsItem(node, entry.id, entry.id, r, isNewEntry, burstAt, bInfo, coinPartsOf(entry));
+          addPhysicsItem(node, entry.id, entry.id, r, isNewEntry, burstAt, bInfo, coinPartsOf(entry), amount);
         }
         coinNo++;
       })(pending[i], i);
@@ -1957,24 +3171,40 @@
     var vp = viewportSize();
     var obs = coinObstacles();
     var items = rain.items;
+    coinGravityField(items);
     for (var i = 0; i < items.length; i++) {
       var it = items[i];
-      if (it.collected) continue;
+      if (it.collected || it.dragging || it.held || it.returning) continue;
       it.age += dt;
-      it.vx += Math.cos(it.phase + it.age * 0.35) * 16 * dt;
-      it.vy += Math.sin(it.phase * 1.7 + it.age * 0.3) * 16 * dt;
+      var inertia = coinInertiaOf(it);
+      if (!it.noDrift) {
+        it.vx += Math.cos(it.phase + it.age * 0.35) * 16 * inertia * dt;
+        it.vy += Math.sin(it.phase * 1.7 + it.age * 0.3) * 16 * inertia * dt;
+      }
+      if (it._gx || it._gy) {
+        it.vx += it._gx * dt;
+        it.vy += it._gy * dt;
+      }
+      if (it._gnear) {
+        var gd = Math.exp(-COIN_GRAVITY_DAMPING * dt);
+        it.vx *= gd;
+        it.vy *= gd;
+      }
       var sp = Math.sqrt(it.vx * it.vx + it.vy * it.vy);
-      var minSp = 16, maxSp = 46;
+      var maxSp = 46 * inertia;
       if (sp > maxSp) {
         var fr = Math.exp(-2.2 * dt);
         it.vx *= fr;
         it.vy *= fr;
-      } else if (sp < minSp) {
-        if (sp < 1) { it.vx = Math.cos(it.phase) * minSp; it.vy = Math.sin(it.phase) * minSp; }
-        else {
-          var f = (sp + (minSp - sp) * Math.min(1, dt * 2)) / sp;
-          it.vx *= f;
-          it.vy *= f;
+      } else if (!it.noDrift) {
+        var minSp = 16 * inertia;
+        if (sp < minSp) {
+          if (sp < 1) { it.vx = Math.cos(it.phase) * minSp; it.vy = Math.sin(it.phase) * minSp; }
+          else {
+            var f = (sp + (minSp - sp) * Math.min(1, dt * 2)) / sp;
+            it.vx *= f;
+            it.vy *= f;
+          }
         }
       }
       it.x += it.vx * dt;
@@ -1988,20 +3218,27 @@
     // редкие слияния: при фактическом пересечении кусочки складываются в один (сумма сохраняется)
     for (var a = 0; a < items.length; a++) {
       var ia = items[a];
-      if (!ia || ia.collected) continue;
+      if (!ia || ia.collected || ia.dragging || ia.held || ia.returning) continue;
       for (var b = a + 1; b < items.length; b++) {
         var ib = items[b];
-        if (!ib || ib.collected) continue;
+        if (!ib || ib.collected || ib.dragging || ib.held || ib.returning) continue;
         var ddx = ib.x - ia.x;
         var ddy = ib.y - ia.y;
         var dist = Math.sqrt(ddx * ddx + ddy * ddy);
         if (dist > ia.r + ib.r) continue;
-        ia.nominal += ib.nominal;
+        var aNom = Math.max(1, Math.floor(Number(ia.nominal) || 0));
+        var bNom = Math.max(1, Math.floor(Number(ib.nominal) || 0));
+        var cNom = aNom + bNom;
+        ia.nominal = cNom;
         if (ib.node && ib.node.parentNode) ib.node.parentNode.removeChild(ib.node);
         ib.node = null;
         ib.collected = true;
+        var midX = (ia.x + ib.x) / 2;
+        var midY = (ia.y + ib.y) / 2;
         if (ia.node) {
           ia.node.setAttribute("data-rain-nominal", String(ia.nominal));
+          ia.node.setAttribute("data-coin-amount", String(ia.nominal));
+          ia.node.setAttribute("data-coin-nominal", String(ia.nominal));
           ia.node.setAttribute("aria-label", "Монетка " + ia.nominal);
           var face = ia.node.querySelector(".app-coin-face");
           if (face) face.textContent = String(ia.nominal);
@@ -2011,12 +3248,79 @@
           if (!items[r].collected) rest.push(items[r]);
         }
         rain.items = rest;
+        rain.pieces = rest.slice();
         items = rest;
+        try { showCoinFormula(aNom, bNom, cNom, midX, midY, { source: "collision" }); } catch (eF) {}
         b = items.length;
         a--;
         break;
       }
     }
+    collideRainWithPending(rain);
+  }
+
+  // M11-C В5.2: столкновение кусочка дождя с обычной pending-монеткой.
+  // Дождь — чистая игра, pending — реальная запись Economy; при контакте pending-монетка
+  // собирается существующим collectCoin (verify-гейт, ledger), а её сумма честно переходит
+  // в номинал кусочка дождя; amount/remaining игры растут на ту же сумму — счётчик и сумма
+  // wealth не меняются (инвариант до/после).
+  function collideRainWithPending(rain) {
+    if (!rain || !rain.active || rain.reduced) return false;
+    if (!coinPhys || !coinPhys.items || !coinPhys.items.length) return false;
+    var state = App._state;
+    if (!state) return false;
+    var rainItems = rain.items || [];
+    var snapshot = coinPhys.items.slice();
+    var did = false;
+    for (var i = 0; i < rainItems.length; i++) {
+      var ri = rainItems[i];
+      if (!ri || ri.collected || ri.dragging || ri.held || ri.returning) continue;
+      for (var j = 0; j < snapshot.length; j++) {
+        var cp = snapshot[j];
+        if (!cp || cp.dragging || cp.held || cp.returning) continue;
+        if ((cp.age || 0) < 0) continue;
+        var rec = pendingEntryById(state, cp.coinId);
+        if (!rec) continue;
+        var dx = cp.x - ri.x, dy = cp.y - ri.y;
+        var dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > (cp.r || 24) + (ri.r || 20)) continue;
+        var pAmt = Math.max(0, Math.floor(Number(rec.amount) || 0));
+        var rAmt = Math.max(1, Math.floor(Number(ri.nominal) || 0));
+        if (pAmt <= 0) continue;
+        var mx = (cp.x * (cp.r || 24) + ri.x * (ri.r || 20)) / Math.max(1, (cp.r || 24) + (ri.r || 20));
+        var my = (cp.y * (cp.r || 24) + ri.y * (ri.r || 20)) / Math.max(1, (cp.r || 24) + (ri.r || 20));
+        var res = null;
+        try { res = collectCoin(cp.coinId); } catch (e) { res = null; }
+        if (!res || !res.ok || !(res.amount > 0)) continue;
+        var pVal = Math.floor(Number(res.amount) || pAmt);
+        var newNom = rAmt + pVal;
+        ri.nominal = newNom;
+        ri.x = mx;
+        ri.y = my;
+        ri.vx = 0;
+        ri.vy = 0;
+        if (ri.node) {
+          ri.node.setAttribute("data-rain-nominal", String(newNom));
+          ri.node.setAttribute("data-coin-amount", String(newNom));
+          ri.node.setAttribute("data-coin-nominal", String(newNom));
+          ri.node.setAttribute("aria-label", "Монетка " + newNom);
+          var face = ri.node.querySelector(".app-coin-face");
+          if (face) face.textContent = String(newNom);
+          try {
+            ri.node.style.left = ri.x.toFixed(1) + "px";
+            ri.node.style.top = ri.y.toFixed(1) + "px";
+          } catch (eS) {}
+        }
+        rain.amount += pVal;
+        rain.remaining += pVal;
+        try { rainUpdateAttrs(rain); } catch (eU) {}
+        try { updateCoins(); } catch (eC) {}
+        try { showCoinFormula(pVal, rAmt, newNom, mx, my, { source: "collision" }); } catch (eF) {}
+        did = true;
+        break;
+      }
+    }
+    return did;
   }
 
   function startRainPhysics(rain) {
@@ -2080,6 +3384,9 @@
   function collectRainPiece(item) {
     var rain = coinRain;
     if (!rain || !rain.active || !item || item.collected) return null;
+    ensureAudioUnlocked();
+    item.held = false;
+    item.dragging = false;
     item.collected = true;
     rain.collected = Math.min(rain.amount, rain.collected + item.nominal);
     rain.remaining = Math.max(0, rain.amount - rain.collected);
@@ -2091,6 +3398,7 @@
       if (!rain.items[i].collected) left.push(rain.items[i]);
     }
     rain.items = left;
+    rain.pieces = left.slice();
     playSound("coin");
     rainUpdateAttrs(rain);
     updateCoins();
@@ -2102,6 +3410,7 @@
   function collectRainStack() {
     var rain = coinRain;
     if (!rain || !rain.active || !rain.stack || rain.stack.collected) return null;
+    ensureAudioUnlocked();
     var st = rain.stack;
     st.collected = true;
     if (st.node && st.node.parentNode) st.node.parentNode.removeChild(st.node);
@@ -2158,18 +3467,19 @@
         y = band.y0 + (((idx * 0.381966 + h2 * 0.12) % 1)) * (band.y1 - band.y0);
       }
       var item = {
-        idx: idx, nominal: nominal, r: r, x: x, y: y, vx: 0, vy: 0,
+        idx: idx, nominal: nominal, mass: nominal, r: r, x: x, y: y, vx: 0, vy: 0,
         phase: (h % 628) / 100,
         wobFreq: 0.7 + ((Math.floor(h / 628)) % 60) / 100,
-        age: 0, collected: false, node: null
+        age: 0, collected: false, noDrift: false, node: null
       };
       if (!rain.reduced) {
-        item.vx = Math.cos(item.phase) * (18 + (h % 14));
-        item.vy = Math.sin(item.phase) * (18 + (h % 14));
+        var rInertia = coinInertiaOf(item);
+        item.vx = Math.cos(item.phase) * (18 + (h % 14)) * rInertia;
+        item.vy = Math.sin(item.phase) * (18 + (h % 14)) * rInertia;
       }
       clampCoinToBounds(item, vp, obs);
       var node = make("button", {
-        cls: "app-coin app-coin--rain app-coin--n" + nominal + " is-new",
+        cls: "app-coin app-coin--rain app-coin--n" + nominal + " is-new is-draggable",
         testid: "coin-rain-piece",
         attrs: {
           type: "button",
@@ -2197,6 +3507,8 @@
       node.style.left = item.x.toFixed(1) + "px";
       node.style.top = item.y.toFixed(1) + "px";
       item.node = node;
+      item.dragging = false;
+      bindCoinDrag(node, "rain", { rainItem: item });
       layer.appendChild(node);
       rain.pieces.push(item);
       rain.items.push(item);
@@ -2366,9 +3678,19 @@
     _piratLayer: null,
     _piratTimer: null,
     _piratAnswers: 0,
-    _piratNextAt: 3,
+    _piratNextAt: 2,
     _piratShows: 0,
     _piratLastAnswer: -99,
+    _gerasimLayer: null,
+    _gerasimTimer: null,
+    _gerasimAnswers: 0,
+    _gerasimNextAt: 6,
+    _gerasimShows: 0,
+    _gerasimLastAnswer: -99,
+    _gerasimSkips: 0,
+    _gerasimPhrase: null,
+    _gerasimPhraseText: null,
+    _liveLastAnswer: -99,
     _pendingLevelScene: null
   };
 
@@ -2396,6 +3718,8 @@
     App._purchaseCycle = 0;
     App._care = null;
     App._careNonce = 0;
+    App._carePoutCycle = 0;
+    App._fsAsked = false;
     App._careSuggestionLater = false;
     App._mixedHistory = [];
     App._lastInstanceSigs = {};
@@ -2410,9 +3734,19 @@
     App._piratLayer = null;
     App._piratTimer = null;
     App._piratAnswers = 0;
-    App._piratNextAt = 3;
+    App._piratNextAt = 2;
     App._piratShows = 0;
     App._piratLastAnswer = -99;
+    App._gerasimLayer = null;
+    App._gerasimTimer = null;
+    App._gerasimAnswers = 0;
+    App._gerasimNextAt = 6;
+    App._gerasimShows = 0;
+    App._gerasimLastAnswer = -99;
+    App._gerasimSkips = 0;
+    App._gerasimPhrase = null;
+    App._gerasimPhraseText = null;
+    App._liveLastAnswer = -99;
     App._pendingLevelScene = null;
     App._now = typeof opts.now === "function" ? opts.now : function () { return Date.now(); };
     var state = opts.state || null;
@@ -2437,9 +3771,90 @@
     } catch (e3) {}
     applyReducedMotionClass();
     bindAudioUnlock();
+    bindContextMenuGuard();
     App.showScreen(opts.screen || "menu");
     try { App._root.setAttribute("data-screen", App._screen); } catch (e4) {}
     return App;
+  };
+
+  // ============================================================
+  // M11-C В12: подавление браузерных меню/панелей, мешающих игре
+  // ============================================================
+
+  function isGameFullscreen() {
+    try { return !!(document.fullscreenElement || document.webkitFullscreenElement); } catch (e) { return false; }
+  }
+
+  function requestGameFullscreen() {
+    try {
+      var el = document.documentElement;
+      if (isGameFullscreen()) return { ok: true, already: true };
+      var fn = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (typeof fn !== "function") return { ok: false, reason: "unsupported" };
+      var r = fn.call(el);
+      // отказ (не из жеста/запрет браузера) — молча продолжаем в окне
+      if (r && typeof r.then === "function") { r.then(function () {}, function () {}); }
+      return { ok: true };
+    } catch (e) { return { ok: false, reason: "error" }; }
+  }
+
+  function exitGameFullscreen() {
+    try {
+      var fn = document.exitFullscreen || document.webkitExitFullscreen;
+      if (typeof fn !== "function") return { ok: false, reason: "unsupported" };
+      var r = fn.call(document);
+      if (r && typeof r.then === "function") { r.then(function () {}, function () {}); }
+      return { ok: true };
+    } catch (e) { return { ok: false, reason: "error" }; }
+  }
+
+  // Долгое нажатие на игровом слое не должно выкидывать «Открыть картинку/копировать».
+  function onContextMenuGuard(ev) {
+    try {
+      var t = ev.target;
+      if (t && typeof t.closest === "function" && t.closest("input,textarea,[contenteditable]")) return;
+      ev.preventDefault();
+    } catch (e) {}
+  }
+
+  function bindContextMenuGuard() {
+    if (App._ctxGuard) return;
+    try {
+      document.addEventListener("contextmenu", onContextMenuGuard, false);
+      App._ctxGuard = true;
+    } catch (e) {}
+  }
+
+  function unbindContextMenuGuard() {
+    if (!App._ctxGuard) return;
+    try { document.removeEventListener("contextmenu", onContextMenuGuard, false); } catch (e) {}
+    App._ctxGuard = null;
+  }
+
+  // M11-C В13: направление декоративных маскотов — чистый декор (state.mascotFacing),
+  // на экономику/прогресс/ledger не влияет
+  App.getMascotFacing = function (species) {
+    try {
+      var st = App._state;
+      if (st && st.mascotFacing && st.mascotFacing[species] === "left") return "left";
+    } catch (e) {}
+    return "right";
+  };
+
+  App.toggleMascotFacing = function (species) {
+    var st = App._state;
+    if (!st || !species) return null;
+    if (!st.mascotFacing || typeof st.mascotFacing !== "object") st.mascotFacing = {};
+    var next = st.mascotFacing[species] === "left" ? "right" : "left";
+    st.mascotFacing[species] = next;
+    try { F.Storage.save(st); } catch (e) {}
+    return next;
+  };
+
+  App._debugFullscreen = {
+    request: requestGameFullscreen,
+    exit: exitGameFullscreen,
+    isOn: isGameFullscreen
   };
 
   App.cleanup = function () {
@@ -2476,7 +3891,13 @@
     coinPhys = null;
     stopCoinRain();
     App._rainLayer = null;
+    coinDragCancel();
+    clearCoinCounterHighlight();
+    clearCoinClickSuppress();
+    clearCoinFormulas();
+    App._coinFormulaLayer = null;
     removePiratLayer();
+    removeGerasimLayer();
     App._pendingLevelScene = null;
     App._care = null;
     App._coinNodes = [];
@@ -2487,6 +3908,7 @@
 
   App.destroy = function () {
     App.cleanup();
+    unbindContextMenuGuard();
     unbindAudioUnlock();
     App._root = null;
     App._state = null;
@@ -2628,7 +4050,14 @@
     actions.appendChild(btn(saved ? "Продолжить" : "Начать", {
       testid: "menu-continue",
       cls: "app-btn-primary app-btn-xl",
-      on: { click: function () { App.showScreen("farm"); } }
+      on: { click: function () {
+        // M11-C В12: первый тап в игре — пользовательский жест, пробуем полноэкранный режим
+        if (!App._fsAsked) {
+          App._fsAsked = true;
+          requestGameFullscreen();
+        }
+        App.showScreen("farm");
+      } }
     }));
     actions.appendChild(make("div", { cls: "menu-row" }, [
       btn("Ферма", { testid: "menu-farm", on: { click: function () { App.showScreen("farm"); } } }),
@@ -2942,11 +4371,17 @@
           canvas: canvas,
           state: state,
           assets: window.FERMA_ASSETS || {},
-          onStateChange: function () { updateCoins(); updateOwned(); }
+          onStateChange: function () { updateCoins(); updateOwned(); },
+          onTeaseEat: teaseEat,
+          onTeaseChew: careChewSound
         });
         App._view = view;
         App._current.view = view;
         view.enterPen();
+        try {
+          var teaseShelf = bindTeaseShelf(scene, canvas, view, "pen");
+          if (teaseShelf) stage.insertBefore(teaseShelf, ownedBox);
+        } catch (eTease) {}
         if (params.edit) setEditing(true);
         else updateOwned();
       } else {
@@ -3023,13 +4458,14 @@
         var badgeChildren = [];
         var aDef = null;
         try { aDef = F.Content && typeof F.Content.getCatalogById === "function" ? F.Content.getCatalogById(a.id) : null; } catch (eAd) { aDef = null; }
-        var aSprite = spriteAsset(itemSpriteKey(aDef || { id: a.id, kind: "animal", sprite: null }));
+        var aKeyState = animalSpriteKeyForState(aDef || { id: a.id, kind: "animal", sprite: null }, state);
+        var aSprite = spriteAsset(aKeyState);
         if (aSprite) {
           var badgeAsc = 1;
           try { badgeAsc = F.Farm && typeof F.Farm.animalDisplayScale === "function" ? F.Farm.animalDisplayScale(a.id) : 1; } catch (eBasc) { badgeAsc = 1; }
           badgeChildren.push(make("img", {
             cls: "farm-zone-badge-sprite",
-            attrs: { src: aSprite, alt: "", "aria-hidden": "true", "data-sprite": itemSpriteKey(aDef || { id: a.id, kind: "animal", sprite: null }) || "", style: "--asc:" + String(badgeAsc) }
+            attrs: { src: aSprite, alt: "", "aria-hidden": "true", "data-sprite": aKeyState || "", "data-stage": animalGrowthStage(a.id, state), style: "--asc:" + String(badgeAsc) }
           }));
         }
         badgeChildren.push(make("span", {
@@ -3039,7 +4475,7 @@
         animalsBox.appendChild(make("span", {
           cls: "farm-zone-badge farm-zone-badge--animal",
           testid: "zone-animal-" + a.id,
-          attrs: { "data-animal-id": a.id }
+          attrs: { "data-animal-id": a.id, "data-stage": animalGrowthStage(a.id, state) }
         }, badgeChildren));
       }
     } else {
@@ -3097,11 +4533,17 @@
           canvas: canvas,
           state: state,
           assets: window.FERMA_ASSETS || {},
-          onStateChange: function () { updateCoins(); }
+          onStateChange: function () { updateCoins(); },
+          onTeaseEat: teaseEat,
+          onTeaseChew: careChewSound
         });
         App._view = view;
         App._current.view = view;
         view.enterZone(zoneId);
+        try {
+          var teaseShelfZ = bindTeaseShelf(scene, canvas, view, zoneId);
+          if (teaseShelfZ) stage.insertBefore(teaseShelfZ, actions);
+        } catch (eTeaseZ) {}
       }
     } catch (err) {
       stage.appendChild(make("p", { cls: "app-error", text: "Не удалось показать зону. Обнови страницу." }));
@@ -3134,7 +4576,10 @@
       lastResult: null,
       pout: false,
       hint: "",
-      busy: false
+      busy: false,
+      eating: null,
+      grewActive: null,
+      lastFoodSel: null
     };
     App._careSuggestionLater = false;
     var overlay = make("div", { cls: "care-overlay", testid: "care-overlay" });
@@ -3155,8 +4600,18 @@
     return App._care;
   }
 
+  function careClearEatingTimers(cs) {
+    if (!cs || !cs.eating) return;
+    var timers = cs.eating.timers || [];
+    for (var i = 0; i < timers.length; i++) {
+      try { clearTimeout(timers[i]); } catch (e) {}
+    }
+    cs.eating.timers = [];
+  }
+
   function closeCare(later) {
     var state = App._state;
+    if (App._care) { careClearEatingTimers(App._care); careClearMiniTimers(App._care); }
     if (App._careOverlay && App._careOverlay.parentNode) App._careOverlay.parentNode.removeChild(App._careOverlay);
     App._careOverlay = null;
     App._carePanel = null;
@@ -3181,6 +4636,10 @@
     return animalId;
   }
 
+  function happyFeedClass(cs) {
+    return !!(cs && cs.lastResult && cs.lastResult.ok && !cs.lastResult.duplicate);
+  }
+
   function renderCare() {
     var state = App._state;
     var cs = App._care;
@@ -3197,6 +4656,7 @@
     var zoneName = zone ? zone.name : cs.zoneId;
     var rec = F.Care.getAnimal(state, cs.animalId);
     var info = F.Care.milestoneInfo(rec.feedings);
+    if (cs.eating) { careClearEatingTimers(cs); cs.eating = null; }
     clear(panel);
 
     // шапка
@@ -3217,6 +4677,38 @@
       on: { click: function () { closeCare(true); } }
     }));
     panel.appendChild(head);
+
+    // M11-C В7/В8: сцена питомца — текущая стадия (детёныш/взрослый), еда у морды, жевание, сытый прыжок.
+    var petStageRec = rec;
+    var petStageState = animalGrowthStage(cs.animalId, state);
+    var petStageVal = animalStageValue(cs.animalId, state);
+    var petStageKey = animalSpriteKeyForState({ id: cs.animalId, kind: "animal", sprite: null }, state);
+    var petStageImgSrc = spriteAsset(petStageKey);
+    var petStage = make("div", {
+      cls: "care-pet-stage",
+      testid: "care-pet-stage",
+      attrs: { "data-animal-id": cs.animalId, "data-stage": petStageState, "data-stage-value": String(petStageVal), "data-eating": "false" }
+    });
+    if (petStageImgSrc) {
+      petStage.appendChild(make("img", {
+        cls: "care-pet-sprite",
+        testid: "care-pet-sprite",
+        attrs: { src: petStageImgSrc, alt: "", "data-char": petStageKey || "", "data-stage": petStageState }
+      }));
+    } else {
+      petStage.appendChild(make("div", { cls: "care-pet-sprite care-pet-fallback", attrs: { "aria-hidden": "true" }, text: "🐾" }));
+    }
+    panel.appendChild(petStage);
+    if (cs.grewActive && cs.grewActive.animalId === cs.animalId) {
+      panel.appendChild(make("div", {
+        cls: "care-grew",
+        testid: "care-grew",
+        attrs: { "data-animal-id": cs.animalId, "data-grew": "true" }
+      }, [
+        make("span", { cls: "care-grow-stars", attrs: { "aria-hidden": "true" }, text: "✨" }),
+        make("span", { cls: "care-grow-text", text: cs.grewActive.text })
+      ]));
+    }
 
     // список животных зоны
     var listBox = make("div", { cls: "care-animal-list", testid: "care-animals" });
@@ -3371,7 +4863,12 @@
             click: function () {
               cs.foodSel = opt.id;
               cs.pout = idx !== 0;
-              cs.hint = idx !== 0 ? "Ой, не тот корм! Питомец фыркает — выбери любимое угощение." : "";
+              if (idx !== 0) {
+                cs.hint = CARE_POUT_HINT;
+                carePoutSound();
+              } else {
+                cs.hint = "";
+              }
               renderCare();
             }
           }
@@ -3392,7 +4889,8 @@
       on: {
         click: function () {
           if (cs.pout) {
-            cs.hint = "Ой, не тот корм! Питомец фыркает — выбери любимое угощение.";
+            cs.hint = CARE_POUT_HINT;
+            carePoutSound();
             renderCare();
             return;
           }
@@ -3409,7 +4907,8 @@
       on: {
         click: function () {
           if (cs.pout) {
-            cs.hint = "Ой, не тот корм! Питомец фыркает — выбери любимое угощение.";
+            cs.hint = CARE_POUT_HINT;
+            carePoutSound();
             renderCare();
             return;
           }
@@ -3437,7 +4936,11 @@
           attrs: { type: "button", "data-mech-id": m.id },
           on: { click: function () { startCareMechanic(m); } }
         }, [
-          make("span", { cls: "care-mech-icon", attrs: { "aria-hidden": "true" }, text: MECH_ICONS[m.id] || "•" }),
+          (function () {
+            var mk = MECH_SPRITES[m.id];
+            if (mk && spriteAsset(mk)) return miniSprite(mk, "care-mech-icon care-mech-icon-img", "care-mech-icon-" + m.id);
+            return make("span", { cls: "care-mech-icon", attrs: { "aria-hidden": "true" }, text: MECH_ICONS[m.id] || "•" });
+          })(),
           make("span", { cls: "care-mech-title", text: m.name }),
           make("span", { cls: "care-mech-desc", text: m.desc }),
           make("span", { cls: "care-mech-badge", text: MECH_BADGES[m.id] || (m.minigame ? "мини-игра" : "шаги") })
@@ -3452,7 +4955,7 @@
     var allList = make("ul", { cls: "care-all-list", testid: "care-all-list" });
     for (var li = 0; li < F.Care.CATALOG.length; li++) {
       var lm = F.Care.CATALOG[li];
-      allList.appendChild(make("li", { text: (MECH_ICONS[lm.id] || "•") + " " + lm.name + " — " + lm.desc }));
+      allList.appendChild(make("li", { text: lm.name + " — " + lm.desc }));
     }
     det.appendChild(allList);
     panel.appendChild(det);
@@ -3476,16 +4979,110 @@
     cs.pout = false;
     cs.hint = "";
     var rec = F.Care.getAnimal(state, cs.animalId);
+    if (cs.miniTimers) careClearMiniTimers(cs);
     if (m.id === "mini_pour_grain") {
-      cs.mini = { type: "grain", taps: 0, target: 5 + (rec.feedings % 4) };
+      cs.mini = { type: "grain", taps: 0, target: 5 + (rec.feedings % 4), eating: false, sweep: false };
     } else if (m.id === "mini_fetch_water") {
-      cs.mini = { type: "water", filled: 0, target: 1 + (rec.feedings % 3) };
+      cs.mini = { type: "water", filled: 0, target: 1 + (rec.feedings % 3), eating: false, rolling: false };
     } else if (m.id === "mini_pull_carrot") {
-      cs.mini = { type: "carrot", pulled: 0, target: 2 + (rec.feedings % 3) };
+      cs.mini = { type: "carrot", pulled: 0, target: 2 + (rec.feedings % 3), eating: false };
     } else {
-      cs.mini = { type: "step", step: 0, steps: Array.isArray(m.steps) && m.steps.length ? m.steps.slice() : ["Раз", "Два", "Готово"] };
+      cs.mini = { type: "step", step: 0, sack: null, eating: false, rolling: false, steps: Array.isArray(m.steps) && m.steps.length ? m.steps.slice() : ["Раз", "Два", "Готово"] };
     }
     renderCare();
+  }
+
+  // M11-C В10: живые мини-игры ухода — спрайты вместо эмодзи, анимации переноски/насыпания.
+  var MINI_SACK_LABELS = ["Зерно", "Овощи", "Сено"];
+
+  var MECH_SPRITES = {
+    tap_feed: "item/apple",
+    bring_feed: "prop/sack",
+    pour_water: "prop/bucket",
+    harvest: "item/carrot",
+    portion_trough: "pen/feeder",
+    mini_pour_grain: "item/grain",
+    mini_fetch_water: "prop/bucket",
+    mini_pull_carrot: "item/carrot"
+  };
+
+  function careClearMiniTimers(cs) {
+    if (!cs || !cs.miniTimers) return;
+    for (var i = 0; i < cs.miniTimers.length; i++) {
+      try { clearTimeout(cs.miniTimers[i]); } catch (e) {}
+    }
+    cs.miniTimers = [];
+  }
+
+  function miniSprite(key, cls, testid, extraAttrs) {
+    var src = spriteAsset(key);
+    var attrs = { "data-sprite": key };
+    if (extraAttrs) {
+      for (var k in extraAttrs) {
+        if (Object.prototype.hasOwnProperty.call(extraAttrs, k)) attrs[k] = extraAttrs[k];
+      }
+    }
+    if (!src) return make("div", { cls: cls + " mini-prop-fallback", testid: testid || null, attrs: { "aria-hidden": "true" } });
+    attrs.src = src;
+    attrs.alt = "";
+    attrs["aria-hidden"] = "true";
+    return make("img", { cls: cls, testid: testid || null, attrs: attrs });
+  }
+
+  // Животное в сцене мини-игры: спрайт текущей стадии (В8), следит за едой, в конце жуёт (В7).
+  function miniAnimalNode(cs, state) {
+    var stageName = animalGrowthStage(cs.animalId, state);
+    var key = animalSpriteKeyForState({ id: cs.animalId, kind: "animal", sprite: null }, state);
+    var eating = !!(cs.mini && cs.mini.eating);
+    var kids = [];
+    kids.push(miniSprite(key, "mini-animal-img" + (eating ? " is-chewing" : ""), "mini-animal-img", { "data-stage": stageName }));
+    if (eating) {
+      var foodKey = careFoodSpriteKey(cs.lastFoodSel || cs.foodSel);
+      kids.push(miniSprite(foodKey, "mini-animal-food", "mini-animal-food", { "data-food": foodKey }));
+    }
+    return make("div", {
+      cls: "mini-animal" + (eating ? " is-eating" : " is-watching"),
+      testid: "mini-animal",
+      attrs: { "data-stage": stageName, "data-animal-id": cs.animalId, "aria-hidden": "true" }
+    }, kids);
+  }
+
+  // Финал мини-игры: питомец жуёт прямо в сцене, затем кормление засчитывается.
+  // reduced motion — без паузы: сразу кормление.
+  // M11-C В11: «не тот корм» в уходе — реплика wrong_* из банка (ротация wrong_1→2→3)
+  // + фыркающий принюхивающийся Пират (sniff). Два sniff подряд не делаем: клипы 2,3–2,8 с,
+  // второй на 200 мс оборвал бы первый; «фыр-фыр» получается ротацией sniff_1/sniff_2 по повторам.
+  var CARE_POUT_HINT = "Ой, не тот корм! Питомец фыркает — выбери любимое угощение.";
+
+  function carePoutSound() {
+    var cyc = SITUATION_CYCLES.wrong;
+    App._carePoutCycle = (App._carePoutCycle || 0) + 1;
+    playVoiceSituation(cyc[(App._carePoutCycle - 1) % cyc.length]);
+    playDogCategory("sniff");
+  }
+
+  // M11-C В11: жевание в мини-играх и «дразнилке» — чавканье eat_1 из dog-банка.
+  function careChewSound() {
+    playDogCategory("eat");
+  }
+
+  function miniComplete(cs, mechId, flags) {
+    if (!cs || !cs.mini) return;
+    var state = App._state;
+    var reduced = !!(state && state.settings && state.settings.reducedMotion);
+    if (reduced) { doCareFeed(cs.animalId, mechId); return; }
+    cs.mini.eating = true;
+    careChewSound();
+    if (flags && flags.rolling) cs.mini.rolling = true;
+    renderCare();
+    var t = setTimeout(function () {
+      var cs2 = App._care;
+      if (!cs2 || !cs2.mini || !cs2.mini.eating) return;
+      cs2.mini.eating = false;
+      doCareFeed(cs2.animalId, mechId);
+    }, 1400);
+    if (!cs.miniTimers) cs.miniTimers = [];
+    cs.miniTimers.push(t);
   }
 
   function renderCareMini(panel, cs, state) {
@@ -3493,7 +5090,7 @@
     var mini = cs.mini;
     if (!m || !mini) { cs.mechId = null; cs.mini = null; renderCare(); return; }
     var kind = mini.type === "step" ? "tap" : mini.type;
-    var box = make("div", { cls: "care-mini care-mini--" + kind, testid: "care-mini", attrs: { "data-mech": m.id } });
+    var box = make("div", { cls: "care-mini care-mini--" + kind, testid: "care-mini", attrs: { "data-mech": m.id, "data-phase": mini.eating ? "eat" : "play" } });
     var head = make("div", { cls: "care-mini-head" });
     head.appendChild(make("h3", { cls: "care-mini-title", text: m.name }));
     head.appendChild(make("button", {
@@ -3501,11 +5098,11 @@
       testid: "care-mini-cancel",
       text: "К списку",
       attrs: { type: "button" },
-      on: { click: function () { cs.mechId = null; cs.mini = null; renderCare(); } }
+      on: { click: function () { careClearMiniTimers(cs); cs.mechId = null; cs.mini = null; renderCare(); } }
     }));
     box.appendChild(head);
     var hintText = "";
-    var stage = make("div", { cls: "care-mini-stage" });
+    var stage = make("div", { cls: "care-mini-stage care-mini-scene", testid: "care-mini-scene" });
     var controls = make("div", { cls: "care-mini-controls" });
 
     if (mini.type === "grain") {
@@ -3513,13 +5110,18 @@
       var taps = mini.taps;
       var grade = F.Care.miniPourGrainGrade(level, taps);
       hintText = grade.message;
-      var pile = make("div", { cls: "care-grain-pile" });
+      stage.appendChild(miniSprite("pen/feeder", "mini-trough", "mini-trough"));
+      var pile = make("div", { cls: "mini-grain-pile", testid: "care-grain-pile" });
       var shown = Math.min(taps, level + 2);
       for (var g = 0; g < shown; g++) {
-        pile.appendChild(make("span", { cls: "care-grain" + (g >= level ? " is-extra" : "") }));
+        var over = g >= level;
+        var fly = !over && g === taps - 1 && !mini.eating && !mini.sweep;
+        var cls = "mini-grain" + (over ? " is-spilled" : "") + (fly ? " is-flying" : "");
+        pile.appendChild(miniSprite("item/grain", cls, "mini-grain-" + g, { style: "--gi:" + g }));
       }
       stage.appendChild(pile);
-      stage.appendChild(make("div", { cls: "care-grain-mark", text: mini.taps + " / " + level }));
+      stage.appendChild(miniSprite("prop/scoop", "mini-scoop" + (mini.sweep ? " is-sweeping" : ""), "mini-scoop"));
+      stage.appendChild(miniAnimalNode(cs, state));
       controls.appendChild(make("button", {
         cls: "care-btn care-btn--primary",
         testid: "care-grain-tap",
@@ -3527,6 +5129,8 @@
         attrs: { type: "button" },
         on: {
           click: function () {
+            if (mini.eating) return;
+            mini.sweep = false;
             mini.taps++;
             renderCare();
           }
@@ -3540,7 +5144,9 @@
           attrs: { type: "button" },
           on: {
             click: function () {
+              if (mini.eating) return;
               mini.taps = level;
+              mini.sweep = true;
               renderCare();
             }
           }
@@ -3553,8 +5159,8 @@
           attrs: { type: "button" },
           on: {
             click: function () {
-              if (mini.taps !== level) return;
-              doCareFeed(cs.animalId, "mini_pour_grain");
+              if (mini.taps !== level || mini.eating) return;
+              miniComplete(cs, "mini_pour_grain");
             }
           }
         }));
@@ -3562,22 +5168,23 @@
     } else if (mini.type === "water") {
       var wres = F.Care.miniFetchWater(mini.filled, mini.target);
       hintText = wres.message;
-      var buckets = make("div", { cls: "care-buckets" });
-      for (var b = 0; b < mini.target; b++) {
-        buckets.appendChild(make("div", { cls: "care-bucket" + (b < mini.filled ? " is-full" : "") }, [
-          make("span", { cls: "care-bucket__label", text: "Ведро " + (b + 1) })
-        ]));
-      }
-      stage.appendChild(buckets);
+      var bw = make("div", { cls: "mini-bucket-wrap" + (mini.rolling ? " is-rolling" : ""), testid: "mini-bucket-wrap" });
+      bw.appendChild(miniSprite("prop/bucket", "mini-bucket", "mini-bucket"));
+      var lvl = Math.max(0, Math.min(1, mini.filled / Math.max(1, mini.target)));
+      bw.appendChild(make("span", { cls: "mini-bucket-water", attrs: { style: "height:" + Math.round(lvl * 70) + "%", "data-level": String(mini.filled) } }));
+      stage.appendChild(bw);
+      stage.appendChild(miniSprite("pen/drinker", "mini-drinker", "mini-drinker"));
+      stage.appendChild(miniAnimalNode(cs, state));
       controls.appendChild(make("button", {
         cls: "care-btn care-btn--primary",
         testid: "care-water-tap",
-        text: "Налить воду",
+        text: mini.rolling ? "Несём к поилке…" : "Налить воду",
         attrs: { type: "button" },
         on: {
           click: function () {
+            if (mini.rolling || mini.eating) return;
             mini.filled++;
-            if (mini.filled >= mini.target) doCareFeed(cs.animalId, "mini_fetch_water");
+            if (mini.filled >= mini.target) miniComplete(cs, "mini_fetch_water", { rolling: true });
             else renderCare();
           }
         }
@@ -3585,36 +5192,89 @@
     } else if (mini.type === "carrot") {
       var cres = F.Care.miniPullCarrot(mini.pulled, mini.target);
       hintText = cres.message;
+      var bed = make("div", { cls: "mini-bed", testid: "mini-bed" });
       var rowBox = make("div", { cls: "care-carrot-row" });
       var totalCarrots = Math.max(mini.target, 4);
       for (var c = 0; c < totalCarrots; c++) {
         (function (idx) {
           var pulled = idx < mini.pulled;
+          var just = pulled && idx === mini.pulled - 1 && !mini.eating;
           rowBox.appendChild(make("button", {
-            cls: "care-carrot" + (pulled ? " is-pulled" : ""),
+            cls: "care-carrot" + (pulled ? " is-pulled" : "") + (just ? " is-just" : ""),
             testid: "care-carrot-" + idx,
-            attrs: { type: "button", disabled: pulled ? "disabled" : null },
+            attrs: { type: "button", disabled: pulled ? "disabled" : null, "aria-label": "Морковка " + (idx + 1) },
             on: {
               click: function () {
-                if (pulled) return;
+                if (pulled || mini.eating) return;
                 mini.pulled++;
-                if (mini.pulled >= mini.target) doCareFeed(cs.animalId, "mini_pull_carrot");
+                if (mini.pulled >= mini.target) miniComplete(cs, "mini_pull_carrot");
                 else renderCare();
               }
             }
           }, [
-            make("span", { cls: "care-carrot__top", attrs: { "aria-hidden": "true" }, text: "🥕" }),
-            make("span", { text: "Морковка " + (idx + 1) })
+            miniSprite("item/carrot", "mini-carrot-img", "mini-carrot-img-" + idx)
           ]));
         })(c);
       }
-      stage.appendChild(rowBox);
-      stage.appendChild(make("div", { cls: "care-basket", testid: "care-carrot-basket", text: "Корзинка: " + mini.pulled + " из " + mini.target }));
+      bed.appendChild(rowBox);
+      stage.appendChild(bed);
+      var basket = make("div", { cls: "mini-basket-wrap", testid: "care-carrot-basket-wrap" });
+      basket.appendChild(miniSprite("prop/basket", "mini-basket", "mini-basket"));
+      var inBasket = Math.min(mini.pulled, 6);
+      for (var bi = 0; bi < inBasket; bi++) {
+        basket.appendChild(miniSprite("item/carrot", "mini-basket-carrot", null, { style: "--bi:" + bi }));
+      }
+      basket.appendChild(make("span", { cls: "care-basket", testid: "care-carrot-basket", text: "Корзинка: " + mini.pulled + " из " + mini.target }));
+      stage.appendChild(basket);
+      stage.appendChild(miniAnimalNode(cs, state));
     } else {
       var step = mini.step;
       var steps = mini.steps;
       var stepIdx = Math.min(step, steps.length - 1);
+      var isBring = m.id === "bring_feed";
       hintText = steps[stepIdx];
+      if (isBring) {
+        stage.appendChild(miniSprite("prop/barn", "mini-barn", "mini-barn"));
+        if (step === 0 && !mini.eating) {
+          var sackRow = make("div", { cls: "mini-sack-row", testid: "mini-sack-row" });
+          for (var s = 0; s < MINI_SACK_LABELS.length; s++) {
+            (function (idx) {
+              sackRow.appendChild(make("button", {
+                cls: "mini-sack-btn", testid: "mini-sack-" + idx,
+                attrs: { type: "button", "aria-label": "Мешок: " + MINI_SACK_LABELS[idx] }
+              }, [
+                miniSprite("prop/sack", "mini-sack-img", "mini-sack-img-" + idx),
+                make("span", { cls: "mini-sack-name", text: MINI_SACK_LABELS[idx] })
+              ]));
+            })(s);
+          }
+          stage.appendChild(sackRow);
+          sackRow.addEventListener("click", function (ev) {
+            var btn = ev.target && ev.target.closest ? ev.target.closest(".mini-sack-btn") : null;
+            if (!btn || mini.step !== 0 || mini.eating) return;
+            var sid = Number(btn.getAttribute("data-testid").replace("mini-sack-", ""));
+            mini.sack = isFinite(sid) ? sid : 0;
+            mini.step = 1;
+            renderCare();
+          });
+        } else {
+          stage.appendChild(miniSprite("prop/sack", "mini-sack-img is-carrying" + (step >= 2 ? " is-poured" : ""), "mini-carried-sack"));
+        }
+        stage.appendChild(miniSprite("pen/feeder", "mini-trough" + (step >= 2 ? " is-filling" : ""), "mini-trough"));
+        if (step >= 2 && !mini.eating) {
+          var pour = make("div", { cls: "mini-pour", testid: "mini-pour", attrs: { "aria-hidden": "true" } });
+          for (var pg = 0; pg < 5; pg++) pour.appendChild(miniSprite("item/grain", "mini-pour-grain", null, { style: "--pg:" + pg }));
+          stage.appendChild(pour);
+        }
+      } else {
+        var propKeys = m.id === "pour_water" ? ["prop/bucket", "pen/drinker"] :
+          m.id === "harvest" ? ["item/carrot", "prop/basket"] :
+          m.id === "portion_trough" ? ["pen/feeder", "item/grain"] : ["prop/sack", "pen/feeder"];
+        for (var pk = 0; pk < propKeys.length; pk++) {
+          stage.appendChild(miniSprite(propKeys[pk], "mini-step-prop", "mini-step-prop-" + pk));
+        }
+      }
+      stage.appendChild(miniAnimalNode(cs, state));
       stage.appendChild(make("p", { cls: "care-step-info", testid: "care-step-info", text: "Шаг " + (stepIdx + 1) + " из " + steps.length + ": " + steps[stepIdx] }));
       controls.appendChild(make("button", {
         cls: "care-btn care-btn--primary",
@@ -3623,8 +5283,10 @@
         attrs: { type: "button" },
         on: {
           click: function () {
+            if (mini.eating) return;
+            if (isBring && mini.step === 0 && mini.sack == null) mini.sack = 0;
             mini.step++;
-            if (mini.step >= steps.length) doCareFeed(cs.animalId, cs.mechId);
+            if (mini.step >= steps.length) miniComplete(cs, cs.mechId);
             else renderCare();
           }
         }
@@ -3636,6 +5298,39 @@
     box.appendChild(controls);
     panel.appendChild(box);
   }
+
+  App._debugMiniState = function () {
+    var cs = App._care;
+    if (!cs || !cs.mini) return null;
+    var box = App._carePanel ? App._carePanel.querySelector('[data-testid="care-mini"]') : null;
+    var animal = box ? box.querySelector('[data-testid="mini-animal"]') : null;
+    return {
+      type: cs.mini.type,
+      mechId: cs.mechId,
+      target: cs.mini.target || 0,
+      step: cs.mini.step || 0,
+      sack: cs.mini.sack == null ? null : cs.mini.sack,
+      taps: cs.mini.taps || 0,
+      filled: cs.mini.filled || 0,
+      pulled: cs.mini.pulled || 0,
+      eating: !!cs.mini.eating,
+      rolling: !!cs.mini.rolling,
+      sweep: !!cs.mini.sweep,
+      animalStage: animal ? animal.getAttribute("data-stage") : null,
+      imgs: box ? box.querySelectorAll("img").length : 0,
+      phase: box ? box.getAttribute("data-phase") : null
+    };
+  };
+
+  App._debugFinishMiniEat = function () {
+    var cs = App._care;
+    if (!cs || !cs.mini) return null;
+    careClearMiniTimers(cs);
+    var mid = cs.mechId;
+    cs.mini.eating = false;
+    cs.mini.rolling = false;
+    return doCareFeed(cs.animalId, mid);
+  };
 
   function doCareFeed(animalId, mechId) {
     var state = App._state;
@@ -3676,16 +5371,142 @@
       } else {
         playSituationAudio("feeding_2");
       }
+      if (cs) {
+        cs.lastFoodSel = cs.foodSel;
+        if (res.grew) {
+          var shortName = animalShortPetName(animalId);
+          var growText = res.stage === 1 ? shortName + " подросла!" : shortName + " выросла!";
+          cs.grewActive = { animalId: animalId, name: shortName, text: growText };
+        } else {
+          cs.grewActive = null;
+        }
+      }
     }
     if (cs) cs.busy = false;
     updateCoins();
     renderCare();
+    if (cs && res && res.ok) {
+      try { startCareEating(cs, res); } catch (eEat) {}
+    }
     return res;
   }
+
+  // M11-C В7: анимация «животное ест» — еда у морды, 3 цикла жевания, затем еда исчезает и питомец радуется.
+  // В reduced motion — без анимаций: сразу сытое состояние.
+  function startCareEating(cs, res) {
+    if (!cs || !App._carePanel) return;
+    var stage = App._carePanel.querySelector('[data-testid="care-pet-stage"]');
+    if (!stage) return;
+    var reduced = !!(App._state && App._state.settings && App._state.settings.reducedMotion);
+    var foodKey = careFoodSpriteKey(cs.lastFoodSel || cs.foodSel);
+    var foodSrc = spriteAsset(foodKey);
+    cs.eating = { active: true, animalId: cs.animalId, foodKey: foodKey, phase: "chew", timers: [] };
+    if (reduced) {
+      cs.eating.phase = "fed";
+      cs.eating.active = false;
+      try {
+        stage.classList.remove("is-eating");
+        stage.classList.add("is-fed", "is-happy");
+        stage.setAttribute("data-eating", "false");
+        stage.setAttribute("data-fed", "true");
+      } catch (eR) {}
+      return;
+    }
+    try {
+      stage.classList.add("is-eating");
+      stage.setAttribute("data-eating", "true");
+      if (foodSrc) {
+        stage.appendChild(make("img", {
+          cls: "care-food-sprite",
+          testid: "care-food-sprite",
+          attrs: { src: foodSrc, alt: "", "aria-hidden": "true", "data-food": foodKey }
+        }));
+      }
+      var t1 = setTimeout(function () {
+        if (!cs.eating) return;
+        cs.eating.phase = "fed";
+        try {
+          stage.classList.remove("is-eating");
+          stage.classList.add("is-happy", "is-fed");
+          stage.setAttribute("data-eating", "false");
+          stage.setAttribute("data-fed", "true");
+          var f = stage.querySelector(".care-food-sprite");
+          if (f && f.parentNode) f.parentNode.removeChild(f);
+        } catch (e1) {}
+      }, 1250);
+      var t2 = setTimeout(function () {
+        if (cs.eating) { cs.eating.active = false; cs.eating.phase = "done"; }
+      }, 1800);
+      cs.eating.timers = [t1, t2];
+    } catch (eS) {}
+  }
+
+  App._debugCareEating = function () {
+    var cs = App._care;
+    var stage = App._carePanel ? App._carePanel.querySelector('[data-testid="care-pet-stage"]') : null;
+    return {
+      active: !!(cs && cs.eating && cs.eating.active),
+      phase: cs && cs.eating ? cs.eating.phase : null,
+      food: cs && cs.eating ? cs.eating.foodKey : null,
+      stageClass: stage ? String(stage.className || "") : "",
+      hasFood: !!(stage && stage.querySelector(".care-food-sprite")),
+      eatingAttr: stage ? stage.getAttribute("data-eating") : null,
+      fedAttr: stage ? stage.getAttribute("data-fed") : null
+    };
+  };
+
+  App._debugFinishEating = function () {
+    var cs = App._care;
+    if (!cs || !cs.eating) return App._debugCareEating();
+    careClearEatingTimers(cs);
+    cs.eating.phase = "done";
+    cs.eating.active = false;
+    var stage = App._carePanel ? App._carePanel.querySelector('[data-testid="care-pet-stage"]') : null;
+    if (stage) {
+      try {
+        stage.classList.remove("is-eating");
+        stage.classList.add("is-happy", "is-fed");
+        stage.setAttribute("data-eating", "false");
+        stage.setAttribute("data-fed", "true");
+        var f = stage.querySelector(".care-food-sprite");
+        if (f && f.parentNode) f.parentNode.removeChild(f);
+      } catch (e) {}
+    }
+    return App._debugCareEating();
+  };
 
   App.openCare = function (zoneId) { return openCare(zoneId); };
   App.closeCare = function (later) { closeCare(!!later); };
   App.renderZoneForTest = function (zoneId) { App.showScreen("zone", { zoneId: zoneId }); };
+
+  // M11-C В9: отладочные хуки «дразнилки»
+  App._debugTeaseState = function () {
+    var v = App._view;
+    return v && typeof v.getTeaseState === "function" ? v.getTeaseState() : null;
+  };
+  App._debugPlaceTease = function (x, y, itemId, opts) {
+    var v = App._view;
+    var state = App._state;
+    if (!v || typeof v.placeTeaseFood !== "function" || !state) return null;
+    var ds = null;
+    try { ds = v.getDebugState(); } catch (e) {}
+    var zid = ds && ds.zoneId ? ds.zoneId : "pen";
+    var o = { itemId: String(itemId), foodKey: "item/" + String(itemId), x: x, y: y };
+    if (opts && opts.animalInstanceId) o.animalInstanceId = opts.animalInstanceId;
+    else {
+      var ids = teaseAnimalIdsForTreat(state, zid, String(itemId));
+      if (ids.length) o.animalIds = ids;
+    }
+    return v.placeTeaseFood(o);
+  };
+  App._debugStepTease = function (dt) {
+    var v = App._view;
+    return v && typeof v.stepTease === "function" ? v.stepTease(dt) : null;
+  };
+  App._debugFinishTease = function () {
+    var v = App._view;
+    return v && typeof v.finishTease === "function" ? v.finishTease() : null;
+  };
 
   // ============================================================
   // Экран: магазин M2 (104 товара + витрина призов)
@@ -3721,6 +5542,16 @@
       try { if (F.Farm && F.Farm.Placement) F.Farm.Placement.sync(state); } catch (e3) {}
     }
     try { F.Storage.save(state); } catch (e4) {}
+    // M11-C В8 (уточнение): первое животное вида покупается Малышом (stage=0), кормления растят по стадиям care.
+    if (item.kind === "animal" && careReady()) {
+      try {
+        F.Care.ensure(state);
+        if (before === 0 || !state.care || !state.care[item.id]) {
+          state.care[item.id] = { feedings: 0, stage: 0, cards: 0, accessory: null, lastFedAt: 0 };
+        }
+      } catch (eBaby) {}
+    }
+    try { F.Storage.save(state); } catch (e5) {}
     res.firstNewAnimal = item.kind === "animal" && before === 0;
     res.duration = res.firstNewAnimal ? 2400 : 1200;
     return res;
@@ -3834,7 +5665,7 @@
       var src = spriteAsset(key);
       if (src) {
         var imgCls = "shop-thumb" + (available ? "" : " is-silhouette");
-        var imgAttrs = { src: src, alt: "", "aria-hidden": "true", "data-sprite": key || "" };
+        var imgAttrs = { src: src, alt: "", "aria-hidden": "true", "data-sprite": key || "", "data-stage": "adult" };
         var sc = 1;
         try { sc = F.Farm && typeof F.Farm.animalDisplayScale === "function" ? F.Farm.animalDisplayScale(item.id) : 1; } catch (eSc) { sc = 1; }
         imgAttrs.style = "--asc:" + String(sc);
@@ -5084,6 +6915,7 @@
         else App._streak = 0;
         try { appendStreakStrip(mountBox, App._streak); } catch (eStrip) {}
         try { maybePiratOnAnswer(); } catch (ePirat) {}
+        try { maybeGerasimOnAnswer({ milestone: !!(App._pendingLevelScene || (out && out.sectionCompleted)) }); } catch (eGer) {}
         var ccycle = SITUATION_CYCLES.correct;
         var csit = ccycle[App._correctCycle % ccycle.length];
         App._correctCycle++;
@@ -5301,17 +7133,18 @@
       try { n = F.Economy.ownedCount(state, it.id); } catch (e0) { n = 0; }
       if (n <= 0) continue;
       animalsCount++;
+      var albumStage = animalGrowthStage(it.id, state);
       var card = make("article", {
         cls: "album-card album-animal " + rarityClass(it.rarity),
         testid: "album-animal-" + it.id,
-        attrs: { "data-item-id": it.id, "data-owned": String(n), "data-limit": String(it.limit || 1) }
+        attrs: { "data-item-id": it.id, "data-owned": String(n), "data-limit": String(it.limit || 1), "data-stage": albumStage }
       });
       var topRow = make("div", { cls: "album-animal-top" });
       var infoCol = make("div", { cls: "album-animal-info" });
-      var albumKey = itemSpriteKey(it);
+      var albumKey = animalSpriteKeyForState(it, state);
       var src = spriteAsset(albumKey);
       if (src) {
-        var albAttrs = { src: src, alt: "", "data-sprite": albumKey || "" };
+        var albAttrs = { src: src, alt: "", "data-sprite": albumKey || "", "data-stage": albumStage };
         var asc = 1;
         try { asc = F.Farm && typeof F.Farm.animalDisplayScale === "function" ? F.Farm.animalDisplayScale(it.id) : 1; } catch (eAsc) { asc = 1; }
         albAttrs.style = "--asc:" + String(asc);
@@ -5329,7 +7162,7 @@
         var stageText = F.Care.stageName(rec.stage);
         var stageRow = make("div", { cls: "album-care-row" });
         stageRow.appendChild(make("span", {
-          cls: "care-stage" + (rec.stage === 1 ? " care-stage--teen" : (rec.stage === 2 ? " care-stage--adult" : "")),
+          cls: "care-stage" + (rec.stage === 1 ? " care-stage--teen" : (rec.stage === 2 ? " care-stage--adult" : " care-stage--baby")),
           testid: "album-animal-stage-" + it.id,
           text: "Стадия: " + stageText
         }));
@@ -5577,6 +7410,33 @@
 
     toggleRow("sound", "set-sound", "Звуки фермы и Пирата", "Мягкие сигналы, лай и сопение Пирата");
     toggleRow("voice", "set-voice", "Голос Герасима", "Реплики и похвала голосом Герасима");
+
+    // M11-C В12: полноэкранный режим — не настройка-флаг (браузер требует жест),
+    // а кнопка-действие; состояние подписываем по факту фулскрина
+    (function () {
+      var row = make("div", { cls: "settings-row" });
+      row.appendChild(make("div", { cls: "settings-info" }, [
+        make("div", { cls: "settings-name", text: "На весь экран" }),
+        make("div", { cls: "settings-note", text: "Браузерные панели прячутся; выход — Esc или кнопка снова" })
+      ]));
+      var fsBtn = make("button", {
+        cls: "app-btn app-btn-soft",
+        testid: "settings-fullscreen",
+        text: isGameFullscreen() ? "Обычный экран" : "На весь экран",
+        attrs: { type: "button" },
+        on: {
+          click: function () {
+            if (isGameFullscreen()) exitGameFullscreen();
+            else requestGameFullscreen();
+            setTimeout(function () {
+              try { fsBtn.textContent = isGameFullscreen() ? "Обычный экран" : "На весь экран"; } catch (e) {}
+            }, 300);
+          }
+        }
+      });
+      row.appendChild(fsBtn);
+      list.appendChild(row);
+    })();
     toggleRow("reducedMotion", "set-motion", "Меньше движения", "Животные стоят на месте, анимации короче");
     toggleRow("noDanger", "set-danger", "Без опасностей", "Спокойный режим без пугающих сцен");
 
@@ -5813,10 +7673,97 @@
     if (coinPhys && coinPhys.items) {
       for (var i = 0; i < coinPhys.items.length; i++) {
         var it = coinPhys.items[i];
-        list.push({ key: it.key, coinId: it.coinId, x: it.x, y: it.y, r: it.r });
+        list.push({ key: it.key, coinId: it.coinId, x: it.x, y: it.y, r: it.r, nominal: coinNominalOf(it), vx: it.vx, vy: it.vy, noDrift: !!it.noDrift });
       }
     }
     return { active: !!(coinPhys && coinPhys.running), coins: list };
+  };
+
+  App._debugGravityPair = function (opts) {
+    opts = opts || {};
+    var info = coinGravityPair(
+      Number(opts.x1) || 0, Number(opts.y1) || 0, Number(opts.r1) || 24, Number(opts.m1) || 1,
+      Number(opts.x2) || 0, Number(opts.y2) || 0, Number(opts.r2) || 24, Number(opts.m2) || 1
+    );
+    return info;
+  };
+
+  App._debugGravityConstants = function () {
+    return {
+      G: COIN_GRAVITY_G,
+      rangeMult: COIN_GRAVITY_RANGE_MULT,
+      maxAccel: COIN_GRAVITY_MAX_ACCEL,
+      damping: COIN_GRAVITY_DAMPING,
+      minDistFactor: COIN_GRAVITY_MIN_DIST_FACTOR,
+      inertiaExp: COIN_MASS_INERTIA_EXP,
+      restitution: COIN_SEPARATION_RESTITUTION,
+      nudge: COIN_SEPARATION_NUDGE
+    };
+  };
+
+  App._debugPlaceCoin = function (idOrKey, x, y, opts) {
+    if (!coinPhys || !coinPhys.items) return false;
+    opts = opts || {};
+    for (var i = 0; i < coinPhys.items.length; i++) {
+      var it = coinPhys.items[i];
+      if (!it) continue;
+      if (it.coinId === idOrKey || it.key === idOrKey) {
+        it.x = Number(x);
+        it.y = Number(y);
+        it.vx = typeof opts.vx === "number" ? opts.vx : 0;
+        it.vy = typeof opts.vy === "number" ? opts.vy : 0;
+        if (opts.noDrift) it.noDrift = true;
+        if (it.node && it.node.style) {
+          it.node.style.left = it.x.toFixed(1) + "px";
+          it.node.style.top = it.y.toFixed(1) + "px";
+        }
+        return true;
+      }
+    }
+    return false;
+  };
+
+  App._debugPlaceRain = function (index, x, y, opts) {
+    var rain = coinRain;
+    if (!rain || !rain.active || !rain.items || !rain.items.length) return false;
+    opts = opts || {};
+    var idx = Math.max(0, Math.min(rain.items.length - 1, Math.floor(Number(index) || 0)));
+    var it = rain.items[idx];
+    if (!it || it.collected) return false;
+    it.x = Number(x);
+    it.y = Number(y);
+    it.vx = typeof opts.vx === "number" ? opts.vx : 0;
+    it.vy = typeof opts.vy === "number" ? opts.vy : 0;
+    if (opts.noDrift) it.noDrift = true;
+    if (it.node && it.node.style) {
+      it.node.style.left = it.x.toFixed(1) + "px";
+      it.node.style.top = it.y.toFixed(1) + "px";
+    }
+    return true;
+  };
+
+  App._debugStepRain = function (dt, steps) {
+    var n = Math.max(1, Math.floor(Number(steps) || 1));
+    var step = Number(dt) > 0 ? Number(dt) : 0.05;
+    var merged = false;
+    var rain = coinRain;
+    if (!rain) return rainDebugState();
+    for (var i = 0; i < n; i++) {
+      var before = rain.items ? rain.items.length : 0;
+      try { stepRainPhysics(rain, step); } catch (e) {}
+      if (coinRain !== rain) break;
+      if (rain.items && rain.items.length < before) merged = true;
+    }
+    var out = rainDebugState();
+    out.merged = merged;
+    return out;
+  };
+
+  App._debugPausePhysics = function () {
+    try { stopCoinPhysics(); } catch (e) {}
+    try { if (coinRain) stopRainPhysics(coinRain); } catch (e2) {}
+    try { applyCoinPositions(); } catch (e3) {}
+    return true;
   };
 
   App._debugStepCoins = function (dt, steps) {
@@ -5853,6 +7800,41 @@
     };
   };
 
+  // M11-C В5: debug-хук строки-примера — состояние | 'show' a,b,c,x,y | 'expire' (завершить все)
+  App._debugCoinFormula = function (mode, a, b, c, x, y) {
+    if (mode === "show" || mode === "add") {
+      var va = typeof a === "number" ? a : 1;
+      var vb = typeof b === "number" ? b : 1;
+      var vc = typeof c === "number" ? c : (va + vb);
+      var vp = viewportSize();
+      var entry = showCoinFormula(va, vb, vc, typeof x === "number" ? x : vp.w / 2, typeof y === "number" ? y : vp.h / 2);
+      var st = coinFormulaState();
+      st.shown = entry ? { id: entry.id, text: entry.text, x: entry.x, y: entry.y } : null;
+      return st;
+    }
+    if (mode === "expire" || mode === "finish" || mode === "clear") {
+      clearCoinFormulas();
+      return coinFormulaState();
+    }
+    if (mode === "state") return coinFormulaState();
+    return coinFormulaState();
+  };
+
+  App._debugCoinDragState = function () {
+    var d = coinDrag;
+    return {
+      active: !!d,
+      dragging: !!(d && d.dragging),
+      held: !!(d && d.item && d.item.held),
+      kind: d ? d.kind : null,
+      coinId: d && d.info ? (d.info.coinId || null) : null,
+      target: d && d.target ? d.target.coinId || null : null,
+      overCounter: !!(d && d.overCounter),
+      counterHighlight: !!(coinCounterHighlightEl && coinCounterHighlightEl.classList && coinCounterHighlightEl.classList.contains("is-coin-drop-target")),
+      formulas: coinFormulaState()
+    };
+  };
+
   // M9-3: debug-хук Пирата — 'run' | 'peek' | 'clear' | 'tick' | состояние
   App._debugPirat = function (mode) {
     if (mode === "clear" || mode === "off") {
@@ -5883,6 +7865,7 @@
       nextAt: App._piratNextAt || 0,
       lastAnswer: App._piratLastAnswer,
       activeTimer: !!App._piratTimer,
+      duration: layer ? Number(layer.getAttribute("data-duration") || 0) : 0,
       roll: null
     };
     if (layer) {
@@ -5903,6 +7886,63 @@
 
   App._debugPiratRoll = function (seedKey) {
     return piratRoll(seedKey);
+  };
+
+  // M11-C В4: debug-хуки камео Герасима — 'show'/'peek'/'side' | 'clear' | 'tick' | состояние
+  App._debugGerasim = function (kind) {
+    if (kind === "clear" || kind === "off") {
+      removeGerasimLayer();
+      return App._debugGerasimState();
+    }
+    if (kind === "tick") {
+      maybeGerasimOnAnswer();
+      return App._debugGerasimState();
+    }
+    if (kind === "side") {
+      showGerasim("side");
+      return App._debugGerasimState();
+    }
+    if (kind === "peek" || kind === "show" || kind === undefined) {
+      showGerasim("peek");
+      return App._debugGerasimState();
+    }
+    return App._debugGerasimState();
+  };
+
+  App._debugGerasimState = function () {
+    var layer = App._gerasimLayer;
+    var out = {
+      present: !!(layer && layer.parentNode),
+      mode: layer ? layer.getAttribute("data-mode") : null,
+      char: null,
+      phrase: layer ? layer.getAttribute("data-sound") : (App._gerasimPhrase || null),
+      phraseText: App._gerasimPhraseText || null,
+      reduced: layer ? layer.getAttribute("data-reduced") === "true" : false,
+      shows: App._gerasimShows || 0,
+      answers: App._gerasimAnswers || 0,
+      nextAt: App._gerasimNextAt || 0,
+      lastAnswer: App._gerasimLastAnswer,
+      skips: App._gerasimSkips || 0,
+      activeTimer: !!App._gerasimTimer,
+      duration: layer ? Number(layer.getAttribute("data-duration") || 0) : 0,
+      liveLastAnswer: liveLast()
+    };
+    if (layer) {
+      var im = layer.querySelector(".app-gerasim-sprite");
+      if (im) out.char = im.getAttribute("data-char");
+    }
+    return out;
+  };
+
+  App._debugGerasimSet = function (opts) {
+    opts = opts || {};
+    if (typeof opts.answers === "number") App._gerasimAnswers = opts.answers;
+    if (typeof opts.nextAt === "number") App._gerasimNextAt = opts.nextAt;
+    if (typeof opts.shows === "number") App._gerasimShows = opts.shows;
+    if (typeof opts.lastAnswer === "number") App._gerasimLastAnswer = opts.lastAnswer;
+    if (typeof opts.skips === "number") App._gerasimSkips = opts.skips;
+    if (typeof opts.liveLast === "number") App._liveLastAnswer = opts.liveLast;
+    return App._debugGerasimState();
   };
 
   F.App = App;

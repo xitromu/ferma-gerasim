@@ -155,6 +155,19 @@
   Fun.poolForSection = poolForSection;
   Fun.THEME_RULES = THEME_RULES;
 
+  // M11-C В13: зеркальные маскоты — вид (последний сегмент ключа спрайта) и разрешён ли тап
+  Fun.mascotSpecies = function (charKey) {
+    var s = String(charKey || "");
+    var i = s.indexOf("/");
+    return i >= 0 ? s.slice(i + 1) : s;
+  };
+  Fun.mascotFlippable = function (charKey) {
+    var s = String(charKey || "");
+    if (!s) return false;
+    if (s.indexOf("pirat") !== -1) return false; // Пират бегает по сценарию — не зеркалится
+    return true;
+  };
+
   Fun.assetSrc = function (key) {
     try {
       if (key && window.FERMA_ASSETS && typeof window.FERMA_ASSETS[key] === "string") return window.FERMA_ASSETS[key];

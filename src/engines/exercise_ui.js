@@ -84,6 +84,27 @@
       if (mascotSrc) mascot.setAttribute("src", mascotSrc);
       try { mascot.style.setProperty("--fg-accent", String(theme.accent || "#f4a261")); } catch (eAcc) {}
       mascotWrap.appendChild(mascot);
+      // M11-C В13: тап по декоративному маскоту зеркалит его (по виду животного, не по экземпляру)
+      var species = (F.Fun && typeof F.Fun.mascotSpecies === "function") ? F.Fun.mascotSpecies(theme.mascot) : "";
+      var flippable = species && F.Fun && typeof F.Fun.mascotFlippable === "function" && F.Fun.mascotFlippable(theme.mascot);
+      if (flippable) {
+        mascotWrap.classList.add("fg-mascot-tappable");
+        mascotWrap.setAttribute("data-testid", "fg-mascot");
+        mascotWrap.setAttribute("data-species", species);
+        var applyFacing = function (f) {
+          if (f !== "left" && f !== "right") f = "right";
+          mascotWrap.setAttribute("data-facing", f);
+          mascot.setAttribute("data-facing", f);
+          if (f === "left") mascotWrap.classList.add("is-flipped");
+          else mascotWrap.classList.remove("is-flipped");
+        };
+        applyFacing((F.App && typeof F.App.getMascotFacing === "function") ? F.App.getMascotFacing(species) : "right");
+        mascotWrap.addEventListener("click", function (ev) {
+          try { ev.preventDefault(); } catch (ePre) {}
+          if (!F.App || typeof F.App.toggleMascotFacing !== "function") return;
+          applyFacing(F.App.toggleMascotFacing(species));
+        });
+      }
     }
 
     var header = el("div", "fg-ex-header");

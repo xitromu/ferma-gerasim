@@ -3069,3 +3069,22 @@
   font-size: clamp(11px, 3vw, 14px);
   line-height: 1.05;
 }
+
+/* ---------- M11-C В13: тап по маскоту — зеркальный разворот ---------- */
+
+.fg-mascot-wrap.fg-mascot-tappable {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.fg-mascot-wrap {
+  transition: transform 0.3s ease-in-out;
+}
+
+.fg-mascot-wrap.is-flipped {
+  transform: scaleX(-1);
+}
+
+.reduced-motion .fg-mascot-wrap {
+  transition: none;
+}

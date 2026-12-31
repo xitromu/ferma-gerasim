@@ -611,6 +611,12 @@
       var host = makeHost();
       try {
         var st = baseState({ owned: { chick: 1, hen: 1, rooster: 1 } });
+        // M11-C В8 (уточнение): спрайты по стадии движка; птицы «старого сейва» — взрослые
+        st.care = {
+          chick: { feedings: 6, stage: 2, cards: 2, accessory: null, lastFedAt: 0 },
+          hen: { feedings: 6, stage: 2, cards: 2, accessory: null, lastFedAt: 0 },
+          rooster: { feedings: 6, stage: 2, cards: 2, accessory: null, lastFedAt: 0 }
+        };
         F.App.init({ root: host, state: st });
         // Альбом
         F.App.showScreen("album");
@@ -661,13 +667,13 @@
     return "";
   }
 
-  test("M11-B Б12: версия 1.2.0 — единый источник в build.py, видна в меню и настройках, связана с CACHE_VERSION", function () {
+  test("M11-B Б12: версия 1.2.1 — единый источник в build.py, видна в меню и настройках, связана с CACHE_VERSION", function () {
     var buildSrc = readLocalText("../tools/build.py");
     assert(buildSrc.length > 100, "tools/build.py прочитан");
     var bm = buildSrc.match(/^VERSION\s*=\s*"([^"]+)"/m);
     assert(bm, "в build.py есть константа VERSION");
     var bver = bm[1];
-    eq(bver, "1.2.0", "версия релиза M11-B");
+    eq(bver, "1.2.1", "версия релиза M11-C");
     var idx = readLocalText("../index.html");
     assert(idx.length > 1000000, "index.html прочитан");
     var im = idx.match(/window\.FERMA_VERSION\s*=\s*"([^"]+)"/);
@@ -676,10 +682,10 @@
     var sw = readLocalText("../sw.js");
     var cm = sw.match(/var CACHE_VERSION = "([^"]+)"/);
     assert(cm, "sw.js содержит CACHE_VERSION");
-    eq(cm[1], "4.2.0", "CACHE_VERSION релиза M11-B");
-    assert(sw.indexOf("1.2.0") !== -1 && sw.indexOf("tools/build.py") !== -1, "sw.js фиксирует связь кеша с версией игры");
+    eq(cm[1], "4.2.1", "CACHE_VERSION релиза M11-C");
+    assert(sw.indexOf("1.2.1") !== -1 && sw.indexOf("tools/build.py") !== -1, "sw.js фиксирует связь кеша с версией игры");
     var off = readLocalText("../tests/test_offline.py");
-    assert(off.indexOf('SW_BASE_VERSION = "4.2.0"') !== -1, "test_offline SW_BASE_VERSION синхронизирован с CACHE_VERSION");
+    assert(off.indexOf('SW_BASE_VERSION = "4.2.1"') !== -1, "test_offline SW_BASE_VERSION синхронизирован с CACHE_VERSION");
 
     var had = Object.prototype.hasOwnProperty.call(window, "FERMA_VERSION");
     var oldVer = window.FERMA_VERSION;

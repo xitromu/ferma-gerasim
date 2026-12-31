@@ -1899,6 +1899,7 @@
       assert(tid(host1, "care-mini-hint"), "подсказка мини-игры");
       var target = 2 + (1 % 3);
       for (var c = 0; c < target; c++) click(tid(host1, "care-carrot-" + c), "Морковка " + c);
+      F.App._debugFinishMiniEat();
       eq(live.care.sheep_romashka.feedings, 2, "2-е кормление мини-игрой");
       eq(F.Economy.balance(live), coinsBefore, "монеты не изменились (мини-игра)");
       assert(!tid(host1, "care-mini"), "мини-игра закрылась после кормления");
@@ -1972,6 +1973,7 @@
       click(tid(host, "care-grain-tap"), "Зерно до риски");
       assert(tid(host, "care-grain-done"), "до риски появилась кнопка «В кормушку»");
       click(tid(host, "care-grain-done"), "В кормушку");
+      F.App._debugFinishMiniEat();
       eq(st.care.chick.feedings, 1, "зерно докормило: 1 кормление");
       assert(!tid(host, "care-mini"), "мини-игра зерно закрылась после кормления");
       // пересып: кнопка «Убрать лишку» достижима и возвращает к риске
@@ -1990,6 +1992,7 @@
       click(tid(host, "care-mech-bring_feed"), "Принести корм");
       assert(tid(host, "care-step-info"), "шаг механики виден");
       for (var s = 0; s < 3; s++) click(tid(host, "care-step-tap"), "Шаг " + s);
+      F.App._debugFinishMiniEat();
       eq(st.care.chick.feedings, 2, "пошаговая механика докормила");
       click(tid(host, "care-later"), "Позже");
 
@@ -2002,6 +2005,7 @@
       click(tid(host, "care-mech-mini_fetch_water"), "Набери воды");
       var waterTarget = 1 + (0 % 3);
       for (var w = 0; w < waterTarget; w++) click(tid(host, "care-water-tap"), "Ведро " + w);
+      F.App._debugFinishMiniEat();
       eq(st.care.rabbit.feedings, 1, "вода докормила кролика");
       click(tid(host, "care-later"), "Позже");
 

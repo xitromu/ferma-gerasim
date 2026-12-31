@@ -37,7 +37,7 @@ NOTICE = ROOT / "voice" / "dog_ready" / "NOTICE.md"
 SOURCES = ROOT / "voice" / "dog" / "SOURCES.md"
 
 CACHE_PREFIX = "ferma-gerasim-"
-SW_BASE_VERSION = "4.2.0"
+SW_BASE_VERSION = "4.2.1"
 PRECACHE_EXPECTED = [
     "./",
     "./index.html",
@@ -210,8 +210,8 @@ def static_checks(problems, root=ROOT):
                     problems.append("manifest: нет поля " + key)
             if man.get("start_url") != "./" or man.get("scope") != "./":
                 problems.append("manifest: start_url и scope должны быть ./")
-            if man.get("display") != "standalone":
-                problems.append("manifest: display должен быть standalone")
+            if man.get("display") != "fullscreen":
+                problems.append("manifest: display должен быть fullscreen")
             icons = man.get("icons") or []
             sizes = {}
             for ic in icons:

@@ -18,6 +18,11 @@ https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ru
 - **Спрайты животных (17 видов)**: оригиналы `assets/animals/<id>.png` (14 новых) и оптимизированные копии `assets/sprites/<id>.png` (для встраивания в `index.html`).
 - **Предметные спрайты и фон карты обзора**: `assets/items/{egg,apple,carrot,grain,coin,plate,duckling,delivery_tractor,delivery_crate}.png`, `assets/overview/meadow.jpg` — иллюстрации Qwen ImageGen (M7 и доставка, 31.12.2026), материал проекта.
 - **Персонажи-спрайты заданий (8 файлов)**: `assets/chars/{pirat_run,pirat_peek,train,frog,bee,caterpillar,rocket,candle}.png` — иллюстрации Qwen ImageGen (31.12.2026, M9-3/M10), встроены в `index.html` как `char/*`, материал проекта (CC BY-NC-SA 4.0).
+- **Спрайты товаров магазина (M11-C В6, 29 файлов)**: `assets/items/{treat_carrots,treat_seeds,treat_fishfood,treat_ringbread,treat_apples,treat_cheesecrust,treat_bone,treat_gingerbread,decor_flags,decor_meadow,decor_stump,decor_flowercart,decor_balloons,decor_sundial,decor_fireflies,decor_familyphoto,decor_arch,animal_bell,animal_bow,animal_blanket,animal_hat,animal_scarf,animal_lunch,animal_bedding,animal_ball,animal_brush,animal_cookie,animal_ribbon,animal_raincoat}.png` — иллюстрации ImageGen (31.12.2026), материал проекта (CC BY-NC-SA 4.0).
+- **Спрайты детёнышей животных (M11-C В8, 17 файлов)**: `assets/baby/{chick,hen,rooster,goldfish,carp,duck,goose,hamster,calf,cow_zorka,cow_nochka,pony,horse_raduga,rabbit,sheep_romashka,sheep_ram,goat}.png` — иллюстрации ImageGen (31.12.2026), материал проекта (CC BY-NC-SA 4.0).
+- **Спрайты подростков животных (M11-C В8 уточнение, 17 файлов)**: `assets/juvenile/{chick,hen,rooster,goldfish,carp,duck,goose,hamster,calf,cow_zorka,cow_nochka,pony,horse_raduga,rabbit,sheep_romashka,sheep_ram,goat}.png` — иллюстрации ImageGen (31.12.2026), стадия «Подросток» care.stage=1, материал проекта (CC BY-NC-SA 4.0).
+- **Реквизит мини-игр ухода (M11-C В10, 5 файлов)**: `assets/props/{sack,scoop,bucket,barn,basket}.png` — иллюстрации ImageGen (31.12.2026), встроены в `index.html` как `prop/*`, материал проекта (CC BY-NC-SA 4.0).
+- **Спрайт купленного улучшения «Новое пугало в шляпе» (M11-C В6.1, 1 файл)**: `assets/items/field_scarecrow.png` — иллюстрация ImageGen (31.12.2026), встроена в `index.html` как `item/field_scarecrow`, рисуется в зоне «Поле» после покупки вместо текстовой плашки; материал проекта (CC BY-NC-SA 4.0).
 - **Портреты героев и иконки**: `assets/ui/gerasim_hero.jpg`, `assets/ui/gerasim_joy.jpg`, `assets/icons/icon-192.png`, `assets/icons/icon-512.png`.
 - **Тексты игры**: реплики Герасима и Пирата (`src/content/lines.js`), 225 упражнений и подсказки (`src/content/*`), названия и описания товаров, механик ухода, зон и призов.
 - **Звуковые сигналы** (`F.Audio.playSfx`: correct, soft, coin, buy, prize) — синтезируются кодом Web Audio непосредственно в игре.
@@ -97,6 +102,75 @@ https://creativecommons.org/publicdomain/zero/1.0/ — можно копиров
 - `assets/items/duckling.png`
 - `assets/items/delivery_tractor.png`
 - `assets/items/delivery_crate.png`
+- `assets/items/animal_ball.png`
+- `assets/items/animal_bedding.png`
+- `assets/items/animal_bell.png`
+- `assets/items/animal_blanket.png`
+- `assets/items/animal_bow.png`
+- `assets/items/animal_brush.png`
+- `assets/items/animal_cookie.png`
+- `assets/items/animal_hat.png`
+- `assets/items/animal_lunch.png`
+- `assets/items/animal_raincoat.png`
+- `assets/items/animal_ribbon.png`
+- `assets/items/animal_scarf.png`
+- `assets/items/decor_arch.png`
+- `assets/items/decor_balloons.png`
+- `assets/items/decor_familyphoto.png`
+- `assets/items/decor_fireflies.png`
+- `assets/items/decor_flags.png`
+- `assets/items/decor_flowercart.png`
+- `assets/items/decor_meadow.png`
+- `assets/items/decor_stump.png`
+- `assets/items/decor_sundial.png`
+- `assets/items/treat_apples.png`
+- `assets/items/treat_bone.png`
+- `assets/items/treat_carrots.png`
+- `assets/items/treat_cheesecrust.png`
+- `assets/items/treat_fishfood.png`
+- `assets/items/treat_gingerbread.png`
+- `assets/items/treat_ringbread.png`
+- `assets/items/treat_seeds.png`
+- `assets/items/field_scarecrow.png`
+- `assets/baby/calf.png`
+- `assets/baby/carp.png`
+- `assets/baby/chick.png`
+- `assets/baby/cow_nochka.png`
+- `assets/baby/cow_zorka.png`
+- `assets/baby/duck.png`
+- `assets/baby/goat.png`
+- `assets/baby/goldfish.png`
+- `assets/baby/goose.png`
+- `assets/baby/hamster.png`
+- `assets/baby/hen.png`
+- `assets/baby/horse_raduga.png`
+- `assets/baby/pony.png`
+- `assets/baby/rabbit.png`
+- `assets/baby/rooster.png`
+- `assets/baby/sheep_ram.png`
+- `assets/baby/sheep_romashka.png`
+- `assets/juvenile/calf.png`
+- `assets/juvenile/carp.png`
+- `assets/juvenile/chick.png`
+- `assets/juvenile/cow_nochka.png`
+- `assets/juvenile/cow_zorka.png`
+- `assets/juvenile/duck.png`
+- `assets/juvenile/goat.png`
+- `assets/juvenile/goldfish.png`
+- `assets/juvenile/goose.png`
+- `assets/juvenile/hamster.png`
+- `assets/juvenile/hen.png`
+- `assets/juvenile/horse_raduga.png`
+- `assets/juvenile/pony.png`
+- `assets/juvenile/rabbit.png`
+- `assets/juvenile/rooster.png`
+- `assets/juvenile/sheep_ram.png`
+- `assets/juvenile/sheep_romashka.png`
+- `assets/props/sack.png`
+- `assets/props/scoop.png`
+- `assets/props/bucket.png`
+- `assets/props/barn.png`
+- `assets/props/basket.png`
 - `assets/chars/pirat_run.png`
 - `assets/chars/pirat_peek.png`
 - `assets/chars/train.png`

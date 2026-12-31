@@ -411,6 +411,8 @@
       feedings: rec ? rec.feedings : 0,
       stage: rec ? rec.stage : 0,
       cards: rec ? rec.cards : 0,
+      stageUp: 0,
+      grew: false,
       milestone: false,
       cardUnlocked: false,
       trick: null,
@@ -450,6 +452,8 @@
         feedings: rec.feedings,
         stage: rec.stage,
         cards: rec.cards,
+        stageUp: 0,
+        grew: false,
         milestone: false,
         cardUnlocked: false,
         trick: null,
@@ -497,6 +501,10 @@
     rec.feedings = nextFeedings;
     rec.cards = Math.max(rec.cards, nextCards);
     rec.stage = Math.max(rec.stage, nextStage);
+    // M11-C В8 (уточнение): рост привязан к существующим стадиям care (0→1→2),
+    // отдельной growth-механики нет. stageUp — на сколько стадий животное подросло.
+    var stageUp = Math.max(0, rec.stage - prevStage);
+    var grew = stageUp > 0;
     rec.lastFedAt = toMs(opts.now);
     if (eventId) {
       rec.lastEvents.push(eventId);
@@ -508,6 +516,8 @@
       feedings: rec.feedings,
       stage: rec.stage,
       cards: rec.cards,
+      stageUp: stageUp,
+      grew: grew,
       milestone: milestone,
       cardUnlocked: milestone,
       trick: trick,

@@ -553,6 +553,43 @@
     return Object.prototype.hasOwnProperty.call(ANIMAL_SPRITES, key) ? ANIMAL_SPRITES[key] : null;
   };
 
+  // M11-C В8: спрайты детёнышей (ключи baby/<id>), взрослые — ANIMAL_SPRITES.
+  var BABY_SPRITES = {};
+  Object.keys(ANIMAL_SPRITES).forEach(function (id) { BABY_SPRITES[id] = "baby/" + id; });
+  F.Farm.BABY_SPRITES = BABY_SPRITES;
+  F.Farm.animalBabyKey = function (itemId) {
+    if (itemId == null) return null;
+    var key = String(itemId);
+    return Object.prototype.hasOwnProperty.call(BABY_SPRITES, key) ? BABY_SPRITES[key] : null;
+  };
+  F.Farm.animalSpriteKeyForGrowth = function (itemId, growth) {
+    if (Number(growth) === 0) {
+      var bk = F.Farm.animalBabyKey(itemId);
+      if (bk) return bk;
+    }
+    return F.Farm.animalSpriteKey(itemId);
+  };
+
+  // M11-C В8 (уточнение владельца): стадии берутся из движка ухода (care.stage 0/1/2),
+  // growth-механика не вводится. baby = Малыш, juvenile = Подросток, adult = Взрослый.
+  var STAGE_SPRITE_PREFIX = ["baby/", "juvenile/", ""];
+  F.Farm.animalStageName = function (stage) {
+    var s = Number(stage);
+    if (!isFinite(s) || s <= 0) return "baby";
+    if (s === 1) return "juvenile";
+    return "adult";
+  };
+  F.Farm.animalSpriteKeyForStage = function (itemId, stage) {
+    if (itemId == null) return null;
+    var key = String(itemId);
+    var s = Number(stage);
+    var name = F.Farm.animalStageName(s);
+    if (name === "adult") return F.Farm.animalSpriteKey(itemId);
+    var prefix = name === "baby" ? "baby/" : "juvenile/";
+    var full = prefix + key;
+    return Object.prototype.hasOwnProperty.call(ANIMAL_SPRITES, key) ? full : F.Farm.animalSpriteKey(itemId);
+  };
+
   // Тематические иконки-эмодзи для бейджей улучшений (категории из zone.upgrades).
   var UPGRADE_ICONS = {
     porch: "🏡", lamp: "💡", plant: "🌿", toy: "🧸", decor: "✨",

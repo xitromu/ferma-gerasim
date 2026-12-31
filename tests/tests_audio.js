@@ -251,6 +251,26 @@
     }
   });
 
+  reg("M11-C собака: радостный пул Пирата — только короткие лаи bark_happy/yap, без скулежа", function () {
+    var D = window.FERMA_DOG;
+    assert(D && D.manifest, "FERMA_DOG.manifest");
+    var happy = [];
+    for (var k in D.manifest) {
+      if (!has(D.manifest, k)) continue;
+      var m = D.manifest[k];
+      if (m.category === "bark_happy" || m.category === "yap") happy.push(k);
+      if (m.category === "bark_happy" || m.category === "yap") assert(m.duration <= 1.5, "радостный клип короткий " + k + ": " + m.duration);
+    }
+    happy.sort();
+    eq(happy.join(","), "bark_happy_1,bark_happy_2,bark_happy_3,yap_1,yap_2", "радостный пул из 5 клипов");
+    var F = window.Ferma;
+    if (F && F.Dog && typeof F.Dog.happyKeys === "function") {
+      eq(F.Dog.happyKeys().sort().join(","), happy.join(","), "Ferma.Dog.happyKeys совпадает с радостным пулом банка");
+      eq(F.Dog.HAPPY_CATEGORIES.join(","), "bark_happy,yap", "Ferma.Dog.HAPPY_CATEGORIES");
+    }
+    for (var i = 0; i < happy.length; i++) assert(typeof D.clips[happy[i]] === "string" && D.clips[happy[i]].length > 200, "клип " + happy[i] + " в банке");
+  });
+
   reg("M4-B собака: manifest с sourceFile/sourceUrl/author/CC0, обрезка 0.2–5.5 с", function () {
     var D = window.FERMA_DOG;
     var mk = keys(D.manifest).sort();

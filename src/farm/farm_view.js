@@ -12,6 +12,23 @@
   var HINT_MS = 2200;
   var WANDER_SPEED = 0.03;
   var MAX_ZONE_ANIMALS = 12;
+
+  // M11-C В9: кормление-«дразнилка» — лакомство кладут в точку зоны, животные медленно идут и едят.
+  var TEASE_WALK_SPEED = 0.18;      // базовая скорость шага (единицы карты/с)
+  var TEASE_WALK_MIN_S = 3.0;       // путь через зону занимает ~3–6 с
+  var TEASE_WALK_MAX_S = 6.0;
+  var TEASE_ARRIVE_DIST = 0.035;    // «дошёл до еды»
+  var TEASE_MAX_WALKERS = 3;        // не толпой: максимум 3 на порцию
+  var TEASE_EAT_S = 1.6;            // жевание (В7-цикл на canvas)
+  var TEASE_EAT_FAST_S = 0.9;       // миска прямо на животном — быстрый путь
+  var TEASE_REDUCED_EAT_MS = 700;   // reduced motion: короткое жевание таймером
+  var TEASE_SNIFF_S = 0.7;          // второй у еды — понюхал и уходит
+  var TEASE_LEAVE_MAX_S = 9;        // лимит возврата «ни с чем»
+  var TEASE_FOOD_MAX = 2;           // активных порций одновременно
+  var TEASE_FOOD_TTL_S = 60;        // несъеденная порция исчезает
+  var TEASE_BODY_CLEAR = 0.045;     // «тело» животного при обходе препятствий
+  var TEASE_LOOKAHEAD = 0.075;      // дальность взгляда при обходе
+  var TEASE_HAPPY_S = 1.3;          // довольный прыжок после еды
   var FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
 
   var OVERVIEW_ZONES = [
@@ -53,6 +70,8 @@
     var assets = opts.assets || (typeof window !== "undefined" && window.FERMA_ASSETS) || {};
     var onStateChange = typeof opts.onStateChange === "function" ? opts.onStateChange : null;
     var onZoneOpen = typeof opts.onZoneOpen === "function" ? opts.onZoneOpen : null;
+    var onTeaseEat = typeof opts.onTeaseEat === "function" ? opts.onTeaseEat : null;
+    var onTeaseChew = typeof opts.onTeaseChew === "function" ? opts.onTeaseChew : null;
 
     var ctx = null;
     try { ctx = canvas.getContext ? canvas.getContext("2d") : null; } catch (err) { ctx = null; }
@@ -81,6 +100,8 @@
     var lastOverviewMetrics = null;
     var assetsLoaded = { "pen/background": false, "pen/romashka": false, "pen/ram": false, "pen/goat": false, "pen/feeder": false, "pen/drinker": false };
     var ro = null;
+    // M11-C В9: состояние «дразнилки» — порции лакомства и идущие к ним животные
+    var tease = { foods: [], seq: 0, clock: 0, timers: [] };
 
     try {
       if (canvas.style && "touchAction" in canvas.style) canvas.style.touchAction = "none";
@@ -184,8 +205,26 @@
       OVERVIEW_ZONES.forEach(function (z) { ensureZoneBg(z.id); });
     }
 
-    // Спрайт животного для зоны: ключ ассета (pen/* или animal/<id>), ленивая загрузка.
+    // M11-C В8 (уточнение): спрайт по стадии ухода — baby/juvenile/adult; сейвы без stage = взрослый.
+    function animalStageFor(itemId) {
+      try {
+        if (state && state.care && Object.prototype.hasOwnProperty.call(state.care, itemId)) {
+          var raw = state.care[itemId];
+          if (raw && typeof raw === "object" && Object.prototype.hasOwnProperty.call(raw, "stage")) {
+            var s = Number(raw.stage);
+            if (isFinite(s)) return s <= 0 ? "baby" : (s === 1 ? "juvenile" : "adult");
+          }
+          return "adult";
+        }
+      } catch (eSt) {}
+      return "adult";
+    }
     function animalSpriteKeyFor(itemId) {
+      if (F.Farm && typeof F.Farm.animalSpriteKeyForStage === "function") {
+        var name = animalStageFor(itemId);
+        var kg = F.Farm.animalSpriteKeyForStage(itemId, name === "baby" ? 0 : (name === "juvenile" ? 1 : 2));
+        if (kg) return kg;
+      }
       if (F.Farm && typeof F.Farm.animalSpriteKey === "function") {
         var k = F.Farm.animalSpriteKey(itemId);
         if (k) return k;
@@ -559,6 +598,7 @@
         insts.forEach(function (inst) {
           if (inst.kind !== "animal") return;
           var v = ensureVisual(inst);
+          if (v.tease) return;
           if (v.homeX !== inst.x || v.homeY !== inst.y) {
             visuals[inst.instanceId] = newVisual(inst);
           } else {
@@ -575,6 +615,7 @@
       insts.forEach(function (inst) {
         if (inst.kind !== "animal") return;
         var v = ensureVisual(inst);
+        if (v.tease) { v.tx = v.x; v.ty = v.y; return; }
         if (v.wait > 0) {
           v.wait -= dt;
           return;
@@ -591,6 +632,500 @@
         v.x += dx / d * step;
         v.y += dy / d * step;
       });
+    }
+
+    // ---------- M11-C В9: кормление-«дразнилка» ----------
+
+    function teaseZoneId() {
+      if (mode === "pen") return "pen";
+      if (mode === "zone") return currentZoneId;
+      return null;
+    }
+
+    function teaseZoneMap(zid) {
+      if (!zid) return null;
+      if (zid === "pen") return map;
+      if (Placement && typeof Placement._getZoneMap === "function") return Placement._getZoneMap(zid);
+      return null;
+    }
+
+    function teaseFootprintRadius(def) {
+      if (!def) return 0.06;
+      var fp = def.footprint;
+      if (isNum(fp) && fp > 0) return fp;
+      if (fp && typeof fp === "object") {
+        var w = isNum(fp.w) ? fp.w : 0, h = isNum(fp.h) ? fp.h : 0;
+        var r = Math.max(w, h) / 2;
+        if (r > 0) return r;
+      }
+      return 0.06;
+    }
+
+    function teaseObstacles(zid) {
+      var m = teaseZoneMap(zid);
+      if (!m) return [];
+      var insts = Placement.getInstances(state, zid);
+      var out = [];
+      insts.forEach(function (inst) {
+        if (inst.kind === "animal") return;
+        var def = m.sprites ? m.sprites[inst.itemId] : null;
+        out.push({ x: inst.x, y: inst.y, r: teaseFootprintRadius(def), itemId: inst.itemId });
+      });
+      return out;
+    }
+
+    function teasePointFree(px, py, zmap, obstacles) {
+      if (!zmap) return false;
+      if (px < 0 || px > 1 || py < 0 || py > 1) return false;
+      if (zmap.isInPolygon && !zmap.isInPolygon({ x: px, y: py }, zmap.roamArea)) return false;
+      for (var i = 0; i < obstacles.length; i++) {
+        var o = obstacles[i];
+        var dx = px - o.x, dy = py - o.y;
+        if (dx * dx + dy * dy < (o.r + TEASE_BODY_CLEAR) * (o.r + TEASE_BODY_CLEAR)) return false;
+      }
+      return true;
+    }
+
+    function teaseClampPoint(x, y, zmap, obstacles) {
+      if (teasePointFree(x, y, zmap, obstacles)) return { x: x, y: y, clamped: false };
+      var cx = 0.5, cy = 0.62;
+      if (zmap && zmap.roamArea && zmap.roamArea.length) {
+        var sx = 0, sy = 0;
+        zmap.roamArea.forEach(function (p) { sx += p[0]; sy += p[1]; });
+        cx = sx / zmap.roamArea.length; cy = sy / zmap.roamArea.length;
+      }
+      var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
+      var rings = [0.03, 0.06, 0.1, 0.14];
+      for (var ri = 0; ri < rings.length; ri++) {
+        for (var di = 0; di < dirs.length; di++) {
+          var px = x + dirs[di][0] * rings[ri], py = y + dirs[di][1] * rings[ri];
+          if (teasePointFree(px, py, zmap, obstacles)) return { x: px, y: py, clamped: true };
+        }
+      }
+      for (var k = 1; k <= 24; k++) {
+        var t = k / 24;
+        var qx = x + (cx - x) * t, qy = y + (cy - y) * t;
+        if (teasePointFree(qx, qy, zmap, obstacles)) return { x: qx, y: qy, clamped: true };
+      }
+      return { x: x, y: y, clamped: false };
+    }
+
+    function teaseBlocker(vx, vy, dirx, diry, obstacles) {
+      var best = null, bestT = Infinity;
+      for (var i = 0; i < obstacles.length; i++) {
+        var o = obstacles[i];
+        var ox = o.x - vx, oy = o.y - vy;
+        var t = ox * dirx + oy * diry;
+        if (t <= 0 || t > TEASE_LOOKAHEAD) continue;
+        var px = vx + dirx * t, py = vy + diry * t;
+        var ddx = px - o.x, ddy = py - o.y;
+        var near = Math.sqrt(ddx * ddx + ddy * ddy);
+        if (near < o.r + TEASE_BODY_CLEAR && t < bestT) { bestT = t; best = o; }
+      }
+      return best;
+    }
+
+    function teaseReleaseWalker(v) {
+      if (!v) return;
+      v.tease = null;
+      v.wait = 0.4 + Math.random() * 0.6;
+    }
+
+    function teaseExpireFood(food) {
+      food.walkers.forEach(function (w) {
+        var v = visuals[w.instanceId];
+        if (v && v.tease && v.tease.fid === food.fid) teaseReleaseWalker(v);
+      });
+      food.walkers = [];
+    }
+
+    function teaseFinishEat(food) {
+      if (food.consumed) return;
+      food.consumed = true;
+      food.state = "gone";
+      food.gone = 0;
+      var leader = null;
+      food.walkers.forEach(function (w) { if (w.instanceId === food.eater) leader = w; });
+      var animalItemId = null;
+      var v = visuals[food.eater];
+      if (v && v.tease && v.tease.fid === food.fid) {
+        animalItemId = v.tease.itemId;
+        v.happy = TEASE_HAPPY_S;
+        teaseReleaseWalker(v);
+      }
+      food.walkers.forEach(function (w) {
+        if (w.instanceId === food.eater) return;
+        var wv = visuals[w.instanceId];
+        if (wv && wv.tease && wv.tease.fid === food.fid) {
+          wv.tease.phase = "leave";
+          wv.tease.wait = TEASE_SNIFF_S;
+          wv.tease.leaveT = 0;
+        }
+      });
+      if (onTeaseEat && animalItemId) {
+        try {
+          onTeaseEat({
+            treatItemId: food.itemId, foodKey: food.foodKey,
+            animalItemId: animalItemId, instanceId: food.eater,
+            x: food.x, y: food.y
+          });
+        } catch (errCb) { pushDiag(errCb); }
+      }
+    }
+
+    function teaseStepTo(v, w, tx, ty, speed, dt, zmap, obstacles) {
+      var dx = tx - v.x, dy = ty - v.y;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (d < 1e-6) return 0;
+      var dirx = dx / d, diry = dy / d;
+      if (w.way) {
+        var wx = w.way.x - v.x, wy = w.way.y - v.y;
+        var wd = Math.sqrt(wx * wx + wy * wy);
+        if (wd < 0.035) w.way = null;
+        else {
+          var clearNow = !teaseBlocker(v.x, v.y, dirx, diry, obstacles);
+          if (clearNow) w.way = null;
+          else { dirx = wx / wd; diry = wy / wd; }
+        }
+      }
+      if (!w.way) {
+        var blk = teaseBlocker(v.x, v.y, dirx, diry, obstacles);
+        if (blk) {
+          var ox = blk.x - v.x, oy = blk.y - v.y;
+          var side = (dirx * oy - diry * ox) >= 0 ? 1 : -1;
+          var perpx = -diry * side, perpy = dirx * side;
+          var rr = blk.r + TEASE_BODY_CLEAR + 0.06;
+          var cand = [
+            { x: blk.x + perpx * rr, y: blk.y + perpy * rr },
+            { x: blk.x - perpx * rr, y: blk.y - perpy * rr }
+          ];
+          var chosen = null;
+          for (var ci = 0; ci < cand.length; ci++) {
+            if (teasePointFree(cand[ci].x, cand[ci].y, zmap, obstacles)) { chosen = cand[ci]; break; }
+          }
+          if (chosen) {
+            w.way = chosen;
+            var ndx = chosen.x - v.x, ndy = chosen.y - v.y;
+            var nd = Math.sqrt(ndx * ndx + ndy * ndy) || 1;
+            dirx = ndx / nd; diry = ndy / nd;
+          }
+        }
+      }
+      var step = speed * dt;
+      if (step > d) step = d;
+      var nx = v.x + dirx * step, ny = v.y + diry * step;
+      if (!teasePointFree(nx, ny, zmap, obstacles)) {
+        // скольжение по дуге вокруг препятствия: пробуем повернуть шаг в обе стороны
+        var baseAng = Math.atan2(diry, dirx);
+        var side = w.arcSide || 0;
+        var found = null;
+        for (var k = 1; k <= 6 && !found; k++) {
+          var sgn = side !== 0 ? side : (k % 2 ? 1 : -1);
+          var ang = baseAng + sgn * k * 0.55;
+          var ax = v.x + Math.cos(ang) * step, ay = v.y + Math.sin(ang) * step;
+          if (teasePointFree(ax, ay, zmap, obstacles)) {
+            found = { x: ax, y: ay };
+            if (side === 0) w.arcSide = sgn;
+          }
+        }
+        if (found) { nx = found.x; ny = found.y; }
+        else { nx = v.x; ny = v.y; }
+      } else if (!w.way && !teaseBlocker(v.x, v.y, dirx, diry, obstacles)) {
+        w.arcSide = 0;
+      }
+      v.x = nx; v.y = ny;
+      if (Math.abs(dirx) > 0.12) v.flip = dirx > 0;
+      w.bob = (w.bob || 0) + dt * 7.5;
+      return Math.sqrt((tx - v.x) * (tx - v.x) + (ty - v.y) * (ty - v.y));
+    }
+
+    function teaseNotifyChew(food, itemId) {
+      if (!onTeaseChew) return;
+      try { onTeaseChew({ treatItemId: food.itemId, animalItemId: itemId || null }); } catch (e) {}
+    }
+
+    function teaseAdvanceWalker(food, w, v, dt, zmap, obstacles) {
+      var ph = v.tease.phase;
+      if (ph === "eating") return;
+      if (v.tease.wait > 0) { v.tease.wait -= dt; return; }
+      if (ph === "walk") {
+        var d = teaseStepTo(v, v.tease, food.x, food.y, v.tease.speed, dt, zmap, obstacles);
+        if (d <= TEASE_ARRIVE_DIST) {
+          if (food.state === "waiting") {
+            food.state = "eating";
+            food.t = 0;
+            food.eater = w.instanceId;
+            v.tease.phase = "eating";
+            v.tx = v.x; v.ty = v.y;
+            teaseNotifyChew(food, w.itemId);
+          } else {
+            v.tease.phase = "leave";
+            v.tease.wait = TEASE_SNIFF_S;
+            v.tease.leaveT = 0;
+          }
+        }
+        return;
+      }
+      if (ph === "leave") {
+        v.tease.leaveT = (v.tease.leaveT || 0) + dt;
+        var hd = teaseStepTo(v, v.tease, v.homeX, v.homeY, TEASE_WALK_SPEED, dt, zmap, obstacles);
+        if (hd <= 0.025 || v.tease.leaveT > TEASE_LEAVE_MAX_S) teaseReleaseWalker(v);
+      }
+    }
+
+    function updateTeaseSim(dt) {
+      if (destroyed) return;
+      if (!(dt > 0)) return;
+      tease.clock += dt;
+      var zid = teaseZoneId();
+      if (!zid) return;
+      var insts = Placement.getInstances(state, zid);
+      insts.forEach(function (inst) {
+        if (inst.kind !== "animal") return;
+        var v = visuals[inst.instanceId];
+        if (v && v.happy > 0) v.happy -= dt;
+      });
+      if (!tease.foods.length) return;
+      var zmap = teaseZoneMap(zid);
+      if (!zmap) return;
+      var obstacles = teaseObstacles(zid);
+      for (var fi = tease.foods.length - 1; fi >= 0; fi--) {
+        var food = tease.foods[fi];
+        if (food.state === "gone") {
+          food.gone += dt;
+          if (food.gone > 0.45) tease.foods.splice(fi, 1);
+          continue;
+        }
+        if (food.state === "waiting") {
+          food.age += dt;
+          if (food.age > TEASE_FOOD_TTL_S) {
+            teaseExpireFood(food);
+            tease.foods.splice(fi, 1);
+            continue;
+          }
+        }
+        for (var wi = food.walkers.length - 1; wi >= 0; wi--) {
+          var w = food.walkers[wi];
+          var v = visuals[w.instanceId];
+          if (!v || !v.tease || v.tease.fid !== food.fid) { food.walkers.splice(wi, 1); continue; }
+          teaseAdvanceWalker(food, w, v, dt, zmap, obstacles);
+        }
+        if (food.state === "eating") {
+          var ev = visuals[food.eater];
+          if (!ev || !ev.tease || ev.tease.fid !== food.fid) {
+            food.consumed = true;
+            food.state = "gone";
+            food.gone = 0;
+            continue;
+          }
+          food.t += dt;
+          if (food.t >= (food.fast ? TEASE_EAT_FAST_S : TEASE_EAT_S)) teaseFinishEat(food);
+        }
+      }
+    }
+
+    function teaseClearTimers() {
+      tease.timers.forEach(function (t) { try { clearTimeout(t); } catch (e) {} });
+      tease.timers = [];
+    }
+
+    function teaseClear() {
+      teaseClearTimers();
+      tease.foods.forEach(function (food) { teaseExpireFood(food); });
+      tease.foods = [];
+      tease.seq = 0;
+    }
+
+    function teaseFinishAll() {
+      teaseClearTimers();
+      tease.foods.slice().forEach(function (food) {
+        if (food.state === "gone") return;
+        if (food.state === "waiting") {
+          var first = food.walkers[0];
+          var v = first ? visuals[first.instanceId] : null;
+          if (v && v.tease && v.tease.fid === food.fid) {
+            v.x = food.x; v.y = food.y;
+            v.tease.phase = "eating";
+            food.eater = first.instanceId;
+          }
+        }
+        teaseFinishEat(food);
+        food.walkers.forEach(function (w) {
+          if (w.instanceId === food.eater) return;
+          var wv = visuals[w.instanceId];
+          if (wv && wv.tease && wv.tease.fid === food.fid) teaseReleaseWalker(wv);
+        });
+      });
+      for (var fi = tease.foods.length - 1; fi >= 0; fi--) {
+        if (tease.foods[fi].state === "gone") tease.foods.splice(fi, 1);
+      }
+    }
+
+    function teasePickWalkers(zid, food, opts) {
+      var allow = Array.isArray(opts.animalIds) && opts.animalIds.length ? opts.animalIds : null;
+      var insts = Placement.getInstances(state, zid);
+      var cands = [];
+      insts.forEach(function (inst) {
+        if (inst.kind !== "animal") return;
+        if (allow && allow.indexOf(inst.itemId) < 0) return;
+        var v = ensureVisual(inst);
+        if (v.tease) return;
+        var dx = food.x - v.x, dy = food.y - v.y;
+        cands.push({ inst: inst, v: v, d: Math.sqrt(dx * dx + dy * dy) });
+      });
+      cands.sort(function (a, b) { return a.d !== b.d ? a.d - b.d : (a.inst.instanceId < b.inst.instanceId ? -1 : 1); });
+      if (!cands.length) {
+        // все подходящие уже идут к другой порции — ближайший (не жуущий) переключается на новую
+        insts.forEach(function (inst) {
+          if (inst.kind !== "animal") return;
+          if (allow && allow.indexOf(inst.itemId) < 0) return;
+          var v = ensureVisual(inst);
+          if (v.tease && v.tease.phase === "eating") return;
+          var dx = food.x - v.x, dy = food.y - v.y;
+          cands.push({ inst: inst, v: v, d: Math.sqrt(dx * dx + dy * dy) });
+        });
+        cands.sort(function (a, b) { return a.d !== b.d ? a.d - b.d : (a.inst.instanceId < b.inst.instanceId ? -1 : 1); });
+        cands.forEach(function (c) {
+          if (!c.v.tease) return;
+          var old = null;
+          for (var oi = 0; oi < tease.foods.length; oi++) if (tease.foods[oi].fid === c.v.tease.fid) old = tease.foods[oi];
+          if (old) old.walkers = old.walkers.filter(function (w) { return w.instanceId !== c.inst.instanceId; });
+          c.v.tease = null;
+        });
+        cands = cands.slice(0, 1);
+      }
+      var chosen = cands.slice(0, TEASE_MAX_WALKERS);
+      food.walkers = chosen.map(function (c, idx) {
+        var d0 = Math.max(c.d, 0.12);
+        var dur = Math.min(TEASE_WALK_MAX_S, Math.max(TEASE_WALK_MIN_S, d0 / TEASE_WALK_SPEED));
+        c.v.tease = {
+          fid: food.fid, idx: idx, itemId: c.inst.itemId,
+          phase: "walk", wait: idx * 0.35, speed: d0 / dur, d0: d0, way: null, bob: 0
+        };
+        return { instanceId: c.inst.instanceId, itemId: c.inst.itemId, d0: d0, dur: dur };
+      });
+      return food.walkers;
+    }
+
+    function teasePlace(opts) {
+      opts = opts || {};
+      var zid = teaseZoneId();
+      if (!zid) return { ok: false, reason: "no_zone" };
+      var zmap = teaseZoneMap(zid);
+      if (!zmap) return { ok: false, reason: "no_map" };
+      var live = tease.foods.filter(function (f) { return f.state !== "gone"; });
+      if (live.length >= TEASE_FOOD_MAX) return { ok: false, reason: "limit" };
+      var x = isNum(opts.x) ? clampNum(opts.x, 0, 1) : 0.5;
+      var y = isNum(opts.y) ? clampNum(opts.y, 0, 1) : 0.6;
+      var obstacles = teaseObstacles(zid);
+      var instId = opts.animalInstanceId;
+      var anchorInst = null;
+      if (instId) {
+        var instsA = Placement.getInstances(state, zid);
+        for (var ia = 0; ia < instsA.length; ia++) if (instsA[ia].instanceId === instId && instsA[ia].kind === "animal") anchorInst = instsA[ia];
+        if (!anchorInst) return { ok: false, reason: "no_animal" };
+      }
+      var pt;
+      if (anchorInst) {
+        var av = ensureVisual(anchorInst);
+        pt = { x: clampNum(av.x, 0, 1), y: clampNum(av.y, 0, 1), clamped: false };
+      } else {
+        pt = teaseClampPoint(x, y, zmap, obstacles);
+        if (!teasePointFree(pt.x, pt.y, zmap, obstacles)) return { ok: false, reason: "occupied" };
+      }
+      var itemId = String(opts.itemId || "");
+      if (!itemId) return { ok: false, reason: "bad_item" };
+      var food = {
+        fid: "tf" + (++tease.seq),
+        itemId: itemId,
+        foodKey: opts.foodKey || ("item/" + itemId),
+        x: pt.x, y: pt.y,
+        state: "waiting", t: 0, age: 0, gone: 0,
+        eater: null, consumed: false,
+        fast: !!anchorInst, reduced: false,
+        walkers: []
+      };
+      tease.foods.push(food);
+      if (anchorInst) {
+        var vAn = ensureVisual(anchorInst);
+        vAn.tease = { fid: food.fid, idx: 0, itemId: anchorInst.itemId, phase: "eating", wait: 0, speed: 0, d0: 0, way: null, bob: 0 };
+        food.walkers = [{ instanceId: anchorInst.instanceId, itemId: anchorInst.itemId, d0: 0, dur: 0 }];
+        food.state = "eating";
+        food.t = 0;
+        food.eater = anchorInst.instanceId;
+        teaseNotifyChew(food, anchorInst.itemId);
+        if (isReducedMotion()) {
+          food.reduced = true;
+          tease.timers.push(setTimeout(function () { teaseFinishEat(food); if (!destroyed) draw(); }, TEASE_REDUCED_EAT_MS));
+        }
+        draw();
+        return { ok: true, fid: food.fid, immediate: true, walkers: food.walkers.length };
+      }
+      var walkers = teasePickWalkers(zid, food, opts);
+      if (!walkers.length) {
+        tease.foods.splice(tease.foods.indexOf(food), 1);
+        return { ok: false, reason: "no_animals" };
+      }
+      if (isReducedMotion()) {
+        food.reduced = true;
+        var lead = walkers[0];
+        var lv = visuals[lead.instanceId];
+        if (lv && lv.tease) {
+          lv.x = food.x; lv.y = food.y;
+          lv.tease.phase = "eating";
+          lv.tease.way = null;
+        }
+        food.state = "eating";
+        food.t = 0;
+        food.eater = lead.instanceId;
+        teaseNotifyChew(food, lead.itemId);
+        for (var wi2 = 1; wi2 < walkers.length; wi2++) {
+          var wv2 = visuals[walkers[wi2].instanceId];
+          if (wv2 && wv2.tease) { wv2.tease.phase = "leave"; wv2.tease.wait = 0; wv2.tease.leaveT = 0; }
+        }
+        tease.timers.push(setTimeout(function () { teaseFinishEat(food); if (!destroyed) draw(); }, TEASE_REDUCED_EAT_MS));
+        draw();
+        return { ok: true, fid: food.fid, reduced: true, walkers: walkers.length };
+      }
+      var est = 0;
+      for (var ei = 0; ei < walkers.length; ei++) est = Math.max(est, walkers[ei].dur);
+      draw();
+      startLoop();
+      return { ok: true, fid: food.fid, walkers: walkers.length, estSeconds: est };
+    }
+
+    function teaseState() {
+      var zid = teaseZoneId();
+      var zmap = teaseZoneMap(zid);
+      var obstacles = zid ? teaseObstacles(zid) : [];
+      return {
+        mode: mode,
+        zoneId: zid,
+        reduced: isReducedMotion(),
+        foods: tease.foods.map(function (food) {
+          return {
+            fid: food.fid, itemId: food.itemId, foodKey: food.foodKey,
+            x: food.x, y: food.y, state: food.state, t: food.t, age: food.age,
+            eater: food.eater, consumed: !!food.consumed, fast: !!food.fast,
+            inside: !!(zmap && zmap.isInPolygon && zmap.isInPolygon({ x: food.x, y: food.y }, zmap.roamArea)),
+            walkers: food.walkers.map(function (w) {
+              var v = visuals[w.instanceId];
+              var tx = food.x, ty = food.y;
+              if (v && v.tease && v.tease.phase === "leave") { tx = v.homeX; ty = v.homeY; }
+              var d = v ? Math.sqrt((tx - v.x) * (tx - v.x) + (ty - v.y) * (ty - v.y)) : null;
+              return {
+                instanceId: w.instanceId, itemId: w.itemId,
+                phase: v && v.tease ? v.tease.phase : null,
+                x: v ? v.x : null, y: v ? v.y : null,
+                flip: v ? !!v.flip : false,
+                d: d, d0: w.d0, dur: w.dur,
+                inside: !!(v && zmap && zmap.isInPolygon && zmap.isInPolygon({ x: v.x, y: v.y }, zmap.roamArea))
+              };
+            })
+          };
+        }),
+        obstacles: obstacles
+      };
     }
 
     // ---------- рисование: служебное ----------
@@ -1426,11 +1961,75 @@
       var img = mt.rec && mt.rec.ready ? mt.rec.img : null;
       if (img) {
         ctx.save();
-        try { ctx.drawImage(img, x, y, w, h); } catch (err) { drawSpritePlaceholder({ kind: "animal" }, x, y, w, h); }
+        var dyZone = teaseWalkDy(inst);
+        try {
+          if (teaseWalkFlip(inst)) {
+            ctx.translate(x + w, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(img, 0, y + dyZone, w, h);
+          } else {
+            ctx.drawImage(img, x, y + dyZone, w, h);
+          }
+        } catch (err) { drawSpritePlaceholder({ kind: "animal" }, x, y, w, h); }
         ctx.restore();
       } else {
         drawSpritePlaceholder({ kind: "animal" }, x, y, w, h);
       }
+    }
+
+    // M11-C В6.1: купленные апгрейды/декор с картинкой рисуются в зоне спрайтом,
+    // а не текстовой плашкой; плашка остаётся только для безкартинкиных улучшений.
+    var zonePropDrawn = {};
+    var drawFrame = 0;
+
+    function zonePropSpriteKey(itemId) {
+      if (!itemId) return null;
+      if (itemId === "feeder") return "pen/feeder";
+      if (itemId === "drinker") return "pen/drinker";
+      var k = "item/" + itemId;
+      return resolveAsset(k) ? k : null;
+    }
+
+    function drawZoneProps(insts) {
+      zonePropDrawn = {};
+      var props = [];
+      (insts || []).forEach(function (inst) {
+        if (!inst || inst.kind === "animal") return;
+        var key = zonePropSpriteKey(inst.itemId);
+        if (!key) return;
+        props.push({ inst: inst, key: key });
+      });
+      props.sort(function (a, b) {
+        return a.inst.y - b.inst.y || (a.inst.instanceId < b.inst.instanceId ? -1 : 1);
+      });
+      var frameAt = drawFrame;
+      props.forEach(function (p) {
+        // синхронная загрузка картинки могла запустить полную перерисовку — внешний проход устарел
+        if (drawFrame !== frameAt) return;
+        var rec = ensureSpriteImage(p.key);
+        if (drawFrame !== frameAt) return;
+        if (!rec || !rec.ready || !rec.img) return;
+        var pt = mapToPx(clampNum(p.inst.x, 0, 1), clampNum(p.inst.y, 0, 1));
+        var h = clampNum(cssH * 0.26, 44, 210);
+        var iw = rec.img.naturalWidth || rec.img.width || 1;
+        var ih = rec.img.naturalHeight || rec.img.height || 1;
+        var w = h * (iw / ih);
+        // «чуть ближе к переднему плану», чем впекаемый в фон оригинал (пугало в поле)
+        var baseY = pt.y + clampNum(cssH * 0.03, 8, 24);
+        var x = pt.x - w / 2;
+        var y = baseY - h;
+        ctx.save();
+        ctx.fillStyle = "rgba(40, 55, 25, 0.18)";
+        ctx.beginPath();
+        ctx.ellipse(pt.x, baseY - 2, w * 0.28, Math.max(3, h * 0.045), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        try {
+          ctx.drawImage(rec.img, x, y, w, h);
+        } catch (err) { return; }
+        zonePropDrawn[p.inst.itemId] = (zonePropDrawn[p.inst.itemId] || 0) + 1;
+        lastSpriteMetrics["prop:" + p.inst.instanceId] = { x: x, y: y, w: w, h: h, cx: pt.x, cy: baseY, soft: true, spriteKey: p.key, instanceId: p.inst.instanceId };
+      });
     }
 
     function drawZoneSprites(insts) {
@@ -1447,7 +2046,6 @@
         if (Math.abs(pa.y - pb.y) > 1e-9) return pa.y - pb.y;
         return a.instanceId < b.instanceId ? -1 : (a.instanceId > b.instanceId ? 1 : 0);
       });
-      lastSpriteMetrics = {};
       shown.forEach(function (inst) {
         drawZoneAnimal(inst, pos[inst.instanceId]);
       });
@@ -1487,6 +2085,7 @@
         if (m && m.w > 0 && m.h > 0) placed.push({ x: m.x, y: m.y, w: m.w, h: m.h, soft: true });
       });
       pills.forEach(function (it) {
+        if ((zonePropDrawn[it.itemId] || 0) >= it.count) return; // В6.1: спрайт нарисован — текстовая плашка не нужна
         var pt = mapToPx(clampNum(it.x, 0, 1), clampNum(it.y, 0, 1));
         var cy = pt.y - clampNum(cssH * 0.02, 6, 14);
         if (headerInfo && pt.x < headerInfo.x + headerInfo.w + 20 && cy < headerInfo.y + headerInfo.h + 16) {
@@ -1514,7 +2113,10 @@
         ctx.fill();
         ctx.stroke();
         ctx.restore();
-        drawSlotLabel(rect, a.label || (zone.slotLabel && zone.slotLabel[a.id]) || a.id, !!occ);
+        // В6.1: у занятого слота с нарисованным спрайтом подпись не дублируем —
+        // текст остаётся только для пустых слотов и выбранного предмета
+        var hideLabel = occ && (zonePropDrawn[occ.itemId] || 0) > 0 && selectedId !== occ.instanceId;
+        if (!hideLabel) drawSlotLabel(rect, a.label || (zone.slotLabel && zone.slotLabel[a.id]) || a.id, !!occ);
       });
     }
 
@@ -1536,7 +2138,10 @@
       syncVisualsWithState(insts, false);
       var drawOrder = ["background"];
       var header = drawZoneHeader(zone);
+      drawZoneProps(insts);
+      drawOrder.push("props");
       var spriteInfo = drawZoneSprites(insts);
+      drawTeaseFoods();
       drawOrder.push("sprites");
       drawZoneUpgradeBadges(zone, insts, header);
       drawOrder.push("badges");
@@ -1660,8 +2265,15 @@
       ctx.save();
       if (dragging && dragging.instanceId === inst.instanceId) ctx.globalAlpha = 0.92;
       if (imgRec && imgRec.ready && imgRec.img) {
+        var dyAn = def.kind === "animal" ? teaseWalkDy(inst) : 0;
         try {
-          ctx.drawImage(imgRec.img, x, y, w, h);
+          if (def.kind === "animal" && teaseWalkFlip(inst)) {
+            ctx.translate(x + w, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(imgRec.img, 0, y + dyAn, w, h);
+          } else {
+            ctx.drawImage(imgRec.img, x, y + dyAn, w, h);
+          }
         } catch (err) {
           drawSpritePlaceholder(def, x, y, w, h);
         }
@@ -1713,6 +2325,59 @@
       ctx.restore();
     }
 
+    // M11-C В9: порция лакомства на земле — спрайт item/<id>, при жевании уменьшается
+    function drawTeaseFoods() {
+      if (!tease.foods.length) return;
+      var scale = worldSpriteScale();
+      tease.foods.forEach(function (food) {
+        var rec = ensureSpriteImage(food.foodKey);
+        var gp = mapToPx(food.x, food.y);
+        var base = 96 * scale;
+        var s = 1;
+        if (food.state === "eating") {
+          var dur = food.fast ? TEASE_EAT_FAST_S : TEASE_EAT_S;
+          s = food.reduced ? 0.62 : Math.max(0.16, 1 - 0.78 * Math.min(1, food.t / dur));
+          if (!food.reduced) s *= 1 + 0.07 * Math.sin(food.t * 17);
+        } else if (food.state === "gone") {
+          s = 0.12;
+        }
+        var w = base * s, h = base * s;
+        var bob = food.state === "waiting" ? Math.abs(Math.sin(tease.clock * 2.3 + food.fid.length)) * 2.5 * scale : 0;
+        ctx.save();
+        ctx.fillStyle = "rgba(40, 55, 25, 0.16)";
+        ctx.beginPath();
+        ctx.ellipse(gp.x, gp.y, Math.max(3, base * 0.26), Math.max(2, base * 0.07), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        var img = rec && rec.ready ? rec.img : null;
+        if (img) {
+          try { ctx.drawImage(img, gp.x - w / 2, gp.y - h + base * 0.3 - bob, w, h); } catch (err) {}
+        } else {
+          ctx.save();
+          ctx.fillStyle = "#e8902e";
+          ctx.beginPath();
+          ctx.arc(gp.x, gp.y - h * 0.35 - bob, Math.max(3, w * 0.3), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      });
+    }
+
+    // M11-C В9 походка: покачивание, прыжок «довольный», разворот спрайта по направлению движения
+    function teaseWalkDy(inst) {
+      var v = visuals[inst.instanceId];
+      if (!v) return 0;
+      var dy = 0;
+      if (v.tease && v.tease.phase === "walk") dy -= Math.abs(Math.sin(v.tease.bob)) * 3.2 * worldSpriteScale();
+      if (v.happy > 0) dy -= Math.abs(Math.sin(tease.clock * 7.5)) * 9 * worldSpriteScale();
+      return dy;
+    }
+
+    function teaseWalkFlip(inst) {
+      var v = visuals[inst.instanceId];
+      return !!(v && v.tease && v.tease.phase === "walk" && v.flip);
+    }
+
     function computeVisualPositions(insts) {
       var out = {};
       insts.forEach(function (inst) {
@@ -1754,6 +2419,7 @@
       });
       if (dragging) drawDropPreview();
       if (dragged) drawItem(dragged, pos[dragged.instanceId]);
+      drawTeaseFoods();
       // подсветка и подписи якорей — поверх спрайтов, чтобы «Кормушка 1/2» и «Поилка» читались
       var drawOrder = ["background", "sprites"];
       if (edit) {
@@ -1770,6 +2436,7 @@
     function draw() {
       if (destroyed) return;
       if (!ctx) return;
+      drawFrame++;
       var t = nowMs();
       var dt = lastTs ? Math.min(0.05, Math.max(0, (t - lastTs) / 1000)) : 0;
       lastTs = t;
@@ -1780,9 +2447,11 @@
         if (mode === "overview") {
           drawOverview();
         } else if (mode === "pen") {
+          updateTeaseSim(dt);
           updateWander(dt);
           drawPen();
         } else {
+          updateTeaseSim(dt);
           updateWander(dt);
           drawZone();
         }
@@ -2253,6 +2922,7 @@
       downInfo = null;
       editSnapshot = null;
       hint = null;
+      teaseClear();
       Placement.sync(state, zid);
       if (zid === "pen") {
         resetVisualsToState();
@@ -2284,6 +2954,7 @@
       selectedId = null;
       editSnapshot = null;
       downInfo = null;
+      teaseClear();
       stopLoop();
       ensureOverviewAssets();
       draw();
@@ -2300,6 +2971,7 @@
       downInfo = null;
       if (on === edit) return;
       edit = on;
+      if (on) teaseClear();
       if (on) {
         if (mode === "overview") {
           currentZoneId = "pen";
@@ -2549,6 +3221,29 @@
       dragging = null;
       downInfo = null;
       visuals = {};
+      teaseClear();
+    }
+
+    // M11-C В9: попадание по животному в текущей зоне (px, py — css-пиксели canvas)
+    function animalHitAt(px, py) {
+      var zid = teaseZoneId();
+      if (!zid) return null;
+      var insts = Placement.getInstances(state, zid);
+      var best = null, bestD = Infinity;
+      insts.forEach(function (inst) {
+        if (inst.kind !== "animal") return;
+        var v = ensureVisual(inst);
+        var mt = zid === "pen" ? spriteMetrics(inst, v) : zoneAnimalMetrics(inst, v);
+        if (!mt) return;
+        var cx = mt.gp.x, cy = mt.gp.y - mt.h * 0.28;
+        var rx = Math.max(10, mt.w * 0.34), ry = Math.max(10, mt.h * 0.4);
+        var ndx = (px - cx) / rx, ndy = (py - cy) / ry;
+        if (ndx * ndx + ndy * ndy <= 1) {
+          var d = (px - cx) * (px - cx) + (py - cy) * (py - cy);
+          if (d < bestD) { bestD = d; best = inst; }
+        }
+      });
+      return best ? { instanceId: best.instanceId, itemId: best.itemId } : null;
     }
 
     var api = {
@@ -2567,7 +3262,39 @@
       resize: resize,
       draw: draw,
       destroy: destroy,
-      getDebugState: getDebugState
+      getDebugState: getDebugState,
+      // M11-C В9: кормление-«дразнилка»
+      placeTeaseFood: teasePlace,
+      getTeaseState: teaseState,
+      stepTease: function (dt) {
+        updateTeaseSim(isNum(dt) && dt > 0 ? Math.min(dt, 0.5) : 0.1);
+        draw();
+        return teaseState();
+      },
+      finishTease: function () {
+        teaseFinishAll();
+        draw();
+        return teaseState();
+      },
+      clearTease: function () {
+        teaseClear();
+        draw();
+      },
+      animalHitAt: animalHitAt,
+      // M11-C В6.1: отрисованные в зоне спрайты покупок (для тестов)
+      getZonePropDebug: function () {
+        var rects = [];
+        Object.keys(lastSpriteMetrics).forEach(function (k) {
+          if (k.indexOf("prop:") !== 0) return;
+          var m = lastSpriteMetrics[k];
+          rects.push({ key: m.spriteKey, instanceId: m.instanceId, x: m.x, y: m.y, w: m.w, h: m.h });
+        });
+        return { drawn: zonePropDrawn, rects: rects, order: lastDrawOrder.slice() };
+      },
+      screenToMap: function (px, py) {
+        var m = pxToMap(px, py);
+        return { x: m.x, y: m.y };
+      }
     };
 
     // ---------- инициализация ----------

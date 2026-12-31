@@ -13,7 +13,7 @@
   var ID_RE = /^[a-z][a-z0-9]*-\d{1,3}$/i;
   var TOP_KEYS = ["schemaVersion", "contentVersion", "updatedAt", "coins", "ledger",
     "completed", "prizes", "medals", "unlockedZones", "owned", "placement", "series",
-    "daily", "settings", "diagnostics", "care", "pendingCoins"];
+    "daily", "settings", "diagnostics", "care", "pendingCoins", "mascotFacing"];
   var EVENT_KEYS = ["id", "type", "amount", "ts", "date", "exerciseId", "section", "itemId", "firstTry", "txId"];
   var COMPLETED_KEYS = ["firstTry", "attempts", "completedAt"];
   var PLACEMENT_ENTRY_KEYS = ["itemId", "x", "y", "slotId"];
@@ -220,7 +220,8 @@
       settings: { sound: true, voice: true, reducedMotion: false, noDanger: false },
       diagnostics: [],
       care: {},
-      pendingCoins: []
+      pendingCoins: [],
+      mascotFacing: {}
     };
   }
 
@@ -260,6 +261,18 @@
       if (!m) continue;
       if (sections && !sections[m[1]]) continue;
       if (out.indexOf(id) === -1) out.push(id);
+    }
+    return out;
+  }
+
+  function sanitizeMascotFacing(mf) {
+    var out = {};
+    if (!isPlainObject(mf)) return out;
+    for (var k in mf) {
+      if (!Object.prototype.hasOwnProperty.call(mf, k)) continue;
+      if (isDangerKey(k) || typeof k !== "string" || !k || k.length > 32) continue;
+      var v = mf[k];
+      if (v === "left" || v === "right") out[k] = v;
     }
     return out;
   }
@@ -636,6 +649,9 @@
     out.care = sanitizeCare(state.care);
 
     out.pendingCoins = sanitizePendingList(state.pendingCoins, out.ledger);
+
+    // M11-C В13: куда смотрят декоративные маскоты — чистый декор, только "left"/"right"
+    out.mascotFacing = sanitizeMascotFacing(state.mascotFacing);
 
     if (isPlainObject(state.daily)) {
       var d = state.daily;
@@ -1131,6 +1147,10 @@
         throw importError("Некорректное количество товара «" + oid + "» в файле сохранения.");
       }
     }
+
+    // M11-C В13: декоративное направление маскотов — при импорте мягко санитизируется,
+    // битые значения (числа/массивы) не роняют импорт
+    obj.mascotFacing = sanitizeMascotFacing(obj.mascotFacing);
 
     if (obj.care !== undefined && obj.care !== null) {
       if (!isPlainObject(obj.care)) {

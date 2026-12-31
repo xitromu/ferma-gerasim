@@ -192,7 +192,7 @@
       eq(it.limit, 1, "лимит 1 у " + exp[0]);
       eq(it.zoneId, "farm", "зона farm у " + exp[0]);
       eq(it.opensAfter, "first_animal", "открытие " + exp[0]);
-      eq(it.sprite, null, "спрайт null у " + exp[0]);
+      eq(it.sprite, "item/" + exp[0], "спрайт item/ у " + exp[0]);
       assert(typeof it.desc === "string" && it.desc.length >= 10, "описание " + exp[0]);
       sum += it.price;
     }
@@ -519,6 +519,9 @@
     var good = JSON.parse(F.Storage.exportJSON(s));
     good.care = { sheep_romashka: { feedings: 3, stage: 1, cards: 1, accessory: "animal_bell", lastFedAt: 100 } };
     assert(F.Storage.importJSON(JSON.stringify(good)).care.sheep_romashka.feedings === 3, "корректный care импортируется");
+    var withGrowth = F.Util.deepClone(good);
+    withGrowth.care.sheep_romashka.growth = 1;
+    throwsRussian(function () { F.Storage.importJSON(JSON.stringify(withGrowth)); }, /неизвестное поле/i, "growth из старой волны В8 — неизвестное поле");
 
     var badStage = F.Util.deepClone(good);
     badStage.care.sheep_romashka.stage = 5;

@@ -72,20 +72,20 @@
     ["sheep_romashka", "Овечка Ромашка", 70, 6, "pen", "start", "тёплая", "pen/romashka"],
     ["sheep_ram", "Барашек Бублик", 90, 2, "pen", "start", "тёплая", "pen/ram"],
     ["goat", "Козочка Мила", 80, 4, "pen", "start", "тёплая", "pen/goat"],
-    ["chick", "Цыплёнок Пискун", 40, 3, "coop", "n1", "обычная", null],
-    ["hen", "Курочка Пеструшка", 60, 5, "coop", "n1", "обычная", null],
-    ["rooster", "Петушок Голосистый", 80, 2, "coop", "n1", "тёплая", null],
-    ["goldfish", "Золотая рыбка", 30, 6, "pond", "n2", "обычная", null],
-    ["carp", "Карп-полосатик", 40, 4, "pond", "n2", "обычная", null],
-    ["duck", "Уточка Кряква", 70, 3, "pond", "n2", "тёплая", null],
-    ["goose", "Гусь Гоша", 100, 3, "pond", "n2", "тёплая", null],
-    ["hamster", "Хомяк Федя", 50, 1, "ambarn", "n3", "обычная", null],
-    ["calf", "Телёнок Рыжик", 120, 2, "cowshed", "n3", "тёплая", null],
-    ["cow_zorka", "Корова Зорька", 180, 2, "cowshed", "n3", "золотая", null],
-    ["cow_nochka", "Корова Ночка", 180, 1, "cowshed", "n3", "золотая", null],
-    ["pony", "Пони Пряник", 150, 2, "stable", "a", "золотая", null],
-    ["horse_raduga", "Лошадка Радуга", 200, 1, "stable", "a", "золотая", null],
-    ["rabbit", "Кролик Пушок", 80, 3, "garden", "c", "тёплая", null]
+    ["chick", "Цыплёнок Пискун", 40, 3, "coop", "n1", "обычная", "animal/chick"],
+    ["hen", "Курочка Пеструшка", 60, 5, "coop", "n1", "обычная", "animal/hen"],
+    ["rooster", "Петушок Голосистый", 80, 2, "coop", "n1", "тёплая", "animal/rooster"],
+    ["goldfish", "Золотая рыбка", 30, 6, "pond", "n2", "обычная", "animal/goldfish"],
+    ["carp", "Карп-полосатик", 40, 4, "pond", "n2", "обычная", "animal/carp"],
+    ["duck", "Уточка Кряква", 70, 3, "pond", "n2", "тёплая", "animal/duck"],
+    ["goose", "Гусь Гоша", 100, 3, "pond", "n2", "тёплая", "animal/goose"],
+    ["hamster", "Хомяк Федя", 50, 1, "ambarn", "n3", "обычная", "animal/hamster"],
+    ["calf", "Телёнок Рыжик", 120, 2, "cowshed", "n3", "тёплая", "animal/calf"],
+    ["cow_zorka", "Корова Зорька", 180, 2, "cowshed", "n3", "золотая", "animal/cow_zorka"],
+    ["cow_nochka", "Корова Ночка", 180, 1, "cowshed", "n3", "золотая", "animal/cow_nochka"],
+    ["pony", "Пони Пряник", 150, 2, "stable", "a", "золотая", "animal/pony"],
+    ["horse_raduga", "Лошадка Радуга", 200, 1, "stable", "a", "золотая", "animal/horse_raduga"],
+    ["rabbit", "Кролик Пушок", 80, 3, "garden", "c", "тёплая", "animal/rabbit"]
   ];
 
   var UPGRADE_ZONE_EXPECT = {
@@ -182,12 +182,12 @@
       if (it.kind === "treat") {
         eq(it.limit, 1, "лакомство " + it.id + " лимит 1");
         eq(it.zoneId, "farm", "лакомство " + it.id + " в разделе farm");
-        eq(it.sprite, null, "у лакомства " + it.id + " нет спрайта");
+        eq(it.sprite, "item/" + it.id, "у лакомства " + it.id + " есть спрайт");
       } else if (it.kind === "animal_upgrade") {
         eq(it.limit, 1, "улучшение животного " + it.id + " лимит 1");
         eq(it.zoneId, "farm", "улучшение животного " + it.id + " в разделе farm");
         eq(it.opensAfter, "first_animal", "улучшение животного " + it.id + " после первого животного");
-        eq(it.sprite, null, "у улучшения животного " + it.id + " нет спрайта");
+        eq(it.sprite, "item/" + it.id, "у улучшения животного " + it.id + " есть спрайт");
       } else {
         assert(cat.zonesById[it.zoneId], "зона товара " + it.id + ": " + it.zoneId);
         if (it.kind !== "animal") eq(it.limit, 1, "лимит 1 у " + it.id);
@@ -203,18 +203,18 @@
       assert(cat.zonesById[pr.zoneId], "зона приза " + pr.id);
       eq(C.getCatalogById(pr.id).id, undefined, "getCatalogById не находит приз " + pr.id);
     }
-    // Известные спрайты и отсутствие спрайтов у остальных
-    var sprites = {};
+    // Спрайты: у приоритетных товаров (лакомства, декор, для животных) и животных — свои ключи; у улучшений построек — null (В6 приоритет)
     for (var k = 0; k < cat.items.length; k++) {
-      if (cat.items[k].sprite) sprites[cat.items[k].id] = cat.items[k].sprite;
+      var sk = cat.items[k];
+      if (sk.kind === "treat" || sk.kind === "decor" || sk.kind === "animal_upgrade") eq(sk.sprite, "item/" + sk.id, "спрайт приоритетного товара " + sk.id);
+      else if (sk.kind === "animal") assert(typeof sk.sprite === "string" && sk.sprite.length > 3, "спрайт животного " + sk.id);
+      else if (sk.kind === "upgrade") {
+        if (sk.id === "feeder") eq(sk.sprite, "pen/feeder", "спрайт кормушки");
+        else if (sk.id === "drinker") eq(sk.sprite, "pen/drinker", "спрайт поилки");
+        else eq(sk.sprite, null, "улучшение построек без спрайта (отложено): " + sk.id);
+      }
     }
-    deepEq(sprites, {
-      sheep_romashka: "pen/romashka",
-      sheep_ram: "pen/ram",
-      goat: "pen/goat",
-      feeder: "pen/feeder",
-      drinker: "pen/drinker"
-    }, "спрайты известных товаров");
+    eq(cat.items.filter(function (x) { return x.sprite; }).length, 29 + 17 + 2, "спрайты: 29 приоритетных + 17 животных + feeder/drinker");
   });
 
   reg("M2-D: животные — 17 позиций по R5, цены/лимиты/зоны/редкость, 50 голов", function () {

@@ -267,7 +267,7 @@
   }
 
   function isCorrectDog(key) {
-    return /^(yap|bark_happy|whine_happy|paw)_/.test(String(key || ""));
+    return /^(yap|bark_happy)_/.test(String(key || ""));
   }
 
   function isSoftDog(key) {
@@ -288,7 +288,7 @@
       eq(key, ANIMAL_KEYS[a.id], "ключ спрайта " + a.id);
       assert(!seenKeys[key], "дубль ключа " + key);
       seenKeys[key] = true;
-      if (!a.sprite) eq(a.sprite, null, "catalog не трогали: sprite null у " + a.id);
+      eq(a.sprite, key, "catalog sprite совпадает с ключом животного: " + a.id);
     });
     eq(Object.keys(seenKeys).length, 17, "17 уникальных ключей спрайтов");
     Object.keys(ANIMAL_KEYS).forEach(function (id) {
@@ -424,7 +424,7 @@
       owned.animal_bell = 1;
       owned.animal_hat = 1;
       var st = baseState({ claimGift: true, owned: owned });
-      try { F.Care.ensure(st); F.Care.setAccessory(st, "hen", "animal_bell"); } catch (e) {}
+      try { F.Care.ensure(st); F.Care.setAccessory(st, "hen", "animal_bell"); if (st.care && st.care.hen) st.care.hen.stage = 2; } catch (e) {}
       withApp({ state: st }, function (host) {
         F.App.showScreen("album");
         Object.keys(ANIMAL_KEYS).forEach(function (id) {
@@ -500,7 +500,7 @@
         openExercise(st, "a-04");
         answerCorrect(host);
         eq(spies.lastVoice(), "streak_3", "третья подряд — streak_3");
-        eq(spies.lastDog(), "whine_happy_1", "серия — Пират радостно визжит");
+        assert(/^bark_happy_/.test(spies.lastDog()), "серия — Пират радостно лает: " + spies.lastDog());
         eq(speech.count.speak, 0, "speechSynthesis не вызывался ни разу");
       });
     } finally {
@@ -549,7 +549,7 @@
         click(tid(host, "shop-buy-treat_carrots"), "Купить морковки");
         assert(spies.calls.sfx.indexOf("buy") !== -1, "покупка — сигнал buy");
         eq(spies.lastVoice(), "purchase_1", "покупка — purchase_1");
-        assert(/^whine_happy_/.test(spies.lastDog()), "покупка — Пират радуется: " + spies.lastDog());
+        assert(/^bark_happy_/.test(spies.lastDog()), "покупка — Пират радуется: " + spies.lastDog());
 
         // кормление
         F.App.openCare("pen");
@@ -772,7 +772,7 @@
     assert(man.short_name && man.short_name.length > 0, "short_name");
     eq(man.start_url, "./", "start_url");
     eq(man.scope, "./", "scope");
-    eq(man.display, "standalone", "display");
+    eq(man.display, "fullscreen", "display");
     assert(man.background_color && man.theme_color, "цвета manifest");
     var iconSizes = {};
     (man.icons || []).forEach(function (ic) { iconSizes[ic.sizes] = ic.src; });
@@ -783,7 +783,7 @@
     var sw = readLocal("../sw.js");
     assert(sw && sw.length > 500, "sw.js прочитан");
     assert(sw.indexOf("ferma-gerasim-") !== -1, "версионированный префикс кеша");
-    assert(sw.indexOf('var CACHE_VERSION = "4.2.0"') !== -1, "версия кеша 4.2.0");
+    assert(sw.indexOf('var CACHE_VERSION = "4.2.1"') !== -1, "версия кеша 4.2.1");
     ['"./"', '"./index.html"', '"./manifest.webmanifest"', '"./assets/icons/icon-192.png"', '"./assets/icons/icon-512.png"'].forEach(function (entry) {
       assert(sw.indexOf(entry) !== -1, "precache " + entry);
     });
