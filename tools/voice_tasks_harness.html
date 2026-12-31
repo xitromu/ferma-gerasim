@@ -6,6 +6,7 @@
 <script src="../src/core/util.js"></script>
 <script src="../src/core/content.js"></script>
 <script src="../src/content/sections.js"></script>
+<script src="../src/content/early_exercises.js"></script>
 <script src="../src/content/ab_exercises.js"></script>
 <script src="../src/content/mult_exercises.js"></script>
 <script src="../src/content/mental_mixed.js"></script>
@@ -22,9 +23,16 @@
     var C = F.Content || {};
     var VP = F.VoicePlan;
     var ids = [];
-    for (var s = 0; s < 6; s++) {
-      var sec = "abcdef"[s];
+    var secList = (C && Array.isArray(C.sections) && C.sections.length)
+      ? C.sections.map(function (s) { return s.id; })
+      : ["a", "b", "c", "d", "e", "f"];
+    for (var s = 0; s < secList.length; s++) {
+      var sec = secList[s];
       for (var i = 1; i <= 25; i++) ids.push(sec + "-" + (i < 10 ? "0" : "") + i);
+    }
+    var extras = (C && Array.isArray(C.mixedExtraTemplates)) ? C.mixedExtraTemplates : [];
+    for (var x = 0; x < extras.length; x++) {
+      if (extras[x] && typeof extras[x].id === "string" && ids.indexOf(extras[x].id) === -1) ids.push(extras[x].id);
     }
     var perEx = {};
     var fullIds = [];
@@ -32,6 +40,11 @@
     for (var ei = 0; ei < ids.length; ei++) {
       var id = ids[ei];
       var ex = C.getExercise(id);
+      if (!ex) {
+        for (var xi = 0; xi < extras.length; xi++) {
+          if (extras[xi] && extras[xi].id === id) { ex = extras[xi]; break; }
+        }
+      }
       if (!ex || typeof ex.generate !== "function") continue;
       var prompts = {}, after2 = {}, steps = {};
       for (var seed = 1; seed <= N; seed++) {
@@ -50,7 +63,8 @@
         }
       }
       var pList = Object.keys(prompts);
-      var isFull = pList.length <= 20;
+      var isNew = /^(n1|n2|n3)-/.test(id) || /^m-/.test(id);
+      var isFull = pList.length <= (isNew ? 6 : 20);
       if (isFull) fullIds.push(id); else chunkedIds.push(id);
       perEx[id] = { isFull: isFull, prompts: pList, after2: Object.keys(after2), steps: Object.keys(steps) };
     }

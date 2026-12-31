@@ -52,14 +52,20 @@
       var buttons = [];
 
       options.forEach(function (opt) {
-        var b = el("button", "fg-option", opt.label);
+        var b = el("button", "fg-option" + (skin !== "bubbles" ? " fg-token" : " fg-bubble-btn fg-bubble"), opt.label);
         b.type = "button";
         b.setAttribute("data-option-id", String(opt.id));
         b.setAttribute("aria-label", "Ответ " + opt.label);
+        if (skin !== "bubbles") b.setAttribute("data-fun-mech", "token");
+        else b.setAttribute("data-fun-mech", "bubble");
         b.addEventListener("click", function () {
           if (destroyed) return;
           if (b.disabled) return;
           if (b.classList.contains("fg-wrong") || b.classList.contains("fg-disabled") || b.classList.contains("fg-correct")) return;
+          // M9-3: пузырь «лопает» при клике (только визуал, логика ответа прежняя)
+          b.classList.remove("fg-bubble-pop", "fg-token-press");
+          try { void b.offsetWidth; } catch (e0) {}
+          b.classList.add(skin === "bubbles" ? "fg-bubble-pop" : "fg-token-press");
           onAnswer({ optionId: opt.id, correct: opt.id === instance.answerId });
         });
         buttons.push({ id: opt.id, el: b });

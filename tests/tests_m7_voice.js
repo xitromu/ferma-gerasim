@@ -128,10 +128,10 @@
     }
     eq(counts.line, 25, "25 старых реплик");
     eq(counts.ui, 13, "13 старых коротких фраз");
-    assert(counts.full >= 530, "полных клипов: " + counts.full);
-    assert(counts.chunk >= 850, "клипов-фрагментов: " + counts.chunk);
-    assert(counts.num >= 350, "числительных: " + counts.num);
-    eq(counts.reward, 3, "3 клипа награды");
+    assert(counts.full >= 581, "полных клипов: " + counts.full);
+    assert(counts.chunk >= 1064, "клипов-фрагментов: " + counts.chunk);
+    assert(counts.num >= 364, "числительных: " + counts.num);
+    eq(counts.reward, 9, "9 клипов награды (3 старых + 2 M10 + 4 рубежа M9-3)");
     eq(V.meta.tasks.full, counts.full, "meta.tasks.full");
     eq(V.meta.tasks.chunks, counts.chunk, "meta.tasks.chunks");
     eq(V.meta.tasks.nums, counts.num, "meta.tasks.nums");
@@ -139,7 +139,15 @@
     eq(V.manifest["reward/one"].text, "Одна монетка!", "текст reward/one");
     eq(V.manifest["reward/two"].text, "Две монетки!", "текст reward/two");
     eq(V.manifest["reward/series"].text, "Молодец! Серия пройдена!", "текст reward/series");
-    ["Одна монетка!", "Две монетки!", "Молодец! Серия пройдена!"].forEach(function (t) {
+    eq(V.manifest["reward/twenty"].text, "Двадцать монеток!", "текст reward/twenty");
+    eq(V.manifest["reward/ten"].text, "Десять монеток!", "текст reward/ten");
+    eq(V.manifest["reward/level1"].text, "Пять заданий позади! Держи медаль!", "текст reward/level1");
+    eq(V.manifest["reward/level2"].text, "Десять заданий позади! Отлично!", "текст reward/level2");
+    eq(V.manifest["reward/level3"].text, "Пятнадцать заданий позади! Ты молодец!", "текст reward/level3");
+    eq(V.manifest["reward/level4"].text, "Двадцать заданий позади! Ещё чуть-чуть!", "текст reward/level4");
+    ["Одна монетка!", "Две монетки!", "Молодец! Серия пройдена!", "Двадцать монеток!", "Десять монеток!",
+      "Пять заданий позади! Держи медаль!", "Десять заданий позади! Отлично!",
+      "Пятнадцать заданий позади! Ты молодец!", "Двадцать заданий позади! Ещё чуть-чуть!"].forEach(function (t) {
       assert(F.Audio.speak && F.Audio.hasVoice(t), "hasVoice по тексту награды: " + t);
     });
   });
@@ -539,22 +547,22 @@
     }
   }
 
-  test("M7-VOICE награда: после похвалы звучит «Две монетки!» / «Одна монетка!», при 0 — только похвала", function () {
+  test("M7-VOICE/M10 награда: после похвалы звучит «Двадцать монеток!» / «Десять монеток!», при 0 — только похвала", function () {
     var V = window.FERMA_VOICE;
-    // 2 монетки: первое прохождение с первой попытки
+    // 20 монеток: первое прохождение с первой попытки
     withFakeAudio(function (ctx) {
       var st = m7BaseState();
       withM7App(st, function (host) {
-        m7OpenExercise(st, "a-01");
+        m7OpenExercise(st, "n1-01");
         m7Answer(st, host, true);
         var stt = F.Audio.getState();
         assert(/^correct_/.test(String(stt.playingVoice)), "сначала играет похвала: " + stt.playingVoice);
         eq(stt.queueLen, 2, "в очереди похвала + награда");
         eq(stt.speaking, true, "speaking=true");
         ctx.voiceEl().fire("ended");
-        eq(F.Audio.getState().playingVoice, "reward/two", "после похвалы — «Две монетки!»");
+        eq(F.Audio.getState().playingVoice, "reward/twenty", "после похвалы — «Двадцать монеток!»");
         eq(F.Audio.getState().queueLen, 1, "осталась одна награда");
-        eq(ctx.voiceEl().src, V.clips["reward/two"], "src награды");
+        eq(ctx.voiceEl().src, V.clips["reward/twenty"], "src награды");
         ctx.voiceEl().fire("ended");
         eq(F.Audio.getState().queueLen, 0, "очередь опустела");
         eq(F.Audio.getState().speaking, false, "speaking=false");
@@ -567,29 +575,29 @@
       });
     });
 
-    // 1 монетка: первое прохождение, но не с первой попытки
+    // 10 монеток: первое прохождение, но не с первой попытки
     withFakeAudio(function (ctx) {
       var st = m7BaseState();
       withM7App(st, function (host) {
-        m7OpenExercise(st, "a-01");
+        m7OpenExercise(st, "n1-01");
         m7Answer(st, host, false);
         m7Answer(st, host, true);
         var stt = F.Audio.getState();
-        assert(/^correct_/.test(String(stt.playingVoice)), "похвала перед наградой (1 монетка): " + stt.playingVoice);
-        eq(stt.queueLen, 2, "очередь похвала + 1 монетка");
+        assert(/^correct_/.test(String(stt.playingVoice)), "похвала перед наградой (10 монеток): " + stt.playingVoice);
+        eq(stt.queueLen, 2, "очередь похвала + 10 монеток");
         ctx.voiceEl().fire("ended");
-        eq(F.Audio.getState().playingVoice, "reward/one", "после похвалы — «Одна монетка!»");
+        eq(F.Audio.getState().playingVoice, "reward/ten", "после похвалы — «Десять монеток!»");
         ctx.voiceEl().fire("ended");
-        eq(F.Audio.getState().queueLen, 0, "очередь опустела (1 монетка)");
+        eq(F.Audio.getState().queueLen, 0, "очередь опустела (10 монеток)");
       });
     });
 
     // 0 монеток: повтор не с первой попытки — награда не звучит
     withFakeAudio(function (ctx) {
       var st = m7BaseState();
-      st.completed["a-01"] = { firstTry: true, attempts: 1, completedAt: Date.now() };
+      st.completed["n1-01"] = { firstTry: true, attempts: 1, completedAt: Date.now() };
       withM7App(st, function (host) {
-        m7OpenExercise(st, "a-01");
+        m7OpenExercise(st, "n1-01");
         m7Answer(st, host, false);
         m7Answer(st, host, true);
         var stt = F.Audio.getState();
@@ -600,5 +608,61 @@
         eq(F.Audio.getState().playingVoice, null, "ничего не играет после похвалы");
       });
     });
+  });
+
+  // ======================= 8. Покрытие новых разделов n1/n2/n3 и шаблонов микса =======================
+
+  test("M7-VOICE покрытие: n1/n2/n3 (75 упражнений) и 16 шаблонов m-* — промпты и подсказки озвучены", function () {
+    var V = window.FERMA_VOICE;
+    var VP = F.VoicePlan;
+    assert(VP && typeof VP.plan === "function", "F.VoicePlan загружен");
+    function checkText(text, tag) {
+      var plan = VP.plan(text, V);
+      assert(plan.tokens.length > 0, tag + ": пустой план для " + text);
+      eq(plan.missing, 0, tag + ": пропуски в плане для «" + text + "»: " + plan.missing + " / " + plan.tokens.length);
+      assert(plan.coverage >= 0.999, tag + ": покрытие " + plan.coverage + " у «" + text + "»");
+      for (var i = 0; i < plan.tokens.length; i++) {
+        var tk = plan.tokens[i];
+        assert(tk.key && has(V.clips, tk.key), tag + ": нет клипа для токена " + JSON.stringify(tk) + " в «" + text + "»");
+        assert(tk.text && tk.text.length > 0, tag + ": пустой текст токена");
+        assert(!/[0-9×−+=→<>]/.test(tk.text), tag + ": сырые символы в токене «" + tk.text + "»");
+      }
+    }
+    var exs = F.Content.earlyExercises || [];
+    eq(exs.length, 75, "75 ранних упражнений");
+    var checked = 0;
+    for (var ei = 0; ei < exs.length; ei++) {
+      var ex = exs[ei];
+      for (var seed = 1; seed <= 12; seed++) {
+        var inst = ex.generate(F.Util.rng(seed));
+        checkText(inst.prompt, ex.id + "#" + seed);
+        if (seed <= 3) {
+          if (inst.hint && inst.hint.after2) checkText(String(inst.hint.after2), ex.id + "#" + seed + ":after2");
+          if (inst.hint && Array.isArray(inst.hint.steps)) {
+            for (var si = 0; si < inst.hint.steps.length; si++) checkText(String(inst.hint.steps[si]), ex.id + "#" + seed + ":step" + si);
+          }
+        }
+      }
+      checked++;
+    }
+    var extras = F.Content.mixedExtraTemplates || [];
+    eq(extras.length, 16, "16 шаблонов m-*");
+    for (var xi = 0; xi < extras.length; xi++) {
+      var tp = extras[xi];
+      for (var lv = 1; lv <= 3; lv++) {
+        for (var s2 = 1; s2 <= 8; s2++) {
+          var eInst = tp.generate(F.Util.rng(100 + lv * 10 + s2), { level: lv });
+          checkText(eInst.prompt, tp.id + " L" + lv + "#" + s2);
+          if (s2 <= 2) {
+            if (eInst.hint && eInst.hint.after2) checkText(String(eInst.hint.after2), tp.id + ":after2");
+            if (eInst.hint && Array.isArray(eInst.hint.steps)) {
+              for (var sj = 0; sj < eInst.hint.steps.length; sj++) checkText(String(eInst.hint.steps[sj]), tp.id + ":step" + sj);
+            }
+          }
+        }
+      }
+      checked++;
+    }
+    assert(checked >= 91, "проверено упражнений/шаблонов: " + checked);
   });
 })();

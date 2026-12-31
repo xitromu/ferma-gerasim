@@ -23,6 +23,11 @@
     }
   }
 
+  function deepEq(actual, expected, msg) {
+    var a = JSON.stringify(actual), b = JSON.stringify(expected);
+    if (a !== b) throw new Error((msg || "объекты не равны") + ": ожидалось " + b + ", получено " + a);
+  }
+
   var SEEDS = 200;
 
   function makeRng(seed) {
@@ -233,6 +238,14 @@
         ck(g.count === firstCount, tag + ": W6 группы не равны");
       }
       if (d.columns !== undefined) ck(d.columns >= 1 && d.columns <= 8, tag + ": W6.columns");
+    } else if (visual.widget === "W7") {
+      ck(Array.isArray(d.items) && d.items.length >= 1, tag + ": W7.items");
+      for (i = 0; i < d.items.length; i++) {
+        var wi = d.items[i];
+        ck(wi && typeof wi === "object", tag + ": W7 item");
+        ck(typeof wi.text === "string" && wi.text.length > 0, tag + ": W7 item.text");
+        if (wi.kind !== "op") ck(wi.kind === "chip" || wi.kind === undefined, tag + ": W7 kind");
+      }
     } else {
       throw new Error(tag + ": неизвестный виджет " + visual.widget);
     }
@@ -1070,8 +1083,132 @@
     }
   };
 
+  var EXTRA_VERIFY = {
+    "m-n1-01": function (inst) {
+      ck(inst.prompt === "Сколько цыплят? Посчитай и покажи число", "m-n1-01: prompt");
+      var a = answerNum(inst);
+      ck(a >= 1 && a <= 10, "m-n1-01: ответ вне 1..10");
+      ck(inst.visual && inst.visual.widget === "W2" && inst.visual.data.left === a, "m-n1-01: W2 не совпадает с ответом");
+    },
+    "m-n1-02": function (inst) {
+      var m = inst.prompt.match(/^Какое число сразу после (\d+)\?$/);
+      ck(m, "m-n1-02: prompt " + inst.prompt);
+      var n = parseInt(m[1], 10);
+      ck(n >= 1 && n <= 19, "m-n1-02: n вне 1..19");
+      ckEq(answerNum(inst), n + 1, "m-n1-02: ответ");
+      ckEq(answerNum(inst) <= 20, true, "m-n1-02: > 20");
+    },
+    "m-n1-03": function (inst) {
+      var m = inst.prompt.match(/^Какое число стоит сразу перед (\d+)\?$/);
+      ck(m, "m-n1-03: prompt " + inst.prompt);
+      var n = parseInt(m[1], 10);
+      ck(n >= 2 && n <= 20, "m-n1-03: n вне 2..20");
+      ckEq(answerNum(inst), n - 1, "m-n1-03: ответ");
+    },
+    "m-n1-04": function (inst) {
+      var m = inst.prompt.match(/^У числа (\d+) два соседа\. Кто (слева|справа)\?$/);
+      ck(m, "m-n1-04: prompt " + inst.prompt);
+      var n = parseInt(m[1], 10);
+      ck(n >= 2 && n <= 19, "m-n1-04: n вне 2..19");
+      ckEq(answerNum(inst), m[2] === "слева" ? n - 1 : n + 1, "m-n1-04: ответ");
+    },
+    "m-n1-05": function (inst) {
+      ck(inst.prompt === "Какое из двух чисел больше?", "m-n1-05: prompt");
+      var v = inst.visual;
+      ck(v && v.widget === "W1" && v.data.markers.length === 2, "m-n1-05: W1 markers");
+      var a = v.data.markers[0], b = v.data.markers[1];
+      ck(a >= 1 && a <= 20 && b >= 1 && b <= 20 && a !== b, "m-n1-05: числа");
+      ckEq(answerNum(inst), Math.max(a, b), "m-n1-05: ответ");
+    },
+    "m-n2-01": function (inst) {
+      var m = inst.prompt.match(/^(\d+) \+ (\d+) = \?$/);
+      ck(m, "m-n2-01: prompt " + inst.prompt);
+      var a = parseInt(m[1], 10), b = parseInt(m[2], 10);
+      ck(a >= 1 && b >= 1 && a + b <= 10, "m-n2-01: сумма > 10");
+      ckEq(answerNum(inst), a + b, "m-n2-01: ответ");
+    },
+    "m-n2-02": function (inst) {
+      var m = inst.prompt.match(/^10 − (\d+) = \?$/);
+      ck(m, "m-n2-02: prompt " + inst.prompt);
+      var b = parseInt(m[1], 10);
+      ck(b >= 1 && b <= 9, "m-n2-02: b вне 1..9");
+      ckEq(answerNum(inst), 10 - b, "m-n2-02: ответ");
+    },
+    "m-n2-03": function (inst) {
+      var m = inst.prompt.match(/^(\d+) \+ \? = 10\. Сколько не хватает\?$/);
+      ck(m, "m-n2-03: prompt " + inst.prompt);
+      var p = parseInt(m[1], 10);
+      ck(p >= 1 && p <= 9, "m-n2-03: p вне 1..9");
+      ckEq(answerNum(inst), 10 - p, "m-n2-03: ответ");
+    },
+    "m-n2-04": function (inst) {
+      var m = inst.prompt.match(/^(\d+) − (\d+) = \?$/);
+      ck(m, "m-n2-04: prompt " + inst.prompt);
+      var T = parseInt(m[1], 10), pp = parseInt(m[2], 10);
+      ck(T >= 3 && T <= 10 && pp >= 1 && pp < T, "m-n2-04: T/p");
+      ckEq(answerNum(inst), T - pp, "m-n2-04: ответ");
+    },
+    "m-n2-05": function (inst) {
+      var m = inst.prompt.match(/^Какое число на один (больше|меньше), чем (\d+)\?$/);
+      ck(m, "m-n2-05: prompt " + inst.prompt);
+      var a = parseInt(m[2], 10);
+      if (m[1] === "больше") { ck(a >= 1 && a <= 9, "m-n2-05: a"); ckEq(answerNum(inst), a + 1, "m-n2-05: ответ"); }
+      else { ck(a >= 2 && a <= 10, "m-n2-05: a"); ckEq(answerNum(inst), a - 1, "m-n2-05: ответ"); }
+    },
+    "m-n3-01": function (inst) {
+      var m = inst.prompt.match(/^Какое число сразу после (\d+)\?$/);
+      ck(m, "m-n3-01: prompt " + inst.prompt);
+      var n = parseInt(m[1], 10);
+      ck(n >= 20 && n <= 39, "m-n3-01: n вне 20..39");
+      ckEq(answerNum(inst), n + 1, "m-n3-01: ответ");
+    },
+    "m-n3-02": function (inst) {
+      var m = inst.prompt.match(/^Какое число стоит сразу перед (\d+)\?$/);
+      ck(m, "m-n3-02: prompt " + inst.prompt);
+      var n = parseInt(m[1], 10);
+      ck(n >= 21 && n <= 40, "m-n3-02: n вне 21..40");
+      ckEq(answerNum(inst), n - 1, "m-n3-02: ответ");
+    },
+    "m-n3-03": function (inst) {
+      var m = inst.prompt.match(/^К числу (\d+) прибавили десять\. Сколько стало\?$/);
+      ck(m, "m-n3-03: prompt " + inst.prompt);
+      var a = parseInt(m[1], 10);
+      ck(a >= 1 && a <= 30, "m-n3-03: a");
+      ckEq(answerNum(inst), a + 10, "m-n3-03: ответ");
+      ck(answerNum(inst) <= 40, "m-n3-03: > 40");
+    },
+    "m-n3-04": function (inst) {
+      var m = inst.prompt.match(/^Какое число на десять (больше|меньше) числа (\d+)\?$/);
+      ck(m, "m-n3-04: prompt " + inst.prompt);
+      var a = parseInt(m[2], 10);
+      if (m[1] === "больше") { ck(a >= 1 && a <= 30, "m-n3-04: a"); ckEq(answerNum(inst), a + 10, "m-n3-04: ответ"); }
+      else { ck(a >= 11 && a <= 40, "m-n3-04: a"); ckEq(answerNum(inst), a - 10, "m-n3-04: ответ"); }
+    },
+    "m-n3-05": function (inst) {
+      var m = inst.prompt.match(/^У Герасима (\d+) яблок, у Пирата (\d+)\. На сколько больше\?$/);
+      ck(m, "m-n3-05: prompt " + inst.prompt);
+      var a = parseInt(m[1], 10), b = parseInt(m[2], 10);
+      ck(a >= 2 && a <= 40 && b >= 1 && b < a, "m-n3-05: a/b");
+      ckEq(answerNum(inst), a - b, "m-n3-05: ответ");
+    },
+    "m-n3-06": function (inst) {
+      var m = inst.prompt.match(/^Сколько десятков в числе (\d+)\?$/);
+      ck(m, "m-n3-06: prompt " + inst.prompt);
+      var n = parseInt(m[1], 10);
+      ck(n === 10 || n === 20 || n === 30 || n === 40, "m-n3-06: n");
+      ckEq(answerNum(inst), n / 10, "m-n3-06: ответ");
+    }
+  };
+
   function verifyF(tpl, inst, level) {
     var id = tpl.id;
+    if (id.indexOf("m-") === 0) {
+      var ev = EXTRA_VERIFY[id];
+      ck(ev, id + ": нет проверяющего");
+      ev(inst);
+      checkGeneric(id, inst, { count: level <= 2 ? 3 : 4, allowMult: false });
+      return;
+    }
     var v = F_VERIFY[id];
     ck(v, id + ": нет проверяющего");
     v(inst);
@@ -1155,7 +1292,15 @@
         for (var t = 0; t < tp.topics.length; t++) ck("abcde".indexOf(tp.topics[t]) !== -1, tp.id + ": topic " + tp.topics[t]);
       }
     }
-    ckEq(Object.keys(C.mixedById).length, 50, "mixedById: 50 id");
+    ckEq(C.mixedTemplates.length, 25, "mixedTemplates остаётся 25 позиций f-01..f-25");
+    ckEq(C.mixedExtraTemplates.length, 16, "mixedExtraTemplates: 16 шаблонов тем n1/n2/n3");
+    ckEq(Object.keys(C.mixedById).length, 66, "mixedById: 50 + 16 id");
+    for (var xi = 0; xi < C.mixedExtraTemplates.length; xi++) {
+      var xe = C.mixedExtraTemplates[xi];
+      ck(/^m-(n1|n2|n3)-\d\d$/.test(xe.id), "id extra-шаблона: " + xe.id);
+      ck(typeof xe.generate === "function" && typeof xe._build === "function", xe.id + ": методы");
+      ck(Array.isArray(xe.topics) && xe.topics.length === 1 && ["n1", "n2", "n3"].indexOf(xe.topics[0]) !== -1, xe.id + ": topics");
+    }
     ck(getExercise("e-01") && getExercise("f-25"), "lookup по id");
     // регистрация в ядре (core/content.js подключён)
     if (typeof C.getExercisesBySection === "function") {
@@ -1314,6 +1459,10 @@
     ckEq(gen.TOPIC_WEIGHTS.c, 16, "вес в");
     ckEq(gen.TOPIC_WEIGHTS.d, 24, "вес г");
     ckEq(gen.TOPIC_WEIGHTS.e, 32, "вес д");
+    ckEq(gen.TOPIC_WEIGHTS.n1, 10, "вес n1");
+    ckEq(gen.TOPIC_WEIGHTS.n2, 18, "вес n2");
+    ckEq(gen.TOPIC_WEIGHTS.n3, 14, "вес n3");
+    ckEq(gen.TOPIC_ORDER.length, 8, "8 тем в TOPIC_ORDER");
     // уровень 5: тема а недоступна (шаблон 1 только 1–3)
     var rng = makeRng(4242);
     var history = [];
@@ -1747,6 +1896,91 @@
           var inst = ex.generate(makeRng(4321 + i * 17 + s + l * 500));
           checkSafety(ex.id, inst, allowMult);
         }
+      }
+    }
+  });
+
+
+  // ============================================================
+  // Новые темы n1/n2/n3 в смешанном генераторе
+  // ============================================================
+  reg("mixed n1/n2/n3: resolveAvailableTopics и фильтр availableTopics", function () {
+    var gen = C.mixedGenerator;
+    ck(typeof gen.resolveAvailableTopics === "function", "resolveAvailableTopics экспортирован");
+    deepEq(gen.resolveAvailableTopics(["n1"]), ["n1"], "только n1");
+    deepEq(gen.resolveAvailableTopics(["n1", "n2"]), ["n1", "n2"], "n1 и n2");
+    deepEq(gen.resolveAvailableTopics(["n1", "n2", "n3", "b"]), ["n1", "n2", "n3", "b"], "порядок тем");
+    deepEq(gen.resolveAvailableTopics(["zzz", "f"]), [], "неизвестные/не-темы отфильтрованы");
+    deepEq(gen.resolveAvailableTopics(), [], "без аргумента — пусто (fail-closed)");
+    deepEq(gen.resolveAvailableTopics(null), [], "null — пусто (fail-closed)");
+    ck(gen.next(makeRng(1), { level: 1, history: [], availableTopics: [] }) === null, "availableTopics:[] — явная пустота");
+    ck(gen.next(makeRng(1), { level: 1, history: [], availableTopics: null }) === null, "availableTopics:null — явная пустота");
+    ck(gen.fallback(makeRng(1), []) === null, "fallback с пустым списком тем — null");
+    var fbN1 = gen.fallback(makeRng(2), ["n1"]);
+    ck(fbN1 && fbN1.instance && fbN1.meta && fbN1.meta.topic === "n1", "fallback по открытой теме n1");
+    ck(fbN1.meta.templateId.indexOf("m-n1-") === 0, "fallback n1 — шаблон m-n1-*: " + fbN1.meta.templateId);
+    ck(!/[×x*]|умнож/i.test(fbN1.instance.prompt), "fallback n1 без умножения: " + fbN1.instance.prompt);
+
+    var combos = [
+      [["n1"], ["m-n1-"]],
+      [["n1", "n2"], ["m-n1-", "m-n2-"]],
+      [["n1", "n2", "n3"], ["m-n1-", "m-n2-", "m-n3-"]],
+      [["n2", "b"], ["m-n2-", "f-02", "f-03", "f-10", "f-11", "f-12", "f-13", "f-22", "f-23", "f-24"]]
+    ];
+    for (var c = 0; c < combos.length; c++) {
+      var allowed = combos[c][0], prefixes = combos[c][1];
+      var rng = makeRng(9000 + c);
+      var hist = [];
+      for (var n = 0; n < 80; n++) {
+        var res = gen.next(rng, { level: 1 + (n % 3), history: hist, availableTopics: allowed });
+        ck(res && res.instance && res.meta, "пустой результат");
+        ck(!res.meta.fallback, "fallback при доступных темах: " + allowed.join(","));
+        var okPrefix = false;
+        for (var p = 0; p < prefixes.length; p++) {
+          if (res.meta.templateId.indexOf(prefixes[p]) === 0) okPrefix = true;
+        }
+        ck(okPrefix, "тема вне доступных (" + allowed.join(",") + "): " + res.meta.templateId);
+        ck(allowed.indexOf(res.meta.topic) !== -1, "topic вне availableTopics: " + res.meta.topic);
+        checkGeneric(res.meta.templateId, res.instance, { allowMult: false });
+        hist.push(res.meta);
+        if (hist.length > 20) hist.shift();
+      }
+    }
+    // без availableTopics темы n1/n2/n3 тоже участвуют
+    var rngAll = makeRng(424242);
+    var hAll = [];
+    var seenT = {};
+    for (var k = 0; k < 300; k++) {
+      var r = gen.next(rngAll, { level: 1 + (k % 3), history: hAll });
+      seenT[r.meta.topic] = true;
+      hAll.push(r.meta);
+      if (hAll.length > 20) hAll.shift();
+    }
+    ck(seenT.n1 && seenT.n2 && seenT.n3, "без availableTopics новые темы не выпадают: " + JSON.stringify(seenT));
+  });
+
+  reg("mixed n1/n2/n3: 16 шаблонов × уровни 1–3 × 100 seed — валидность и отсутствие на уровнях 4–5", function () {
+    var extra = C.mixedExtraTemplates || [];
+    ckEq(extra.length, 16, "extra-шаблонов");
+    var ids = {};
+    for (var i = 0; i < extra.length; i++) {
+      var tp = extra[i];
+      ck(!ids[tp.id], "дубль " + tp.id);
+      ids[tp.id] = true;
+      for (var lv = 1; lv <= 3; lv++) {
+        for (var s = 1; s <= 100; s++) {
+          var inst = tp.generate(makeRng(seedFor(500 + i, s + lv * 1000)), { level: lv });
+          try { verifyF(tp, inst, lv); } catch (e) { throw new Error(tp.id + " L" + lv + " seed " + s + ": " + e.message); }
+        }
+      }
+      // на уровнях 4–5 шаблоны не выбираются генератором
+      var rng = makeRng(777 + i);
+      var hist = [];
+      for (var n = 0; n < 30; n++) {
+        var res = C.mixedGenerator.next(rng, { level: 4 + (n % 2), history: hist });
+        ck(res.meta.templateId.indexOf("m-") !== 0, "extra-шаблон на уровне 4–5: " + res.meta.templateId);
+        hist.push(res.meta);
+        if (hist.length > 20) hist.shift();
       }
     }
   });

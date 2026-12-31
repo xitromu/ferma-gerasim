@@ -65,18 +65,18 @@
   })();
 
   var UPGRADES = [
-    { id: "animal_bell", name: "Колокольчик-медальон", price: 6, accessory: true, treat: false, short: "колокольчик" },
-    { id: "animal_bow", name: "Бантик-бабочка", price: 5, accessory: true, treat: false, short: "бантик" },
-    { id: "animal_blanket", name: "Тёплая попона", price: 8, accessory: true, treat: false, short: "попона" },
-    { id: "animal_hat", name: "Соломенная шляпка", price: 7, accessory: true, treat: false, short: "шляпка" },
-    { id: "animal_scarf", name: "Шарф в клеточку", price: 5, accessory: true, treat: false, short: "шарфик" },
-    { id: "animal_lunch", name: "Сытный обед", price: 6, accessory: false, treat: true, short: "обед" },
-    { id: "animal_bedding", name: "Мягкая подстилка", price: 8, accessory: false, treat: false, short: "подстилка" },
-    { id: "animal_ball", name: "Мяч-игрушка", price: 5, accessory: false, treat: false, short: "мячик" },
-    { id: "animal_brush", name: "Расчёска-щёточка", price: 4, accessory: false, treat: false, short: "расчёска" },
-    { id: "animal_cookie", name: "Пряник-лакомство", price: 4, accessory: false, treat: true, short: "пряник" },
-    { id: "animal_ribbon", name: "Ленточка-бантик", price: 4, accessory: true, treat: false, short: "ленточка" },
-    { id: "animal_raincoat", name: "Попона-дождевик", price: 6, accessory: true, treat: false, short: "попона-дождевик" }
+    { id: "animal_bell", name: "Колокольчик-медальон", price: 60, accessory: true, treat: false, short: "колокольчик" },
+    { id: "animal_bow", name: "Бантик-бабочка", price: 50, accessory: true, treat: false, short: "бантик" },
+    { id: "animal_blanket", name: "Тёплая попона", price: 80, accessory: true, treat: false, short: "попона" },
+    { id: "animal_hat", name: "Соломенная шляпка", price: 70, accessory: true, treat: false, short: "шляпка" },
+    { id: "animal_scarf", name: "Шарф в клеточку", price: 50, accessory: true, treat: false, short: "шарфик" },
+    { id: "animal_lunch", name: "Сытный обед", price: 60, accessory: false, treat: true, short: "обед" },
+    { id: "animal_bedding", name: "Мягкая подстилка", price: 80, accessory: false, treat: false, short: "подстилка" },
+    { id: "animal_ball", name: "Мяч-игрушка", price: 50, accessory: false, treat: false, short: "мячик" },
+    { id: "animal_brush", name: "Расчёска-щёточка", price: 40, accessory: false, treat: false, short: "расчёска" },
+    { id: "animal_cookie", name: "Пряник-лакомство", price: 40, accessory: false, treat: true, short: "пряник" },
+    { id: "animal_ribbon", name: "Ленточка-бантик", price: 40, accessory: true, treat: false, short: "ленточка" },
+    { id: "animal_raincoat", name: "Попона-дождевик", price: 60, accessory: true, treat: false, short: "попона-дождевик" }
   ];
 
   var UPGRADE_BY_ID = {};

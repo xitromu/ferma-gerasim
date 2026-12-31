@@ -32,10 +32,11 @@
 
   function spriteSrc(name) {
     try {
-      var key = ITEM_SPRITES[name];
-      if (!key) return "";
       var assets = window.FERMA_ASSETS;
-      if (assets && typeof assets[key] === "string" && assets[key]) return assets[key];
+      if (!assets) return "";
+      var key = ITEM_SPRITES[name];
+      if (key && typeof assets[key] === "string" && assets[key]) return assets[key];
+      if (typeof name === "string" && typeof assets[name] === "string" && assets[name]) return assets[name];
     } catch (e) {}
     return "";
   }
@@ -418,19 +419,35 @@
       }
       var items = el("div", "fg-w6-items");
       var iconName = typeof grp.icon === "string" && grp.icon ? grp.icon : "";
-      function addItem(extraCls) {
+      function addItem(extraCls, parent) {
+        var box = parent || items;
         if (iconName) {
           var cls = tone ? "fg-tone-" + tone : "";
           if (extraCls) cls = cls ? cls + " " + extraCls : extraCls;
-          items.appendChild(makeItem(iconName, cls));
+          box.appendChild(makeItem(iconName, cls));
         } else {
           var dcls = "fg-dot" + (tone ? " fg-tone-" + tone : "") + (extraCls ? " " + extraCls : "");
           var node = el("span", dcls);
           node.setAttribute("aria-hidden", "true");
-          items.appendChild(node);
+          box.appendChild(node);
         }
       }
-      if (n === 0 && iconName === "plate") {
+      if (Array.isArray(grp.terms) && grp.terms.length) {
+        // группы-слагаемые (M11-B): каждая кучка отдельно, между ними «+»
+        card.classList.add("fg-w6-terms");
+        for (var ti = 0; ti < grp.terms.length; ti++) {
+          if (ti > 0) {
+            var plus = el("span", "fg-w6-plus", "+");
+            plus.setAttribute("aria-hidden", "true");
+            items.appendChild(plus);
+          }
+          var termN = clampInt(grp.terms[ti], 0, 20);
+          var termBox = el("span", "fg-w6-term");
+          termBox.setAttribute("data-term", String(termN));
+          for (var tj = 0; tj < termN; tj++) addItem("", termBox);
+          items.appendChild(termBox);
+        }
+      } else if (n === 0 && iconName === "plate") {
         addItem("fg-plate-empty");
         card.setAttribute("data-empty", "true");
       } else {
@@ -445,13 +462,45 @@
     root.appendChild(wrap);
   }
 
+  // W7: компактная схема условия (M11-B) — карточки-чипы с иконками-спрайтами и знаками
+  function renderW7(root, data) {
+    data = data || {};
+    var items = Array.isArray(data.items) ? data.items : [];
+    root.classList.add("fg-w7");
+    var texts = [];
+    var strip = el("div", "fg-w7-strip");
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i] || {};
+      if (it.kind === "op") {
+        strip.appendChild(el("span", "fg-w7-op", String(it.text || "")));
+        texts.push(String(it.text || ""));
+        continue;
+      }
+      var chip = el("span", "fg-w7-chip" + (it.tone === "ask" ? " fg-w7-ask" : ""));
+      if (it.icon) {
+        var src = spriteSrc(it.icon);
+        if (src) {
+          var im = makeSpriteImg(src, "fg-w7-icon");
+          chip.appendChild(im);
+        }
+      }
+      chip.appendChild(el("span", "fg-w7-text", String(it.text == null ? "" : it.text)));
+      strip.appendChild(chip);
+      texts.push(String(it.text == null ? "" : it.text));
+    }
+    root.setAttribute("role", "img");
+    root.setAttribute("aria-label", "Схема условия: " + texts.join(" ") + ".");
+    root.appendChild(strip);
+  }
+
   var RENDERERS = {
     W1: renderW1,
     W2: renderW2,
     W3: renderW3,
     W4: renderW4,
     W5: renderW5,
-    W6: renderW6
+    W6: renderW6,
+    W7: renderW7
   };
 
   F.Widgets = F.Widgets || {};

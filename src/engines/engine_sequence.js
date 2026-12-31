@@ -115,6 +115,49 @@
       root.appendChild(slotsBox);
       root.appendChild(tray);
 
+      // M9-3: персонаж-бегунок на дорожке (едет/прыгает к заполненному слоту)
+      var theme = opts.theme || null;
+      var runner = null;
+      if (F.Fun) {
+        runner = el("img", "fg-seq-runner");
+        runner.setAttribute("alt", "");
+        runner.setAttribute("aria-hidden", "true");
+        var runnerKey = (theme && theme.mascot) ? String(theme.mascot) : "animal/chick";
+        runner.setAttribute("data-char", runnerKey);
+        var runnerSrc = (typeof F.Fun.assetSrc === "function") ? F.Fun.assetSrc(runnerKey) : null;
+        if (runnerSrc) runner.setAttribute("src", runnerSrc);
+        slotsBox.appendChild(runner);
+      }
+
+      function updateRunner() {
+        if (!runner) return;
+        var placedCount = 0;
+        var targetCell = null;
+        var firstEmpty = null;
+        for (var ri = 0; ri < slots.length; ri++) {
+          var rs = slots[ri];
+          if (rs.fixed !== null) continue;
+          var cell = slotEls[rs.id] ? slotEls[rs.id].parentNode : null;
+          if (state.placed[rs.id]) {
+            placedCount++;
+            targetCell = cell;
+          } else if (!firstEmpty) {
+            firstEmpty = cell;
+          }
+        }
+        slotsBox.setAttribute("data-seq-progress", String(placedCount));
+        runner.setAttribute("data-progress", String(placedCount));
+        if (placedCount === 0) {
+          runner.style.left = "8px";
+          return;
+        }
+        if (!targetCell) targetCell = firstEmpty || (slots.length && slotEls[slots[0].id] ? slotEls[slots[0].id].parentNode : null);
+        if (targetCell && typeof targetCell.offsetLeft === "number") {
+          var left = targetCell.offsetLeft + targetCell.offsetWidth / 2;
+          runner.style.left = Math.round(left) + "px";
+        }
+      }
+
       function render() {
         var index;
         for (var si = 0; si < slots.length; si++) {
@@ -143,6 +186,7 @@
           else b.classList.remove("fg-card-selected");
           tray.appendChild(b);
         });
+        updateRunner();
       }
 
       function onCardClick(cardId) {

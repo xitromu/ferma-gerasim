@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Аудит M9-1 упражнений</title></head>
+<body>
+<pre id="out">RUNNING</pre>
+<script src="../src/core/util.js"></script>
+<script src="../src/core/content.js"></script>
+<script src="../src/content/sections.js"></script>
+<script src="../src/content/early_exercises.js"></script>
+<script src="../src/content/ab_exercises.js"></script>
+<script src="../src/content/mult_exercises.js"></script>
+<script src="../src/content/mental_mixed.js"></script>
+<script>
+(function () {
+  "use strict";
+  var pre = document.getElementById("out");
+  try {
+    var F = window.Ferma || {};
+    var C = F.Content || {};
+    var q = {};
+    location.search.replace(/[?&]([^=&]+)=([^&]*)/g, function (_, k, v) { q[k] = decodeURIComponent(v); });
+    var SEEDS_RULE = parseInt(q.rule || "200", 10);
+    var SEEDS_VAR = parseInt(q.var || "200", 10);
+    var SEEDS_SHORT = parseInt(q.short || "50", 10);
+
+    function pad2(n) { return n < 10 ? "0" + n : String(n); }
+    var SECS = ["n1", "n2", "n3", "b", "a", "c", "d", "e", "f"];
+    var ids = [];
+    for (var si = 0; si < SECS.length; si++) {
+      for (var n = 1; n <= 25; n++) {
+        var id = SECS[si] + "-" + pad2(n);
+        if (C.getExercise(id)) ids.push(id);
+      }
+    }
+
+    function labelOf(inst, oid) {
+      var opts = Array.isArray(inst.options) ? inst.options : [];
+      for (var i = 0; i < opts.length; i++) {
+        if (opts[i] && opts[i].id === oid) return String(opts[i].label);
+      }
+      return null;
+    }
+
+    function visJson(inst) {
+      var v = inst && inst.visual;
+      if (!v) return "";
+      if (v.data !== undefined) return JSON.stringify({ w: v.widget, d: v.data });
+      return JSON.stringify(v);
+    }
+
+    // Сигнатура «видимого экземпляра»: порядок вариантов/карточек виден ребёнку,
+    // внутренние случайные id (o1/c1/s1) не учитываются.
+    function sig(inst) {
+      if (!inst) return "null";
+      var mode = inst.mode || "";
+      var prompt = String(inst.prompt == null ? "" : inst.prompt);
+      var speech = String(inst.speech == null ? "" : inst.speech);
+      var hint = inst.hint && inst.hint.after2 != null ? String(inst.hint.after2) : "";
+      var vis = visJson(inst);
+      var skin = String(inst.skin || "");
+      if (mode === "choice") {
+        var opts = Array.isArray(inst.options) ? inst.options : [];
+        var labs = [], ansIdx = -1;
+        for (var i = 0; i < opts.length; i++) {
+          labs.push(String(opts[i].label));
+          if (opts[i].id === inst.answerId) ansIdx = i;
+        }
+        return JSON.stringify(["choice", prompt, speech, labs.join("|"), ansIdx, vis, hint, skin]);
+      }
+      if (mode === "multi") {
+        var mo = Array.isArray(inst.options) ? inst.options : [];
+        var all = [], corIdx = [];
+        var corIds = Array.isArray(inst.correctIds) ? inst.correctIds : [];
+        for (var j = 0; j < mo.length; j++) {
+          all.push(String(mo[j].label));
+          if (corIds.indexOf(mo[j].id) !== -1) corIdx.push(j);
+        }
+        return JSON.stringify(["multi", prompt, speech, all.join("|"), corIdx.join(","), vis, hint, skin]);
+      }
+      if (mode === "sequence") {
+        var slots = Array.isArray(inst.slots) ? inst.slots : [];
+        var sl = [];
+        for (var k = 0; k < slots.length; k++) {
+          var s = slots[k];
+          sl.push((s.fixed == null ? "?" : String(s.fixed)) + (s.expected != null ? "=" + String(s.expected) : "") + (s.label != null ? "[" + String(s.label) + "]" : ""));
+        }
+        var cards = Array.isArray(inst.cards) ? inst.cards : [];
+        var cv = [];
+        for (var c = 0; c < cards.length; c++) cv.push(String(cards[c].value) + ":" + String(cards[c].label));
+        return JSON.stringify(["seq", prompt, speech, sl.join(","), cv.join("|"), vis, hint, skin]);
+      }
+      if (mode === "pairs") {
+        var left = Array.isArray(inst.left) ? inst.left : [];
+        var right = Array.isArray(inst.right) ? inst.right : [];
+        var ll = [], rr = [];
+        var map = inst.pairs || {};
+        for (var a = 0; a < left.length; a++) ll.push(String(left[a].label));
+        for (var b = 0; b < right.length; b++) rr.push(String(right[b].label));
+        var lById = {}, rById = {};
+        for (var x = 0; x < left.length; x++) lById[left[x].id] = String(left[x].label);
+        for (var y = 0; y < right.length; y++) rById[right[y].id] = String(right[y].label);
+        var pairLabs = [];
+        for (var lk in map) {
+          if (Object.prototype.hasOwnProperty.call(map, lk)) {
+            pairLabs.push(String(lById[lk]) + "=" + String(rById[map[lk]]));
+          }
+        }
+        pairLabs.sort();
+        return JSON.stringify(["pairs", prompt, speech, ll.join("|"), rr.join("|"), pairLabs.join("|"), vis, hint, skin]);
+      }
+      return JSON.stringify([mode, prompt, vis]);
+    }
+
+    function checkRules(inst) {
+      var problems = [];
+      if (!inst || typeof inst !== "object") return ["нет экземпляра"];
+      var prompt = inst.prompt;
+      if (typeof prompt !== "string" || !prompt.replace(/\s+/g, "")) problems.push("пустой prompt");
+      var mode = inst.mode || "";
+      if (mode === "choice") {
+        var opts = Array.isArray(inst.options) ? inst.options : [];
+        if (opts.length < 3) problems.push("choice: меньше 3 вариантов (" + opts.length + ")");
+        var seen = {}, corr = 0, wrongLabels = {}, wrongArr = [];
+        for (var i = 0; i < opts.length; i++) {
+          var o = opts[i];
+          if (!o || o.id == null) { problems.push("choice: вариант без id"); continue; }
+          var lab = String(o.label);
+          if (seen[lab]) problems.push("choice: повтор подписи '" + lab + "'");
+          seen[lab] = true;
+          if (o.id === inst.answerId) corr++;
+          else {
+            wrongLabels[lab] = true;
+            wrongArr.push(lab);
+          }
+        }
+        if (corr !== 1) problems.push("choice: верных " + corr);
+        if (!wrongArr.length) problems.push("choice: нет неверных вариантов");
+      } else if (mode === "multi") {
+        var mo = Array.isArray(inst.options) ? inst.options : [];
+        var corIds = Array.isArray(inst.correctIds) ? inst.correctIds : [];
+        if (mo.length < 2) problems.push("multi: вариантов " + mo.length);
+        if (!corIds.length) problems.push("multi: нет верных");
+        var idsOk = {}, labelsSeen = {}, trueCount = 0, falseCount = 0;
+        for (var j = 0; j < mo.length; j++) {
+          var m = mo[j];
+          var ml = String(m.label);
+          if (labelsSeen[ml]) problems.push("multi: повтор подписи '" + ml + "'");
+          labelsSeen[ml] = true;
+          if (corIds.indexOf(m.id) !== -1) trueCount++; else falseCount++;
+        }
+        for (var c = 0; c < corIds.length; c++) {
+          if (idsOk[corIds[c]]) problems.push("multi: повтор correctIds");
+          idsOk[corIds[c]] = true;
+          var found = false;
+          for (var m2 = 0; m2 < mo.length; m2++) if (mo[m2].id === corIds[c]) found = true;
+          if (!found) problems.push("multi: correctId " + corIds[c] + " не в options");
+        }
+        if (trueCount < 1) problems.push("multi: верных в options " + trueCount);
+        if (falseCount < 1) problems.push("multi: неверных вариантов нет");
+        if (corIds.length === 1 && falseCount === 0) problems.push("multi: один клик и нет неверных");
+      } else if (mode === "sequence") {
+        var slots = Array.isArray(inst.slots) ? inst.slots : [];
+        var cards = Array.isArray(inst.cards) ? inst.cards : [];
+        var empties = 0, expected = [], nullExpected = 0;
+        for (var k = 0; k < slots.length; k++) {
+          var s = slots[k];
+          if (s.fixed == null) {
+            empties++;
+            if (s.expected === null || s.expected === undefined) nullExpected++;
+            else expected.push(s.expected);
+          }
+        }
+        if (empties < 2) problems.push("sequence: пропусков/пустых слотов " + empties);
+        if (nullExpected > 0) problems.push("sequence: пустой слот без expected (" + nullExpected + ")");
+        if (cards.length < 2) problems.push("sequence: карточек " + cards.length);
+        function valKey(v) { return typeof v + ":" + String(v); }
+        var cardCounts = {};
+        for (var cc = 0; cc < cards.length; cc++) {
+          var ckKey = valKey(cards[cc].value);
+          cardCounts[ckKey] = (cardCounts[ckKey] || 0) + 1;
+        }
+        var needCounts = {};
+        for (var ee = 0; ee < expected.length; ee++) {
+          var nk = valKey(expected[ee]);
+          needCounts[nk] = (needCounts[nk] || 0) + 1;
+        }
+        for (var nkk in needCounts) {
+          if (Object.prototype.hasOwnProperty.call(needCounts, nkk)) {
+            if ((cardCounts[nkk] || 0) < needCounts[nkk]) problems.push("sequence: не хватает карточек значения " + nkk + " (нужно " + needCounts[nkk] + ", есть " + (cardCounts[nkk] || 0) + ")");
+          }
+        }
+        var cardLabs = {}, dupLabs = [];
+        for (var cl = 0; cl < cards.length; cl++) {
+          var clb = cards[cl].label !== undefined && cards[cl].label !== null ? String(cards[cl].label) : String(cards[cl].value);
+          if (cardLabs[clb]) { inst.__dupCard = true; if (dupLabs.indexOf(clb) === -1) dupLabs.push(clb); }
+          cardLabs[clb] = true;
+        }
+        if (inst.__dupCard) {
+          inst.__dupLabels = dupLabs.slice();
+        }
+        if (empties > 0 && cards.length < empties) problems.push("sequence: карточек меньше пропусков");
+      } else if (mode === "pairs") {
+        var left = Array.isArray(inst.left) ? inst.left : [];
+        var right = Array.isArray(inst.right) ? inst.right : [];
+        var pairs = inst.pairs || {};
+        var lSet = {}, rSet = {};
+        for (var li = 0; li < left.length; li++) lSet[left[li].id] = true;
+        for (var ri = 0; ri < right.length; ri++) rSet[right[ri].id] = true;
+        var pCount = 0, usedR = {};
+        for (var pk in pairs) {
+          if (!Object.prototype.hasOwnProperty.call(pairs, pk)) continue;
+          pCount++;
+          if (!lSet[pk]) problems.push("pairs: левый id " + pk + " не в left");
+          if (!rSet[pairs[pk]]) problems.push("pairs: правый id " + pairs[pk] + " не в right");
+          if (usedR[pairs[pk]]) problems.push("pairs: правый id " + pairs[pk] + " в двух парах");
+          usedR[pairs[pk]] = true;
+        }
+        if (left.length < 2) problems.push("pairs: слева " + left.length);
+        if (right.length < 2) problems.push("pairs: справа " + right.length);
+        if (pCount < 2) problems.push("pairs: пар " + pCount);
+        if (pCount !== left.length || pCount !== right.length) problems.push("pairs: пар " + pCount + " при left=" + left.length + ", right=" + right.length);
+      } else {
+        problems.push("неизвестный режим '" + mode + "'");
+      }
+      return problems;
+    }
+
+    var report = {
+      ruleSeeds: SEEDS_RULE,
+      varSeeds: SEEDS_VAR,
+      shortSeeds: SEEDS_SHORT,
+      exercises: [],
+      violationIds: [],
+      lowVarIds: [],
+      dupCardIds: [],
+      missingIds: []
+    };
+    var expectedAll = [];
+    for (var qs = 0; qs < SECS.length; qs++) for (var qn = 1; qn <= 25; qn++) expectedAll.push(SECS[qs] + "-" + pad2(qn));
+    for (var mi = 0; mi < expectedAll.length; mi++) if (ids.indexOf(expectedAll[mi]) === -1) report.missingIds.push(expectedAll[mi]);
+
+    for (var ei = 0; ei < ids.length; ei++) {
+      var exId = ids[ei];
+      var ex = C.getExercise(exId);
+      var row = { id: exId, mode: ex.mode || "", title: ex.title || "", genErrors: 0, ruleProblems: [], worst: [], uniq50: 0, uniq200: 0, varMode: ex.mode || "", dupCard: false, dupCardLabels: [] };
+      var ruleMap = {};
+      var sigs = {}, sigs50 = {};
+      var maxSeeds = Math.max(SEEDS_RULE, SEEDS_VAR);
+      for (var sd = 1; sd <= maxSeeds; sd++) {
+        var inst = null;
+        try {
+          inst = ex.generate(F.Util.rng(sd));
+        } catch (e) {
+          inst = null;
+          if (sd <= SEEDS_RULE) { row.genErrors++; if (row.ruleProblems.length < 5) row.ruleProblems.push("seed " + sd + ": исключение " + (e && e.message ? e.message : e)); }
+          continue;
+        }
+        if (!inst) {
+          if (sd <= SEEDS_RULE) { row.genErrors++; if (row.ruleProblems.length < 5) row.ruleProblems.push("seed " + sd + ": null"); }
+          continue;
+        }
+        if (sd <= 30) row.varMode = inst.mode || row.mode;
+        if (sd <= SEEDS_RULE) {
+          var problems = checkRules(inst);
+          if (inst && inst.__dupCard) {
+            row.dupCard = true;
+            var dl = inst.__dupLabels || [];
+            for (var di = 0; di < dl.length; di++) if (row.dupCardLabels.indexOf(dl[di]) === -1) row.dupCardLabels.push(dl[di]);
+          }
+          for (var p = 0; p < problems.length; p++) {
+            ruleMap[problems[p]] = (ruleMap[problems[p]] || 0) + 1;
+            if (row.ruleProblems.indexOf(problems[p]) === -1 && row.ruleProblems.length < 8) row.ruleProblems.push(problems[p]);
+          }
+        }
+        if (sd <= SEEDS_VAR) {
+          var sg = sig(inst);
+          sigs[sg] = (sigs[sg] || 0) + 1;
+          if (sd <= SEEDS_SHORT) sigs50[sg] = (sigs50[sg] || 0) + 1;
+        }
+      }
+      row.uniq50 = Object.keys(sigs50).length;
+      row.uniq200 = Object.keys(sigs).length;
+      var modeCounts = [];
+      for (var rk in ruleMap) modeCounts.push([rk, ruleMap[rk]]);
+      row.ruleCounts = modeCounts;
+      row.violation = row.ruleProblems.length > 0;
+      if (row.violation) report.violationIds.push(exId);
+      if (row.uniq50 < 5) report.lowVarIds.push(exId + ":" + row.uniq50);
+      if (row.dupCard) report.dupCardIds.push(exId);
+      report.exercises.push(row);
+    }
+
+    var uniq50s = [], uniq200s = [];
+    for (var r = 0; r < report.exercises.length; r++) {
+      uniq50s.push(report.exercises[r].uniq50);
+      uniq200s.push(report.exercises[r].uniq200);
+    }
+    function stat(arr) {
+      var a = arr.slice().sort(function (x, y) { return x - y; });
+      var mid = Math.floor(a.length / 2);
+      return { min: a[0], median: a.length % 2 ? a[mid] : Math.round((a[mid - 1] + a[mid]) / 2 * 10) / 10, max: a[a.length - 1] };
+    }
+    report.summary = {
+      total: report.exercises.length,
+      violations: report.violationIds.length,
+      lowVar: report.lowVarIds.length,
+      dupCard: report.dupCardIds.length,
+      uniq50: stat(uniq50s),
+      uniq200: stat(uniq200s)
+    };
+    pre.textContent = JSON.stringify(report);
+    pre.setAttribute("data-done", "1");
+  } catch (e) {
+    pre.textContent = "ERR " + (e && e.stack ? e.stack : e);
+  }
+})();
+</script>
+</body>
+</html>

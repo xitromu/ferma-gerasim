@@ -31,7 +31,7 @@
     var abacusEnabled = opts.abacus === true;
     var countAlongEnabled = opts.countAlong !== false;
     var mode = instance.mode || "";
-    var COUNT_LABEL = "🔊 Посчитать вслух";
+    var COUNT_LABEL = "🔊 Вслух";
     var COUNT_DEFAULT_MS = 420;
 
     function widgetName() {
@@ -60,6 +60,31 @@
     var root = el("section", "fg-exercise");
     root.setAttribute("data-mode", mode);
     if (exercise.id) root.setAttribute("data-exercise-id", String(exercise.id));
+
+    // M9-3: персонаж-маскот задания (F.Fun.themeFor) — декоративный, клики не ловит
+    var theme = null;
+    if (F.Fun && typeof F.Fun.themeFor === "function") {
+      try { theme = F.Fun.themeFor(exercise, instance); } catch (eTheme) { theme = null; }
+    }
+    if (theme) {
+      root.setAttribute("data-mascot", String(theme.mascot));
+      root.setAttribute("data-mascot-anim", String(theme.anim));
+    }
+    var mascot = null;
+    var mascotWrap = null;
+    if (theme) {
+      mascotWrap = el("span", "fg-mascot-wrap fg-mascot-pop");
+      mascotWrap.setAttribute("aria-hidden", "true");
+      mascot = el("img", "fg-mascot fg-mascot-anim-" + String(theme.anim || "bounce"));
+      mascot.setAttribute("alt", "");
+      mascot.setAttribute("aria-hidden", "true");
+      mascot.setAttribute("data-char", String(theme.mascot));
+      mascot.setAttribute("data-anim", String(theme.anim || "bounce"));
+      var mascotSrc = (F.Fun && typeof F.Fun.assetSrc === "function") ? F.Fun.assetSrc(theme.mascot) : null;
+      if (mascotSrc) mascot.setAttribute("src", mascotSrc);
+      try { mascot.style.setProperty("--fg-accent", String(theme.accent || "#f4a261")); } catch (eAcc) {}
+      mascotWrap.appendChild(mascot);
+    }
 
     var header = el("div", "fg-ex-header");
     var promptEl = el("div", "fg-prompt", instance.prompt || exercise.title || "");
@@ -101,18 +126,23 @@
     var celebrateBox = el("div", "fg-celebrate");
     celebrateBox.hidden = true;
     celebrateBox.setAttribute("role", "status");
+    var celebrateHead = el("div", "fg-celebrate-head");
     var celebrateText = el("div", "fg-celebrate-text");
     var celebrateCoin = el("div", "fg-celebrate-coin");
+    celebrateHead.appendChild(celebrateText);
+    celebrateHead.appendChild(celebrateCoin);
     var nextBtn = makeButton("fg-next", "Дальше", "Перейти дальше");
-    celebrateBox.appendChild(celebrateText);
-    celebrateBox.appendChild(celebrateCoin);
-    celebrateBox.appendChild(nextBtn);
+    var celebrateActions = el("div", "fg-celebrate-actions");
+    celebrateActions.appendChild(nextBtn);
+    celebrateBox.appendChild(celebrateHead);
+    celebrateBox.appendChild(celebrateActions);
 
     root.appendChild(header);
     root.appendChild(feedback);
     root.appendChild(hintBox);
     root.appendChild(stage);
     root.appendChild(celebrateBox);
+    if (mascotWrap) root.appendChild(mascotWrap);
 
     if (mount) mount.appendChild(root);
 
@@ -322,6 +352,32 @@
       });
     }
 
+    var mascotAnimHandler = null;
+
+    function mascotReact(cls) {
+      if (!mascot) return;
+      mascot.classList.remove("fg-mascot-joy", "fg-mascot-oops");
+      try { void mascot.offsetWidth; } catch (e0) {}
+      mascot.classList.add(cls);
+      var reduced = false;
+      try { reduced = window.getComputedStyle(mascot).animationName === "none"; } catch (eR) { reduced = false; }
+      if (reduced) {
+        // reduced motion: радость — только статичное свечение, oops не оставляем
+        if (cls !== "fg-mascot-joy") mascot.classList.remove(cls);
+        return;
+      }
+      if (mascotAnimHandler) {
+        try { mascot.removeEventListener("animationend", mascotAnimHandler); } catch (e1) {}
+        mascotAnimHandler = null;
+      }
+      mascotAnimHandler = function () {
+        try { mascot.removeEventListener("animationend", mascotAnimHandler); } catch (e2) {}
+        mascotAnimHandler = null;
+        if (mascot) mascot.classList.remove("fg-mascot-joy", "fg-mascot-oops");
+      };
+      try { mascot.addEventListener("animationend", mascotAnimHandler); } catch (e3) {}
+    }
+
     function handleAnswer(res) {
       res = res || {};
       if (state.destroyed || state.finished || state.busy) return;
@@ -331,7 +387,8 @@
 
       if (res.correct) {
         state.finished = true;
-        state.result = { firstTry: state.errors === 0, attempts: state.attempts };
+        state.result = { firstTry: state.errors === 0, attempts: state.attempts, errors: state.errors };
+        mascotReact("fg-mascot-joy");
         try {
           if (engineApi && typeof engineApi.flashCorrect === "function") {
             if (mode === "multi") engineApi.flashCorrect();
@@ -345,12 +402,13 @@
         showCelebration(state.result);
         state.busy = false;
         if (!state.destroyed) {
-          onComplete({ firstTry: state.result.firstTry, attempts: state.result.attempts });
+          onComplete({ firstTry: state.result.firstTry, attempts: state.result.attempts, errors: state.result.errors });
         }
         return;
       }
 
       state.errors++;
+      mascotReact("fg-mascot-oops");
       if (onWrong) {
         try { onWrong(state.errors); } catch (eW) {}
       }
@@ -447,10 +505,27 @@
     }
 
     function showCelebration(result) {
-      celebrateText.textContent = result.firstTry ? "Молодец! С первой попытки!" : "Молодец! Ты справился!";
-      celebrateCoin.textContent = result.firstTry ? "Первый раз — и сразу верно!" : "Ты справился!";
+      var variant = null;
+      if (F.Fun && typeof F.Fun.nextCelebration === "function") {
+        try { variant = F.Fun.nextCelebration(String(exercise.id || "") + ":" + String(result.attempts)); } catch (eV) { variant = null; }
+      }
+      if (!variant) variant = { text: "Молодец!", subFirst: "Первый раз — и сразу верно!", subLater: "Ты справился!", cls: "fg-celebrate-v0", shape: "dot", dir: "up" };
+      celebrateText.textContent = variant.text;
+      celebrateCoin.textContent = result.firstTry ? variant.subFirst : variant.subLater;
+      var oldSparks = celebrateBox.querySelectorAll(".fg-spark");
+      for (var s = 0; s < oldSparks.length; s++) {
+        if (oldSparks[s].parentNode) oldSparks[s].parentNode.removeChild(oldSparks[s]);
+      }
+      celebrateBox.className = "fg-celebrate " + String(variant.cls || "fg-celebrate-v0") + " fg-celebrate-show";
+      celebrateBox.setAttribute("data-variant", String(variant.cls || "fg-celebrate-v0"));
+      celebrateBox.setAttribute("data-spark-dir", String(variant.dir || "up"));
+      for (var i = 0; i < 6; i++) {
+        var sp = el("span", "fg-spark fg-spark-" + String(variant.shape || "dot") + " fg-spark-n" + i);
+        sp.setAttribute("aria-hidden", "true");
+        celebrateBox.appendChild(sp);
+      }
       celebrateBox.hidden = false;
-      celebrateBox.classList.add("fg-celebrate-show");
+      root.classList.add("fg-solved");
     }
 
     repeatBtn.addEventListener("click", function () {
@@ -473,7 +548,7 @@
     nextBtn.addEventListener("click", function () {
       if (state.nextUsed) return;
       state.nextUsed = true;
-      var result = state.result || { firstTry: state.errors === 0, attempts: state.attempts };
+      var result = state.result || { firstTry: state.errors === 0, attempts: state.attempts, errors: state.errors };
       if (onNext) {
         onNext(result);
         return;
@@ -490,14 +565,15 @@
       } catch (e) {}
     });
 
+    var mountOptsBase = { root: stage, instance: engineInstance, onAnswer: handleAnswer, theme: theme };
     if (mode === "choice" && F.Engines && F.Engines.choice) {
-      engineApi = F.Engines.choice.mount({ root: stage, instance: engineInstance, onAnswer: handleAnswer });
+      engineApi = F.Engines.choice.mount(mountOptsBase);
     } else if (mode === "multi" && F.Engines && F.Engines.multi) {
-      engineApi = F.Engines.multi.mount({ root: stage, instance: engineInstance, onAnswer: handleAnswer });
+      engineApi = F.Engines.multi.mount(mountOptsBase);
     } else if (mode === "sequence" && F.Engines && F.Engines.sequence) {
-      engineApi = F.Engines.sequence.mount({ root: stage, instance: engineInstance, onAnswer: handleAnswer });
+      engineApi = F.Engines.sequence.mount(mountOptsBase);
     } else if (mode === "pairs" && F.Engines && F.Engines.pairs) {
-      engineApi = F.Engines.pairs.mount({ root: stage, instance: engineInstance, onAnswer: handleAnswer });
+      engineApi = F.Engines.pairs.mount(mountOptsBase);
     } else {
       stage.appendChild(el("div", "fg-error", "Не удалось показать задание."));
     }
@@ -507,6 +583,10 @@
     function destroy() {
       if (state.destroyed) return;
       stopCountAlong();
+      if (mascotAnimHandler && mascot) {
+        try { mascot.removeEventListener("animationend", mascotAnimHandler); } catch (eM) {}
+        mascotAnimHandler = null;
+      }
       if (abacusOverlay) closeAbacus();
       state.destroyed = true;
       state.finished = true;

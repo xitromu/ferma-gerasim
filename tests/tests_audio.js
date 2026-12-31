@@ -220,7 +220,7 @@
       total += bytes.length;
     }
     assert(total > 100 * 1024, "голос подозрительно мал: " + total);
-    assert(total <= 14 * 1024 * 1024, "голос больше 14 МБ: " + total);
+    assert(total <= 18 * 1024 * 1024, "голос больше 18 МБ: " + total);
   });
 
   // ---------- Пират ----------
@@ -291,7 +291,7 @@
     assert(total <= 0.8 * 1024 * 1024, "собака больше 0.8 МБ: " + total);
   });
 
-  reg("M4-B размеры: голос (старые 38 + банк M7) ≤ 14 МБ, собака ≤ 0.8 МБ, всего ≤ 15 МБ", function () {
+  reg("M4-B размеры: голос (старые 38 + банк M7/M8) ≤ 18 МБ, собака ≤ 0.8 МБ, всего ≤ 19 МБ", function () {
     var V = window.FERMA_VOICE;
     var D = window.FERMA_DOG;
     var vBytes = 0;
@@ -299,9 +299,9 @@
     for (var k in V.clips) if (has(V.clips, k)) vBytes += base64Bytes(V.clips[k]);
     for (var k2 in D.clips) if (has(D.clips, k2)) dBytes += base64Bytes(D.clips[k2]);
     assert(vBytes > 10 * 1024 * 1024, "голос с банком подозрительно мал: " + vBytes);
-    assert(vBytes <= 14 * 1024 * 1024, "голос " + vBytes + " Б > 14 МБ");
+    assert(vBytes <= 18 * 1024 * 1024, "голос " + vBytes + " Б > 18 МБ");
     assert(dBytes <= 0.8 * 1024 * 1024, "собака " + dBytes + " Б > 0.8 МБ");
-    assert(vBytes + dBytes <= 15 * 1024 * 1024, "всего " + (vBytes + dBytes) + " Б > 15 МБ");
+    assert(vBytes + dBytes <= 19 * 1024 * 1024, "всего " + (vBytes + dBytes) + " Б > 19 МБ");
   });
 
   // ---------- F.Audio ----------

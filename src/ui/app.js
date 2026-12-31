@@ -112,16 +112,16 @@
 
   var _dogCycle = {};
 
-  function playDogCategory(category) {
+  function playDogCategory(category, opts) {
     var A = audioApi();
     if (!A || typeof A.playDog !== "function") return null;
     var keys = dogKeysByCategory(category);
     if (!keys.length) {
-      try { return A.playDog(category); } catch (e) { return null; }
+      try { return A.playDog(category, opts); } catch (e) { return null; }
     }
     var idx = _dogCycle[category] || 0;
     _dogCycle[category] = (idx + 1) % keys.length;
-    try { return A.playDog(keys[idx]); } catch (e2) { return null; }
+    try { return A.playDog(keys[idx], opts); } catch (e2) { return null; }
   }
 
   function playVoiceSituation(situation) {
@@ -214,6 +214,15 @@
       if (F.Economy && typeof F.Economy.balance === "function") return F.Economy.balance(st);
     } catch (e) {}
     return typeof st.coins === "number" && isFinite(st.coins) ? st.coins : 0;
+  }
+
+  function coinWord(n) {
+    var v = Math.abs(Math.floor(Number(n) || 0));
+    var m10 = v % 10;
+    var m100 = v % 100;
+    if (m10 === 1 && m100 !== 11) return "монетка";
+    if (m10 >= 2 && m10 <= 4 && !(m100 >= 12 && m100 <= 14)) return "монетки";
+    return "монеток";
   }
 
   function completedCount(state) {
@@ -446,15 +455,17 @@
     var line = pickLine(situation);
     var text = opts.text || (line && line.text) || "";
     var pirat = line && line.pirat ? line.pirat : "";
+    var sceneAttrs = {
+      role: "dialog",
+      "aria-modal": "false",
+      "aria-label": opts.title || "Герасим",
+      "data-situation": situation
+    };
+    if (pirat) sceneAttrs["data-pirat-line"] = pirat;
     var scene = make("div", {
       cls: "app-hero-scene" + (opts.cls ? " " + opts.cls : ""),
       testid: opts.testid || "hero-scene",
-      attrs: {
-        role: "dialog",
-        "aria-modal": "false",
-        "aria-label": opts.title || "Герасим",
-        "data-situation": situation
-      }
+      attrs: sceneAttrs
     });
     var card = make("div", { cls: "app-hero-card" });
     var portraitKey = opts.portrait === "joy" ? "ui/gerasim_joy" : "ui/gerasim_hero";
@@ -471,7 +482,6 @@
     if (opts.title) body.appendChild(make("div", { cls: "app-hero-name", testid: "hero-scene-title", text: opts.title }));
     body.appendChild(make("p", { cls: "app-hero-text", testid: "hero-scene-text", text: text }));
     if (opts.extra) body.appendChild(make("p", { cls: "app-hero-extra", testid: "hero-scene-extra", text: opts.extra }));
-    if (pirat) body.appendChild(make("p", { cls: "app-hero-pirat", testid: "hero-scene-pirat", text: "Пират: " + pirat }));
     var okBtn = make("button", {
       cls: "care-btn care-btn--primary app-hero-ok",
       testid: "hero-scene-ok",
@@ -500,6 +510,205 @@
       try { playSituationAudio(situation); } catch (eA) {}
     }
     return scene;
+  }
+
+  // ============================================================
+  // M9-3: сцена Герасима на рубеже 5/10/15/20 заданий раздела + медаль
+  // ============================================================
+
+  function showLevelScene(info, onClose) {
+    info = info || {};
+    if (!App._root) {
+      if (typeof onClose === "function") { try { onClose(); } catch (e0) {} }
+      return null;
+    }
+    closeHeroScene();
+    var meta = sectionMetaOf(info.sectionId);
+    var letter = meta && meta.letter ? meta.letter : String(info.sectionId || "");
+    var medalName = (F.Fun && typeof F.Fun.medalName === "function") ? F.Fun.medalName(info.medal) : "";
+    var lvl = (F.Fun && typeof F.Fun.levelByNumber === "function") ? F.Fun.levelByNumber(info.level) : null;
+    var title = info.title || (lvl ? lvl.title : "Уровень пройден!");
+    var line = info.line || (lvl ? lvl.line : "Уровень пройден!");
+    var scene = make("div", {
+      cls: "app-hero-scene app-level-scene",
+      testid: "hero-scene-level",
+      attrs: {
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": title,
+        "data-medal": info.medal || "",
+        "data-level": String(info.level || 0),
+        "data-section": String(info.sectionId || "")
+      }
+    });
+    var card = make("div", { cls: "app-hero-card app-level-card" });
+    var portraits = make("div", { cls: "app-level-portraits" });
+    var src = spriteAsset("ui/gerasim_joy");
+    if (src) {
+      portraits.appendChild(make("img", { cls: "app-hero-portrait is-joy app-level-portrait", attrs: { src: src, alt: "Герасим радуется" } }));
+    } else {
+      portraits.appendChild(make("div", { cls: "app-hero-portrait app-hero-portrait-fallback", attrs: { "aria-hidden": "true" }, text: "Г" }));
+    }
+    var piratSrc = spriteAsset("char/pirat_peek");
+    if (piratSrc) {
+      portraits.appendChild(make("img", { cls: "app-level-pirat", attrs: { src: piratSrc, alt: "", "data-char": "char/pirat_peek" } }));
+    }
+    card.appendChild(portraits);
+    var body = make("div", { cls: "app-hero-body app-level-body" });
+    body.appendChild(make("div", { cls: "app-hero-name app-level-title", testid: "hero-level-title", text: title }));
+    var badge = make("div", { cls: "app-level-medal", testid: "hero-level-medal" });
+    badge.appendChild(make("span", { cls: "app-level-medal-star", attrs: { "aria-hidden": "true" }, text: "★" }));
+    badge.appendChild(make("span", { cls: "app-level-medal-name", testid: "hero-level-medal-name", text: medalName }));
+    body.appendChild(badge);
+    body.appendChild(make("p", { cls: "app-hero-text app-level-text", testid: "hero-level-text", text: line }));
+    body.appendChild(make("p", { cls: "app-hero-extra", text: "Раздел «" + letter + "» · звёзд и медалей: " + (info.level || 0) + " из 4" }));
+    var okBtn = make("button", {
+      cls: "care-btn care-btn--primary app-hero-ok app-level-ok",
+      testid: "hero-level-ok",
+      text: "Дальше",
+      attrs: { type: "button" }
+    });
+    function closeScene() {
+      if (scene.parentNode) scene.parentNode.removeChild(scene);
+      if (typeof onClose === "function") {
+        try { onClose(); } catch (eC) {}
+      }
+    }
+    okBtn.addEventListener("click", closeScene);
+    body.appendChild(okBtn);
+    card.appendChild(body);
+    scene.appendChild(card);
+    scene.addEventListener("click", function (ev) {
+      if (ev && ev.target === scene) closeScene();
+    });
+    App._root.appendChild(scene);
+    try {
+      var vk = (F.Fun && typeof F.Fun.medalVoice === "function") ? F.Fun.medalVoice(info.medal) : "";
+      if (vk) playVoiceKey(vk);
+      playDogCategory("bark_happy", { volume: 0.5 });
+    } catch (eA) {}
+    return scene;
+  }
+
+  // ============================================================
+  // M9-3: Пират в кадре (пробегает по нижней кромке или выглядывает)
+  // ============================================================
+
+  var PIRAT_GAPS = [3, 4, 5];
+
+  function nextPiratGap(shows) {
+    var n = Math.abs(Math.floor(Number(shows) || 0));
+    return PIRAT_GAPS[n % PIRAT_GAPS.length];
+  }
+
+  function removePiratLayer() {
+    if (App._piratTimer) {
+      try { clearTimeout(App._piratTimer); } catch (e0) {}
+      App._piratTimer = null;
+    }
+    try {
+      if (App._piratLayer && App._piratLayer.parentNode) App._piratLayer.parentNode.removeChild(App._piratLayer);
+    } catch (e1) {}
+    App._piratLayer = null;
+  }
+
+  function piratHost() {
+    if (!App._root) return null;
+    try {
+      var scr = App._root.querySelector(".app-screen");
+      if (scr) return scr;
+    } catch (e) {}
+    return App._root;
+  }
+
+  function showPirat(kind, opts) {
+    if (!App._root) return null;
+    var silent = !!(opts && opts.silent);
+    var host = piratHost();
+    if (!host) return null;
+    removePiratLayer();
+    var k = kind === "peek" ? "peek" : "run";
+    var s = App._state && App._state.settings;
+    var reduced = !!(s && s.reducedMotion);
+    var seq = App._piratShows || 0;
+    var layer = make("div", {
+      cls: "app-pirat-layer " + (k === "run" ? "app-pirat-run" : "app-pirat-peek"),
+      testid: "pirat-layer",
+      attrs: {
+        "aria-hidden": "true",
+        "data-mode": k,
+        "data-reduced": reduced ? "true" : "false",
+        "data-dir": (seq % 2 === 0 ? "fwd" : "rev"),
+        "data-side": (seq % 2 === 0 ? "right" : "left")
+      }
+    });
+    var charKey = k === "run" ? "char/pirat_run" : "char/pirat_peek";
+    var actor = make("div", { cls: "app-pirat-actor" + (reduced ? " is-reduced" : "") });
+    var img = make("img", { cls: "app-pirat-sprite" + (reduced ? " is-reduced" : ""), attrs: { "data-char": charKey, alt: "" } });
+    var src = spriteAsset(charKey);
+    if (src) img.setAttribute("src", src);
+    actor.appendChild(img);
+    if (k === "run") actor.appendChild(make("span", { cls: "app-pirat-dust", attrs: { "aria-hidden": "true" } }));
+    layer.appendChild(actor);
+    host.appendChild(layer);
+    var cat = silent ? "" : ((seq % 2 === 0) ? "yap" : "bark_happy");
+    layer.setAttribute("data-sound", cat);
+    App._piratLayer = layer;
+    App._piratShows = seq + 1;
+    App._piratLastAnswer = App._piratAnswers || 0;
+    App._piratNextAt = (App._piratAnswers || 0) + nextPiratGap(App._piratShows);
+    try { App._root.setAttribute("data-pirat", k); } catch (eD) {}
+    if (cat) { try { playDogCategory(cat, { volume: 0.55 }); } catch (eS) {} }
+    var dur = reduced ? 1150 : (k === "run" ? 1550 : 1450);
+    App._piratTimer = setTimeout(function () {
+      App._piratTimer = null;
+      if (App._piratLayer === layer) removePiratLayer();
+    }, dur);
+    return layer;
+  }
+
+  function piratRoll(seedKey) {
+    var h = (F.Util && typeof F.Util.hashStr === "function") ? F.Util.hashStr(String(seedKey)) : 0;
+    return (h % 100) < 30;
+  }
+
+  function maybePiratOnAnswer() {
+    App._piratAnswers = (App._piratAnswers || 0) + 1;
+    if (App._piratAnswers >= (App._piratNextAt || 3)) {
+      var kind = ((App._piratShows || 0) % 2 === 0) ? "run" : "peek";
+      showPirat(kind);
+    }
+  }
+
+  function maybePiratOnTask(exerciseId) {
+    if (!App._root || !App._state) return false;
+    if ((App._piratAnswers || 0) < 2) return false;
+    if (App._piratLayer) return false;
+    var last = (typeof App._piratLastAnswer === "number") ? App._piratLastAnswer : -99;
+    if (((App._piratAnswers || 0) - last) < 2) return false;
+    if (!piratRoll("task:" + String(exerciseId || "") + ":" + App._piratAnswers)) return false;
+    showPirat(((App._piratAnswers || 0) % 2 === 0) ? "run" : "peek");
+    return true;
+  }
+
+  function appendStreakStrip(mountBox, streak) {
+    if (!mountBox) return;
+    var cel = null;
+    try { cel = mountBox.querySelector(".fg-celebrate"); } catch (e0) { cel = null; }
+    if (!cel) return;
+    var old = cel.querySelector(".fg-celebrate-streak");
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var n = Math.min(5, Math.max(0, Math.floor(Number(streak) || 0)));
+    if (n < 2) return;
+    var strip = make("div", {
+      cls: "fg-celebrate-streak",
+      testid: "celebrate-streak",
+      attrs: { "data-streak": String(n), "aria-label": "Серия из " + n + " верных ответов" }
+    });
+    for (var i = 0; i < 5; i++) {
+      strip.appendChild(make("span", { cls: "fg-streak-dot" + (i < n ? " is-on" : ""), attrs: { "aria-hidden": "true" } }));
+    }
+    cel.appendChild(strip);
   }
 
   // ---------- уход за животными (M3) ----------
@@ -599,30 +808,6 @@
     return null;
   }
 
-  function seriesCoins(ids) {
-    var st = App._state;
-    var sum = 0;
-    if (!st || !Array.isArray(ids)) return 0;
-    if (Array.isArray(st.ledger)) {
-      for (var i = 0; i < st.ledger.length; i++) {
-        var ev = st.ledger[i];
-        if (!ev || typeof ev.exerciseId !== "string") continue;
-        if (ids.indexOf(ev.exerciseId) === -1) continue;
-        if (ev.type !== "first" && ev.type !== "walk") continue;
-        sum += Number(ev.amount) || 0;
-      }
-    }
-    if (Array.isArray(st.pendingCoins)) {
-      for (var j = 0; j < st.pendingCoins.length; j++) {
-        var pc = st.pendingCoins[j];
-        if (!pc || typeof pc.exerciseId !== "string") continue;
-        if (ids.indexOf(pc.exerciseId) === -1) continue;
-        sum += Math.floor(Number(pc.amount) || 0);
-      }
-    }
-    return sum;
-  }
-
   function completedIdsOfSection(state, sectionId) {
     var out = [];
     var seen = {};
@@ -655,8 +840,24 @@
     return true;
   }
 
+  function coinRainActive() {
+    return !!(coinRain && coinRain.active);
+  }
+
+  function coinRainRemaining() {
+    if (!coinRainActive()) return 0;
+    var rem = Math.floor(Number(coinRain.remaining) || 0);
+    if (rem < 0) rem = 0;
+    if (rem > coinRain.amount) rem = coinRain.amount;
+    return rem;
+  }
+
   function updateCoins() {
-    var c = coins();
+    var real = coins();
+    var c = real;
+    if (coinRainActive()) {
+      c = Math.max(0, real - coinRainRemaining());
+    }
     var p = pendingSum();
     if (!App._coinNodes) App._coinNodes = [];
     App._coinNodes = App._coinNodes.filter(function (n) { return n && n.parentNode; });
@@ -669,8 +870,16 @@
     }
     try {
       if (App._root) {
-        App._root.setAttribute("data-coins", String(c));
+        App._root.setAttribute("data-coins", String(real));
         App._root.setAttribute("data-pending", String(p));
+        App._root.setAttribute("data-coin-rain", coinRainActive() ? "true" : "false");
+        App._root.setAttribute("data-coin-rain-remaining", String(coinRainRemaining()));
+        if (App._root.querySelectorAll) {
+          var pills = App._root.querySelectorAll(".app-coins");
+          for (var k = 0; k < pills.length; k++) {
+            if (pills[k].classList) pills[k].classList.toggle("is-raining", coinRainActive());
+          }
+        }
       }
     } catch (e) {}
   }
@@ -682,12 +891,26 @@
     var pend = make("span", { cls: "app-coins-pending", testid: testid + "-pending", text: "+" + p, attrs: { title: "Собери монетки" } });
     if (p <= 0) pend.hidden = true;
     App._pendingNodes.push(pend);
-    return make("div", { cls: "app-coins", testid: testid, attrs: { "aria-label": "Монетки" } }, [
+    var pill = make("div", {
+      cls: "app-coins",
+      testid: testid,
+      attrs: { role: "button", tabindex: "0", "aria-label": "Монетки" },
+      on: {
+        click: function () { startCoinRain(); },
+        keydown: function (ev) {
+          if (ev && (ev.key === "Enter" || ev.key === " ")) {
+            if (typeof ev.preventDefault === "function") ev.preventDefault();
+            startCoinRain();
+          }
+        }
+      }
+    }, [
       make("span", { cls: "app-coin-icon", attrs: { "aria-hidden": "true" } }),
       make("span", { cls: "app-coins-label", text: "Монетки" }),
       num,
       pend
     ]);
+    return pill;
   }
 
   function topbar(opts) {
@@ -735,15 +958,6 @@
   }
 
   // ---------- монетки-собиралки (M3-F) ----------
-
-  var COIN_SLOTS = [
-    { x: 0.11, y: 0.28 }, { x: 0.89, y: 0.27 },
-    { x: 0.10, y: 0.52 }, { x: 0.90, y: 0.50 },
-    { x: 0.14, y: 0.74 }, { x: 0.86, y: 0.72 },
-    { x: 0.50, y: 0.19 }, { x: 0.30, y: 0.78 },
-    { x: 0.70, y: 0.78 }, { x: 0.22, y: 0.38 },
-    { x: 0.78, y: 0.36 }, { x: 0.50, y: 0.84 }
-  ];
 
   function pendingSum() {
     var st = App._state;
@@ -801,6 +1015,65 @@
     } catch (e) {}
   }
 
+  function coinPartLimit() {
+    try {
+      if (F.Economy && typeof F.Economy.MAX_PARTS === "number" && F.Economy.MAX_PARTS > 0) return F.Economy.MAX_PARTS;
+    } catch (e) {}
+    return 50;
+  }
+
+  function coinPartsOf(entry) {
+    if (entry && Array.isArray(entry.parts) && entry.parts.length) return entry.parts.length;
+    return 1;
+  }
+
+  function pendingEntryById(state, id) {
+    var list = state && Array.isArray(state.pendingCoins) ? state.pendingCoins : null;
+    if (!list) return null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === id) return list[i];
+    }
+    return null;
+  }
+
+  function coinStateSnapshot(state) {
+    try { return JSON.stringify(state); } catch (e) { return null; }
+  }
+
+  function coinStateRestore(state, snap) {
+    if (!state || !snap) return;
+    try {
+      var copy = JSON.parse(snap);
+      var k;
+      for (k in state) {
+        if (Object.prototype.hasOwnProperty.call(state, k)) delete state[k];
+      }
+      for (k in copy) {
+        if (Object.prototype.hasOwnProperty.call(copy, k)) state[k] = copy[k];
+      }
+    } catch (e) {}
+  }
+
+  function coinStateVerifyOk(state) {
+    try {
+      if (F.Economy && typeof F.Economy.verify === "function") {
+        var res = F.Economy.verify(state);
+        return !!(res && res.ok);
+      }
+    } catch (e) {}
+    return true;
+  }
+
+  // Никогда не сохранять невалидное состояние из монетного слоя: при ошибке откатываем снимок.
+  function coinStateCommit(state, snap) {
+    if (!coinStateVerifyOk(state)) {
+      coinStateRestore(state, snap);
+      return false;
+    }
+    try { F.Storage.save(state); } catch (e) {}
+    return true;
+  }
+
   function collectCoin(coinId, deferRender) {
     var state = App._state;
     if (!state || !coinId) return null;
@@ -817,11 +1090,15 @@
       var counterEl = App._root ? App._root.querySelector(".app-coins-num") : null;
       if (counterEl && typeof counterEl.getBoundingClientRect === "function") target = counterEl.getBoundingClientRect();
     } catch (e0) {}
+    var snap = coinStateSnapshot(state);
     var res = null;
     try { res = F.Economy.collectPending(state, coinId, App._now()); } catch (e1) { res = null; }
-    if (!res) return null;
+    if (!res) { coinStateRestore(state, snap); return null; }
     if (res.ok && res.amount > 0) {
-      try { F.Storage.save(state); } catch (e2) {}
+      if (!coinStateCommit(state, snap)) {
+        renderCoinLayer();
+        return null;
+      }
       updateCoins();
       playSound("coin");
       try { if (App._root) App._root.setAttribute("data-last-collected", String(res.amount)); } catch (e3) {}
@@ -831,7 +1108,7 @@
           rl.textContent = rl.textContent.replace(" — нажми на монетку!", " — собрано!");
         }
         var rb = App._root ? App._root.querySelector('[data-testid="exercise-reward-balance"]') : null;
-        if (rb) rb.textContent = "В копилке: " + coins() + " монеток";
+        if (rb) rb.textContent = "В копилке: " + coins() + " " + coinWord(coins());
       } catch (e4) {}
     }
     for (var n = 0; n < nodes.length; n++) flyCoinAway(nodes[n], target);
@@ -839,24 +1116,370 @@
     return res;
   }
 
-  var COIN_DENOMS = [100, 50, 20, 10, 5, 3, 2, 1];
+  var PIECE_RADIUS = { 1: 24, 2: 30, 5: 40, 10: 50 };
+  var COIN_BASE_R = 29;
+  var COIN_SAFE_TOP = 72;
+  var COIN_SAFE_SIDE = 16;
+  var COIN_SAFE_BOTTOM = 16;
+  var COIN_DROP_MS = 760;
+  var coinPhys = null;
+  var coinBurst = null;
+  var coinRain = null;
 
-  // Раскладка награды на монетки-номиналы: сумма номиналов равна награде (2+3=5, 5+5=10).
-  function splitCoins(amount) {
-    var n = Math.floor(Number(amount) || 0);
-    if (n <= 0) return [];
-    if (n === 5) return [2, 3];
-    if (n === 10) return [5, 5];
-    var out = [];
-    var rest = n;
-    for (var i = 0; i < COIN_DENOMS.length; i++) {
-      var d = COIN_DENOMS[i];
-      while (rest >= d) {
-        out.push(d);
-        rest -= d;
+  function pieceInfoOf(id) {
+    if (typeof id !== "string") return null;
+    var m = /^pc:([a-z][a-z0-9]*-\d{1,3}):(first|walk:\d+):(\d+)$/i.exec(id);
+    if (!m) return null;
+    return { groupBase: "pc:" + m[1] + ":" + m[2], piece: parseInt(m[3], 10) };
+  }
+
+  function entryGroupBase(entry) {
+    if (!entry || typeof entry.id !== "string") return "";
+    var pi = pieceInfoOf(entry.id);
+    if (pi) return pi.groupBase;
+    if (Array.isArray(entry.parts) && entry.parts.length) {
+      var p = pieceInfoOf(entry.parts[0].id);
+      if (p) return p.groupBase;
+    }
+    return "";
+  }
+
+  function viewportSize() {
+    var w = 0, h = 0;
+    try { w = window.innerWidth || 0; h = window.innerHeight || 0; } catch (e) {}
+    if (!w) { try { w = (document.documentElement && document.documentElement.clientWidth) || 0; } catch (e2) {} }
+    if (!h) { try { h = (document.documentElement && document.documentElement.clientHeight) || 0; } catch (e3) {} }
+    if (!w) w = 1024;
+    if (!h) h = 768;
+    return { w: w, h: h };
+  }
+
+  function coinPhysicsEnabled() {
+    var s = App._state && App._state.settings;
+    if (s && s.reducedMotion) return false;
+    try {
+      if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+      }
+    } catch (e) {}
+    return typeof requestAnimationFrame === "function";
+  }
+
+  function coinIsMerged(entry) {
+    return !!(entry && Array.isArray(entry.parts) && entry.parts.length > 1);
+  }
+
+  function coinIsPiece(entry) {
+    return !!pieceInfoOf(entry && entry.id);
+  }
+
+  function coinRadiusForAmount(amount) {
+    var a = Math.max(1, Math.floor(Number(amount) || 1));
+    var scale = 1 + 0.17 * Math.max(0, a - 1);
+    if (scale > 2.2) scale = 2.2;
+    return Math.round(COIN_BASE_R * scale);
+  }
+
+  function coinRadiusFor(entry) {
+    var amount = Math.max(1, Math.floor(Number(entry && entry.amount) || 1));
+    if (coinIsPiece(entry)) {
+      if (PIECE_RADIUS[amount]) return PIECE_RADIUS[amount];
+      return coinRadiusForAmount(amount);
+    }
+    return coinRadiusForAmount(amount);
+  }
+
+  function rectOfEl(el) {
+    if (!el) return null;
+    try {
+      if (el.hidden) return null;
+      var r = el.getBoundingClientRect();
+      if (!r || !(r.width > 0) || !(r.height > 0)) return null;
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    } catch (e) { return null; }
+  }
+
+  // M11-A: карточка задания и кнопка «Дальше»/плашка награды — вне зоны плавания монет.
+  function coinObstacles() {
+    var out = { card: null, hard: [] };
+    if (!App._root) return out;
+    try {
+      var cr = rectOfEl(App._root.querySelector(".fg-exercise"));
+      if (cr) out.card = cr;
+      var sels = [".fg-next", ".app-reward"];
+      for (var s = 0; s < sels.length; s++) {
+        var els = App._root.querySelectorAll(sels[s]);
+        for (var i = 0; i < els.length; i++) {
+          var rr = rectOfEl(els[i]);
+          if (rr) out.hard.push(rr);
+        }
+      }
+    } catch (e) {}
+    return out;
+  }
+
+  // Полосы плавания: слева/справа/снизу от карточки задания (если не помещаются — весь экран без кнопок).
+  function coinBands(r, vp, obs) {
+    var left = COIN_SAFE_SIDE + r;
+    var right = vp.w - COIN_SAFE_SIDE - r;
+    var top = COIN_SAFE_TOP + r;
+    var bottom = vp.h - COIN_SAFE_BOTTOM - r;
+    if (left > right) left = right = vp.w / 2;
+    if (top > bottom) top = bottom = vp.h / 2;
+    var full = { x0: left, x1: right, y0: top, y1: bottom, side: "full" };
+    if (!obs || !obs.card) return [full];
+    var gap = 2;
+    var bands = [];
+    var lx1 = obs.card.left - gap - r;
+    if (lx1 >= left) bands.push({ x0: left, x1: lx1, y0: top, y1: bottom, side: "left" });
+    var rx0 = obs.card.right + gap + r;
+    if (rx0 <= right) bands.push({ x0: rx0, x1: right, y0: top, y1: bottom, side: "right" });
+    var by0 = obs.card.bottom + gap + r;
+    if (by0 <= bottom) bands.push({ x0: left, x1: right, y0: by0, y1: bottom, side: "bottom" });
+    if (!bands.length) return [full];
+    return bands;
+  }
+
+  function pickCoinBand(it, bands) {
+    if (!bands || !bands.length) return { x0: it.x, x1: it.x, y0: it.y, y1: it.y, side: "full" };
+    if (bands.length === 1) return bands[0];
+    var best = bands[0], bestD = Infinity;
+    for (var i = 0; i < bands.length; i++) {
+      var b = bands[i];
+      if (it.x >= b.x0 && it.x <= b.x1 && it.y >= b.y0 && it.y <= b.y1) return b;
+      var dx = it.x < b.x0 ? b.x0 - it.x : (it.x > b.x1 ? it.x - b.x1 : 0);
+      var dy = it.y < b.y0 ? b.y0 - it.y : (it.y > b.y1 ? it.y - b.y1 : 0);
+      var d = dx + dy;
+      if (d < bestD) { bestD = d; best = b; }
+    }
+    return best;
+  }
+
+  function pushCoinOutOfRect(it, rect, margin) {
+    if (!rect) return false;
+    var left = rect.left - it.r - margin;
+    var right = rect.right + it.r + margin;
+    var top = rect.top - it.r - margin;
+    var bottom = rect.bottom + it.r + margin;
+    if (it.x <= left || it.x >= right || it.y <= top || it.y >= bottom) return false;
+    var dl = it.x - left, dr = right - it.x, dt = it.y - top, db = bottom - it.y;
+    var m = Math.min(dl, dr, dt, db);
+    if (m === dl) { it.x = left; if (it.vx > 0) it.vx = -it.vx; }
+    else if (m === dr) { it.x = right; if (it.vx < 0) it.vx = -it.vx; }
+    else if (m === dt) { it.y = top; if (it.vy > 0) it.vy = -it.vy; }
+    else { it.y = bottom; if (it.vy < 0) it.vy = -it.vy; }
+    return true;
+  }
+
+  function clampCoinToBounds(it, vp, obsIn) {
+    var obs = obsIn || coinObstacles();
+    var bands = coinBands(it.r, vp, obs);
+    var b = pickCoinBand(it, bands);
+    var minX = b.x0, maxX = b.x1, minY = b.y0, maxY = b.y1;
+    if (maxX < minX) minX = maxX = (minX + maxX) / 2;
+    if (maxY < minY) minY = maxY = (minY + maxY) / 2;
+    function bound() {
+      if (it.x <= minX) { it.x = minX; if (it.vx < 0) it.vx = -it.vx; }
+      if (it.x >= maxX) { it.x = maxX; if (it.vx > 0) it.vx = -it.vx; }
+      if (it.y <= minY) { it.y = minY; if (it.vy < 0) it.vy = -it.vy; }
+      if (it.y >= maxY) { it.y = maxY; if (it.vy > 0) it.vy = -it.vy; }
+    }
+    bound();
+    if (obs && obs.hard && obs.hard.length) {
+      for (var pass = 0; pass < 3; pass++) {
+        var moved = false;
+        for (var h = 0; h < obs.hard.length; h++) {
+          if (pushCoinOutOfRect(it, obs.hard[h], 6)) moved = true;
+        }
+        if (!moved) break;
+        bound();
       }
     }
-    return out;
+  }
+
+  function applyCoinPositions() {
+    if (!coinPhys || !coinPhys.items) return;
+    for (var i = 0; i < coinPhys.items.length; i++) {
+      var it = coinPhys.items[i];
+      if (it.node && it.node.style) {
+        it.node.style.left = it.x.toFixed(1) + "px";
+        it.node.style.top = it.y.toFixed(1) + "px";
+      }
+    }
+  }
+
+  function stopCoinPhysics() {
+    if (!coinPhys) return;
+    coinPhys.running = false;
+    if (coinPhys.raf != null && typeof cancelAnimationFrame === "function") {
+      try { cancelAnimationFrame(coinPhys.raf); } catch (e) {}
+    }
+    coinPhys.raf = null;
+  }
+
+  function clearCoinBurst() {
+    if (coinBurst && coinBurst.timer) {
+      try { clearTimeout(coinBurst.timer); } catch (e) {}
+    }
+    coinBurst = null;
+    try {
+      if (App._coinLayer) {
+        var drops = App._coinLayer.querySelectorAll('[data-testid="pending-coin-drop"]');
+        for (var i = 0; i < drops.length; i++) {
+          if (drops[i].parentNode) drops[i].parentNode.removeChild(drops[i]);
+        }
+      }
+    } catch (e2) {}
+  }
+
+  function mergeCoinsAt(a, b) {
+    var state = App._state;
+    if (!state || !a || !b || a === b) return false;
+    if (a.coinId === b.coinId) return false;
+    var recA = pendingEntryById(state, a.coinId);
+    var recB = pendingEntryById(state, b.coinId);
+    if (recA && recB && coinPartsOf(recA) + coinPartsOf(recB) > coinPartLimit()) return false;
+    var snap = coinStateSnapshot(state);
+    var res = null;
+    try { res = F.Economy.mergePending(state, a.coinId, b.coinId, App._now()); } catch (e) { res = null; }
+    if (!res || !res.ok) {
+      if (!coinStateVerifyOk(state)) coinStateRestore(state, snap);
+      return false;
+    }
+    if (!coinStateCommit(state, snap)) return false;
+    updateCoins();
+    var total = a.r + b.r;
+    var mx = total > 0 ? (a.x * a.r + b.x * b.r) / total : a.x;
+    var my = total > 0 ? (a.y * a.r + b.y * b.r) / total : a.y;
+    renderCoinLayer({ mergeAt: { x: mx, y: my, id: res.id }, mergePuff: { x: mx, y: my } });
+    try { if (App._root) App._root.setAttribute("data-last-merge", String(res.amount)); } catch (e3) {}
+    return true;
+  }
+
+  // M11-A: слабый дрейф без дальнего притяжения; слияние только при пересечении дисков.
+  function stepCoinPhysics(dt) {
+    if (!coinPhys || !coinPhys.items || !coinPhys.items.length) return false;
+    var vp = viewportSize();
+    var obs = coinObstacles();
+    var items = coinPhys.items;
+    if (!(dt > 0)) return false;
+    if (dt > 0.05) dt = 0.05;
+    var i, j;
+    for (i = 0; i < items.length; i++) {
+      var it = items[i];
+      it.age = (it.age || 0) + dt;
+      it.vx += Math.cos(it.phase + it.age * 0.35) * 18 * dt;
+      it.vy += Math.sin(it.phase * 1.7 + it.age * 0.3) * 18 * dt;
+      var sp = Math.sqrt(it.vx * it.vx + it.vy * it.vy);
+      var minSp = 22;
+      var maxSp = 62;
+      if (sp > maxSp) {
+        var fr = Math.exp(-2.2 * dt);
+        it.vx *= fr;
+        it.vy *= fr;
+      } else if (sp < minSp) {
+        if (sp < 1) { it.vx = Math.cos(it.phase) * minSp; it.vy = Math.sin(it.phase) * minSp; }
+        else {
+          var f = (sp + (minSp - sp) * Math.min(1, dt * 2)) / sp;
+          it.vx *= f;
+          it.vy *= f;
+        }
+      }
+      it.x += it.vx * dt;
+      it.y += it.vy * dt;
+      clampCoinToBounds(it, vp, obs);
+    }
+    var limit = coinPartLimit();
+    for (i = 0; i < items.length; i++) {
+      var ca = items[i];
+      if ((ca.age || 0) < 0) continue;
+      for (j = i + 1; j < items.length; j++) {
+        var cb = items[j];
+        if ((cb.age || 0) < 0) continue;
+        var ddx = cb.x - ca.x;
+        var ddy = cb.y - ca.y;
+        var dist = Math.sqrt(ddx * ddx + ddy * ddy);
+        if (dist > ca.r + cb.r) continue;
+        if ((ca.parts || 1) + (cb.parts || 1) > limit) {
+          if (!coinPhys.blocked) coinPhys.blocked = {};
+          var pk = ca.key < cb.key ? (ca.key + "|" + cb.key) : (cb.key + "|" + ca.key);
+          coinPhys.blocked[pk] = true;
+          continue;
+        }
+        if (mergeCoinsAt(ca, cb)) return true;
+      }
+    }
+    return false;
+  }
+
+  function startCoinPhysics() {
+    if (!coinPhys || !coinPhys.items || !coinPhys.items.length) return;
+    if (coinPhys.raf != null) return;
+    if (typeof requestAnimationFrame !== "function") return;
+    coinPhys.lastTs = 0;
+    coinPhys.running = true;
+    var phys = coinPhys;
+    var tick = function (ts) {
+      if (!phys || phys !== coinPhys || !phys.running) return;
+      var now = typeof ts === "number" ? ts : Date.now();
+      var dt = phys.lastTs ? (now - phys.lastTs) / 1000 : 0.016;
+      phys.lastTs = now;
+      var merged = false;
+      try { merged = stepCoinPhysics(dt); } catch (e) { merged = false; }
+      if (merged) return; // mergeCoinsAt перерисовал слой и запустил новый цикл
+      if (phys !== coinPhys || !phys.running) return;
+      applyCoinPositions();
+      phys.raf = requestAnimationFrame(tick);
+    };
+    coinPhys.raf = requestAnimationFrame(tick);
+  }
+
+  function dropCoinRadius(total) {
+    var r = coinRadiusForAmount(total);
+    if (r < 58) r = 58;
+    if (r > 68) r = 68;
+    return r;
+  }
+
+  function makeDropNode(total, vp) {
+    var r = dropCoinRadius(total);
+    var groundY = Math.max(COIN_SAFE_TOP + r, vp.h - COIN_SAFE_BOTTOM - r);
+    var minX = COIN_SAFE_SIDE + r;
+    var maxX = vp.w - COIN_SAFE_SIDE - r;
+    if (maxX < minX) minX = maxX = vp.w / 2;
+    var cx = Math.max(minX, Math.min(maxX, vp.w / 2));
+    var node = make("div", {
+      cls: "app-coin app-coin--drop app-coin--sum",
+      testid: "pending-coin-drop",
+      attrs: {
+        role: "img",
+        "aria-label": "Монетка +" + total,
+        "data-coin-drop": "true",
+        "data-coin-amount": String(total),
+        "data-coin-radius": String(r)
+      }
+    }, [make("span", { cls: "app-coin-face", text: "+" + total })]);
+    node.style.width = (r * 2) + "px";
+    node.style.height = (r * 2) + "px";
+    node.style.minWidth = (r * 2) + "px";
+    node.style.minHeight = (r * 2) + "px";
+    node.style.fontSize = Math.round(r * 0.74) + "px";
+    node.style.left = cx.toFixed(1) + "px";
+    node.style.top = groundY.toFixed(1) + "px";
+    node.style.setProperty("--coin-drop-from", (-(groundY + r * 2 + 70)).toFixed(1) + "px");
+    node.style.setProperty("--coin-drop-dur", (COIN_DROP_MS / 1000).toFixed(2) + "s");
+    return { node: node, r: r, x: cx, y: groundY };
+  }
+
+  // Финал падения: монетка-сумма «лопается», кусочки разлетаются веером и плавают.
+  function burstCoinDrop() {
+    if (!coinBurst || coinBurst.phase !== "drop") return false;
+    var b = coinBurst;
+    if (b.timer) { try { clearTimeout(b.timer); } catch (e) {} }
+    coinBurst = null;
+    renderCoinLayer({ burstAt: { x: b.x, y: b.y, ids: b.ids.slice(), total: b.total } });
+    try { if (App._root) App._root.setAttribute("data-coin-burst", String(b.total)); } catch (e3) {}
+    return true;
   }
 
   function renderCoinLayer(opts) {
@@ -869,72 +1492,238 @@
       App._coinLayer = layer;
     }
     if (layer.parentNode !== root) root.appendChild(layer);
+    clearCoinBurst();
+    stopCoinPhysics();
     clear(layer);
     var state = App._state;
     var pending = state && Array.isArray(state.pendingCoins) ? state.pendingCoins : [];
     layer.setAttribute("data-count", String(pending.length));
     if (!pending.length) {
       layer.hidden = true;
+      coinPhys = null;
+      layer.removeAttribute("data-coin-phase");
+      layer.removeAttribute("data-drop-total");
+      layer.removeAttribute("data-drop-group");
       return;
     }
     layer.hidden = false;
-    var MAX_COINS = 10;
+    var reduced = !coinPhysicsEnabled();
+    var prevMap = (coinPhys && coinPhys.map) ? coinPhys.map : {};
+    var nextMap = {};
+    var items = [];
+    var vp = viewportSize();
+    var obsField = coinObstacles();
+    var MAX_COINS = 12;
     var coinNo = 0;
     var lastTouched = -1;
     var spawnId = opts.spawnId || null;
-    for (var i = 0; i < pending.length; i++) {
-      var entry = pending[i];
-      if (!entry || !entry.id) continue;
-      if (coinNo >= MAX_COINS) break;
-      lastTouched = i;
-      var denoms = splitCoins(entry.amount);
-      for (var k = 0; k < denoms.length && coinNo < MAX_COINS; k++) {
-        (function (coinId, nominal, amountOfEntry, isRepeat, idx, isNew) {
-          var slot = COIN_SLOTS[idx % COIN_SLOTS.length];
-          var h = coinHash(coinId + "#" + idx);
-          var jx = ((h % 21) - 10) * 0.35;
-          var jy = (((Math.floor(h / 21)) % 21) - 10) * 0.35;
-          var node = make("button", {
-            cls: "app-coin app-coin--n" + nominal + (isNew ? " is-new" : ""),
-            testid: "pending-coin",
-            attrs: {
-              type: "button",
-              "aria-label": "Монетка +" + nominal,
-              "data-coin-id": coinId,
-              "data-coin-nominal": String(nominal),
-              "data-coin-amount": String(amountOfEntry),
-              "data-coin-kind": isRepeat ? "walk" : "first",
-              "data-coin-index": String(idx)
-            },
-            on: {
-              click: function (ev) {
-                if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
-                collectCoin(coinId);
-              }
-            }
-          }, [make("span", { cls: "app-coin-face", attrs: { "aria-hidden": "true" }, text: String(nominal) })]);
-          node.style.left = "calc(" + (slot.x * 100).toFixed(1) + "% + " + jx.toFixed(1) + "px)";
-          node.style.top = "calc(" + (slot.y * 100).toFixed(1) + "% + " + jy.toFixed(1) + "px)";
-          var dur = 3.2 + (h % 17) * 0.14;
-          var delay = -((h % 23) * 0.17);
-          var dx = ((Math.floor(h / 23) % 2) ? 1 : -1) * (8 + (h % 9));
-          var dy = ((Math.floor(h / 46) % 2) ? 1 : -1) * (6 + ((Math.floor(h / 46) >> 1) % 8));
-          node.style.setProperty("--coin-dx", dx + "px");
-          node.style.setProperty("--coin-dy", dy + "px");
-          node.style.setProperty("--coin-dur", dur.toFixed(2) + "s");
-          node.style.setProperty("--coin-delay", delay.toFixed(2) + "s");
-          layer.appendChild(node);
-        })(entry.id, denoms[k], entry.amount, !!entry.isRepeat, coinNo, spawnId && entry.id === spawnId);
-        coinNo++;
+    var mergeAt = opts.mergeAt || null;
+    var burstAt = opts.burstAt || null;
+    var skipGroupBase = opts.skipGroupBase || null;
+    var spawnGroup = opts.spawnGroup || null;
+
+    // M10: награда выпадает одной монетой-суммой, бьётся об пол и разлетается на кусочки.
+    if (spawnGroup && spawnGroup.base && !reduced && !burstAt) {
+      var hasGroupCoins = false;
+      for (var gi = 0; gi < pending.length; gi++) {
+        if (pending[gi] && entryGroupBase(pending[gi]) === spawnGroup.base) { hasGroupCoins = true; break; }
       }
+      if (hasGroupCoins) {
+        var innerOpts = {};
+        for (var k0 in opts) {
+          if (Object.prototype.hasOwnProperty.call(opts, k0) && k0 !== "spawnGroup") innerOpts[k0] = opts[k0];
+        }
+        innerOpts.skipGroupBase = spawnGroup.base;
+        innerOpts.reserveDrop = true;
+        renderCoinLayer(innerOpts);
+        var total = Math.max(1, Math.floor(Number(spawnGroup.total) || 0));
+        var drop = makeDropNode(total, vp);
+        layer.appendChild(drop.node);
+        var groupIds = [];
+        for (var gj = 0; gj < pending.length; gj++) {
+          if (pending[gj] && entryGroupBase(pending[gj]) === spawnGroup.base && pending[gj].id) groupIds.push(pending[gj].id);
+        }
+        coinBurst = {
+          phase: "drop",
+          base: spawnGroup.base,
+          total: total,
+          pieces: Array.isArray(spawnGroup.pieces) ? spawnGroup.pieces.slice() : [],
+          ids: groupIds,
+          x: drop.x, y: drop.y, r: drop.r,
+          node: drop.node,
+          timer: null
+        };
+        layer.setAttribute("data-coin-phase", "drop");
+        layer.setAttribute("data-drop-total", String(total));
+        layer.setAttribute("data-drop-group", spawnGroup.base);
+        var burstRef = coinBurst;
+        burstRef.timer = setTimeout(function () {
+          if (coinBurst !== burstRef) return;
+          burstCoinDrop();
+        }, COIN_DROP_MS);
+        return;
+      }
+    }
+
+    // M11-A (ревью №11): слот стопки резервируется внутри общего лимита ≤ 12 кнопок .app-coin.
+    var renderableCount = 0;
+    for (var rc = 0; rc < pending.length; rc++) {
+      var rce = pending[rc];
+      if (!rce || !rce.id) continue;
+      if (skipGroupBase && entryGroupBase(rce) === skipGroupBase) continue;
+      renderableCount++;
+    }
+    var slotBudget = MAX_COINS - (opts.reserveDrop ? 1 : 0);
+    var willStack = renderableCount > slotBudget;
+    var maxIndividual = willStack ? Math.max(0, slotBudget - 1) : slotBudget;
+
+    function addPhysicsItem(node, key, coinId, r, isNew, bAt, bInfo, partsCount) {
+      var it = { key: key, coinId: coinId, r: r, parts: partsCount || 1, node: node, x: 0, y: 0, vx: 0, vy: 0, phase: 0, wobFreq: 1, age: 0 };
+      var prev = prevMap[key];
+      var h = coinHash(key);
+      it.phase = (h % 628) / 100;
+      it.wobFreq = 0.7 + ((Math.floor(h / 628)) % 60) / 100;
+      if (bAt && bInfo) {
+        // M11-A: разлёт по слотам у краёв (в стороне/снизу от карточки задания), не веером поверх неё.
+        var nn = Math.max(1, bInfo.count);
+        var idx = bInfo.index;
+        var bands = coinBands(r, vp, obsField);
+        var band = bands[idx % bands.length];
+        var frac = nn > 1 ? ((idx + 0.5) / nn) : 0.5;
+        var h1 = (h % 1000) / 1000;
+        var h2 = (Math.floor(h / 1000) % 1000) / 1000;
+        if (band.side === "left" || band.side === "right") {
+          it.x = band.x0 + h1 * (band.x1 - band.x0);
+          it.y = band.y0 + frac * (band.y1 - band.y0);
+        } else {
+          it.x = band.x0 + frac * (band.x1 - band.x0);
+          it.y = band.y0 + h2 * (band.y1 - band.y0);
+        }
+        var ang = it.phase;
+        var speed = 90 + (h % 50);
+        it.vx = Math.cos(ang) * speed;
+        it.vy = Math.sin(ang) * speed - 20;
+        // стартовая защита после разлёта: 3,5 с без слияний
+        it.age = -3.5;
+        node.classList.add("app-coin--burst");
+      } else if (mergeAt && mergeAt.id === key) {
+        it.x = mergeAt.x;
+        it.y = mergeAt.y;
+        var ang0 = ((Math.floor(h / 7) % 360) / 180) * Math.PI;
+        it.vx = Math.cos(ang0) * 90;
+        it.vy = Math.sin(ang0) * 90;
+      } else if (prev) {
+        it.x = prev.x;
+        it.y = prev.y;
+        it.vx = prev.vx;
+        it.vy = prev.vy;
+        it.age = prev.age || 0;
+      } else {
+        var bands0 = coinBands(r, vp, obsField);
+        var band0 = bands0[(h % bands0.length)];
+        var r1 = (h % 1000) / 1000;
+        var r2 = (Math.floor(h / 1000) % 1000) / 1000;
+        it.x = band0.x0 + r1 * (band0.x1 - band0.x0);
+        it.y = band0.y0 + r2 * (band0.y1 - band0.y0);
+        var ang2 = it.phase;
+        var speed2 = 26 + (h % 22);
+        it.vx = Math.cos(ang2) * speed2;
+        it.vy = Math.sin(ang2) * speed2;
+      }
+      clampCoinToBounds(it, vp, obsField);
+      nextMap[key] = it;
+      items.push(it);
+      node.classList.add("app-coin--drift");
+      node.style.left = it.x.toFixed(1) + "px";
+      node.style.top = it.y.toFixed(1) + "px";
+      return it;
+    }
+
+    for (var i = 0; i < pending.length; i++) {
+      (function (entry, entryIndex) {
+        if (!entry || !entry.id) return;
+        if (skipGroupBase && entryGroupBase(entry) === skipGroupBase) return;
+        if (coinNo >= maxIndividual) return;
+        lastTouched = entryIndex;
+        var isNewEntry = !!(spawnId && entry.id === spawnId);
+        var merged = coinIsMerged(entry);
+        var piece = pieceInfoOf(entry.id);
+        var isPiece = !!piece;
+        var big = merged || !isPiece;
+        var amount = Math.max(1, Math.floor(Number(entry.amount) || 1));
+        var r = coinRadiusFor(entry);
+        var label = big ? ("+" + amount) : String(amount);
+        var cls = "app-coin " + (big
+          ? ("app-coin--merged" + (merged ? "" : " app-coin--legacy"))
+          : ("app-coin--piece app-coin--n" + amount));
+        if (isNewEntry) cls += " is-new";
+        var attrs = {
+          type: "button",
+          "aria-label": big ? ("Монетка +" + amount) : ("Монетка " + amount),
+          "data-coin-id": entry.id,
+          "data-coin-amount": String(amount),
+          "data-coin-nominal": String(amount),
+          "data-coin-kind": entry.isRepeat ? "walk" : "first",
+          "data-coin-radius": String(r)
+        };
+        if (merged) attrs["data-coin-merged"] = "true";
+        if (merged) attrs["data-coin-parts"] = String(entry.parts.length);
+        if (!isPiece) attrs["data-coin-legacy"] = "true";
+        if (piece) {
+          attrs["data-coin-index"] = String(piece.piece);
+          attrs["data-coin-group"] = piece.groupBase;
+        }
+        var node = make("button", {
+          cls: cls,
+          testid: "pending-coin",
+          attrs: attrs,
+          on: {
+            click: function (ev) {
+              if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+              collectCoin(entry.id);
+            }
+          }
+        }, [make("span", { cls: "app-coin-face", attrs: { "aria-hidden": "true" }, text: label })]);
+        node.style.width = (r * 2) + "px";
+        node.style.height = (r * 2) + "px";
+        node.style.minWidth = (r * 2) + "px";
+        node.style.minHeight = (r * 2) + "px";
+        node.style.fontSize = Math.round(r * (big ? 0.74 : 0.62)) + "px";
+        if (reduced) {
+          var h0 = coinHash(entry.id);
+          var sbands = coinBands(r, vp, obsField);
+          var sb = sbands[coinNo % sbands.length];
+          var jr1 = (h0 % 1000) / 1000;
+          var jr2 = (Math.floor(h0 / 1000) % 1000) / 1000;
+          var sItem = {
+            x: sb.x0 + jr1 * (sb.x1 - sb.x0),
+            y: sb.y0 + jr2 * (sb.y1 - sb.y0),
+            r: r, vx: 0, vy: 0
+          };
+          clampCoinToBounds(sItem, vp, obsField);
+          node.style.left = sItem.x.toFixed(1) + "px";
+          node.style.top = sItem.y.toFixed(1) + "px";
+          layer.appendChild(node);
+        } else {
+          layer.appendChild(node);
+          var bInfo = null;
+          if (burstAt && Array.isArray(burstAt.ids)) {
+            var bIdx = burstAt.ids.indexOf(entry.id);
+            if (bIdx !== -1) bInfo = { index: bIdx, count: burstAt.ids.length };
+          }
+          addPhysicsItem(node, entry.id, entry.id, r, isNewEntry, burstAt, bInfo, coinPartsOf(entry));
+        }
+        coinNo++;
+      })(pending[i], i);
     }
     var restEntries = pending.slice(lastTouched + 1);
     if (restEntries.length) {
       var restAmount = 0;
       var stackIds = [];
-      for (var r = 0; r < restEntries.length; r++) {
-        var re = restEntries[r];
+      for (var r2i = 0; r2i < restEntries.length; r2i++) {
+        var re = restEntries[r2i];
         if (!re || !re.id) continue;
+        if (skipGroupBase && entryGroupBase(re) === skipGroupBase) continue;
         restAmount += Math.floor(Number(re.amount) || 0);
         stackIds.push(re.id);
       }
@@ -952,11 +1741,585 @@
             }
           }
         });
-        stack.style.left = "88%";
-        stack.style.top = "86%";
+        var stackR = 30;
+        var stBands = coinBands(stackR, vp, obsField);
+        var stBand = stBands[stBands.length - 1];
+        var stItem = {
+          x: stBand.x0 + 0.5 * (stBand.x1 - stBand.x0),
+          y: stBand.y0 + 0.75 * (stBand.y1 - stBand.y0),
+          r: stackR, vx: 0, vy: 0
+        };
+        clampCoinToBounds(stItem, vp, obsField);
+        stack.style.left = stItem.x.toFixed(1) + "px";
+        stack.style.top = stItem.y.toFixed(1) + "px";
         layer.appendChild(stack);
       }
     }
+    if (reduced) {
+      layer.setAttribute("data-coin-phase", "static");
+      coinPhys = null;
+    } else {
+      layer.setAttribute("data-coin-phase", burstAt ? "burst" : "float");
+      coinPhys = { items: items, map: nextMap, raf: null, lastTs: 0, running: false, blocked: {} };
+      var puffAt = opts.mergePuff || (burstAt ? { x: burstAt.x, y: burstAt.y } : null);
+      if (puffAt) {
+        try {
+          var puff = make("div", { cls: "app-coin-puff", attrs: { "aria-hidden": "true" } });
+          puff.style.left = puffAt.x.toFixed(1) + "px";
+          puff.style.top = puffAt.y.toFixed(1) + "px";
+          layer.appendChild(puff);
+          setTimeout(function () { if (puff.parentNode) puff.parentNode.removeChild(puff); }, 600);
+        } catch (ePuff) {}
+      }
+      startCoinPhysics();
+    }
+  }
+
+  // ============================================================
+  // M11-A (Ф7): «разбивание копилки» по тапу на счётчик монет — чистая игра,
+  // state.coins/ledger/pendingCoins не меняются.
+  // ============================================================
+
+  var RAIN_CYCLE = [10, 5, 5, 2, 10, 5, 2, 1];
+  var RAIN_VISIBLE_MAX = 24;
+  var RAIN_DROP_MS = 800;
+  var RAIN_DURATION_MS = 20000;
+  var RAIN_RADIUS = { 1: 16, 2: 20, 5: 26, 10: 32 };
+
+  function decomposeRainPieces(total) {
+    var out = [];
+    var rem = Math.max(0, Math.floor(Number(total) || 0));
+    var i = 0;
+    while (rem > 0 && i < 5000) {
+      var d = RAIN_CYCLE[i % RAIN_CYCLE.length];
+      if (d > rem) {
+        if (rem >= 10) d = 10;
+        else if (rem >= 5) d = 5;
+        else if (rem >= 2) d = 2;
+        else d = 1;
+      }
+      out.push(d);
+      rem -= d;
+      i++;
+    }
+    return out;
+  }
+
+  function rainDropRadius(total) {
+    var r = Math.round(64 + Math.min(40, Math.sqrt(Math.max(0, Number(total) || 0))));
+    if (r < 64) r = 64;
+    if (r > 100) r = 100;
+    return r;
+  }
+
+  function rainTimeout(fn, ms) {
+    if (typeof setTimeout !== "function") return null;
+    var id = setTimeout(function () {
+      var rain = coinRain;
+      if (rain && rain.timers) {
+        var idx = rain.timers.indexOf(id);
+        if (idx !== -1) rain.timers.splice(idx, 1);
+      }
+      try { fn(); } catch (e) {}
+    }, ms);
+    if (coinRain && coinRain.timers) coinRain.timers.push(id);
+    return id;
+  }
+
+  function rainDebugState() {
+    var rain = coinRain;
+    var real = coins();
+    return {
+      active: !!(rain && rain.active),
+      phase: rain ? rain.phase : null,
+      amount: rain ? rain.amount : 0,
+      collected: rain ? rain.collected : 0,
+      remaining: rain ? rain.remaining : 0,
+      reduced: rain ? !!rain.reduced : false,
+      pieces: rain ? rain.pieces.length : 0,
+      visible: rain ? rain.items.length : 0,
+      stack: rain && rain.stack && !rain.stack.collected ? rain.stack.amount : 0,
+      counter: Math.max(0, real - (rain && rain.active ? rain.remaining : 0))
+    };
+  }
+
+  function rainCounterRect() {
+    try {
+      var el = App._root ? App._root.querySelector(".app-coins-num") : null;
+      if (el && typeof el.getBoundingClientRect === "function") return el.getBoundingClientRect();
+    } catch (e) {}
+    return null;
+  }
+
+  function rainSparks(x, y) {
+    var layer = App._rainLayer;
+    if (!layer || !coinRain) return;
+    try {
+      var wrap = make("div", { cls: "app-coin-sparks", attrs: { "aria-hidden": "true" } });
+      wrap.style.left = x.toFixed(1) + "px";
+      wrap.style.top = y.toFixed(1) + "px";
+      for (var i = 0; i < 7; i++) {
+        var sp = make("span", { cls: "app-coin-spark" });
+        var ang = (Math.PI * 2 * i) / 7 + (i % 2) * 0.3;
+        sp.style.setProperty("--sx", Math.round(Math.cos(ang) * (26 + i * 4)) + "px");
+        sp.style.setProperty("--sy", Math.round(Math.sin(ang) * (26 + i * 4)) + "px");
+        wrap.appendChild(sp);
+      }
+      layer.appendChild(wrap);
+      rainTimeout(function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); }, 460);
+    } catch (e) {}
+  }
+
+  function rainLayerEl() {
+    if (!App._root) return null;
+    var layer = App._rainLayer;
+    if (!layer) {
+      layer = make("div", { cls: "app-coin-rain-layer", testid: "coin-rain-layer", attrs: { "aria-label": "Разбитая копилка" } });
+      App._rainLayer = layer;
+    }
+    if (layer.parentNode !== App._root) App._root.appendChild(layer);
+    return layer;
+  }
+
+  function stopRainPhysics(rain) {
+    if (!rain) return;
+    rain.running = false;
+    if (rain.raf != null && typeof cancelAnimationFrame === "function") {
+      try { cancelAnimationFrame(rain.raf); } catch (e) {}
+    }
+    rain.raf = null;
+  }
+
+  function stopCoinRain() {
+    var rain = coinRain;
+    coinRain = null;
+    if (rain) {
+      rain.active = false;
+      if (rain.timers && rain.timers.length) {
+        for (var i = 0; i < rain.timers.length; i++) {
+          try { clearTimeout(rain.timers[i]); } catch (e) {}
+        }
+        rain.timers = [];
+      }
+      stopRainPhysics(rain);
+    }
+    if (App._rainShakeTimer) {
+      try { clearTimeout(App._rainShakeTimer); } catch (e2) {}
+      App._rainShakeTimer = null;
+    }
+    try {
+      if (App._rainLayer && App._rainLayer.parentNode) App._rainLayer.parentNode.removeChild(App._rainLayer);
+    } catch (e3) {}
+    App._rainLayer = null;
+    try {
+      if (App._root) {
+        App._root.setAttribute("data-coin-rain", "false");
+        App._root.setAttribute("data-coin-rain-remaining", "0");
+        if (App._root.querySelectorAll) {
+          var pills = App._root.querySelectorAll(".app-coins");
+          for (var p = 0; p < pills.length; p++) {
+            if (pills[p].classList) {
+              pills[p].classList.remove("is-raining");
+              pills[p].classList.remove("is-shake");
+            }
+          }
+        }
+      }
+    } catch (e4) {}
+  }
+
+  function shakeCoinRainPill() {
+    try {
+      if (!App._root || !App._root.querySelectorAll) return;
+      var pills = App._root.querySelectorAll(".app-coins");
+      for (var i = 0; i < pills.length; i++) {
+        if (pills[i].classList) {
+          pills[i].classList.remove("is-shake");
+          pills[i].classList.add("is-shake");
+        }
+      }
+      if (App._rainShakeTimer) clearTimeout(App._rainShakeTimer);
+      App._rainShakeTimer = setTimeout(function () {
+        App._rainShakeTimer = null;
+        try {
+          if (!App._root || !App._root.querySelectorAll) return;
+          var ps = App._root.querySelectorAll(".app-coins.is-shake");
+          for (var j = 0; j < ps.length; j++) if (ps[j].classList) ps[j].classList.remove("is-shake");
+        } catch (e) {}
+      }, 380);
+    } catch (e2) {}
+  }
+
+  function stepRainPhysics(rain, dt) {
+    if (!rain || !rain.active || rain.reduced) return;
+    if (!(dt > 0)) return;
+    if (dt > 0.05) dt = 0.05;
+    var vp = viewportSize();
+    var obs = coinObstacles();
+    var items = rain.items;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (it.collected) continue;
+      it.age += dt;
+      it.vx += Math.cos(it.phase + it.age * 0.35) * 16 * dt;
+      it.vy += Math.sin(it.phase * 1.7 + it.age * 0.3) * 16 * dt;
+      var sp = Math.sqrt(it.vx * it.vx + it.vy * it.vy);
+      var minSp = 16, maxSp = 46;
+      if (sp > maxSp) {
+        var fr = Math.exp(-2.2 * dt);
+        it.vx *= fr;
+        it.vy *= fr;
+      } else if (sp < minSp) {
+        if (sp < 1) { it.vx = Math.cos(it.phase) * minSp; it.vy = Math.sin(it.phase) * minSp; }
+        else {
+          var f = (sp + (minSp - sp) * Math.min(1, dt * 2)) / sp;
+          it.vx *= f;
+          it.vy *= f;
+        }
+      }
+      it.x += it.vx * dt;
+      it.y += it.vy * dt;
+      clampCoinToBounds(it, vp, obs);
+      if (it.node && it.node.style) {
+        it.node.style.left = it.x.toFixed(1) + "px";
+        it.node.style.top = it.y.toFixed(1) + "px";
+      }
+    }
+    // редкие слияния: при фактическом пересечении кусочки складываются в один (сумма сохраняется)
+    for (var a = 0; a < items.length; a++) {
+      var ia = items[a];
+      if (!ia || ia.collected) continue;
+      for (var b = a + 1; b < items.length; b++) {
+        var ib = items[b];
+        if (!ib || ib.collected) continue;
+        var ddx = ib.x - ia.x;
+        var ddy = ib.y - ia.y;
+        var dist = Math.sqrt(ddx * ddx + ddy * ddy);
+        if (dist > ia.r + ib.r) continue;
+        ia.nominal += ib.nominal;
+        if (ib.node && ib.node.parentNode) ib.node.parentNode.removeChild(ib.node);
+        ib.node = null;
+        ib.collected = true;
+        if (ia.node) {
+          ia.node.setAttribute("data-rain-nominal", String(ia.nominal));
+          ia.node.setAttribute("aria-label", "Монетка " + ia.nominal);
+          var face = ia.node.querySelector(".app-coin-face");
+          if (face) face.textContent = String(ia.nominal);
+        }
+        var rest = [];
+        for (var r = 0; r < items.length; r++) {
+          if (!items[r].collected) rest.push(items[r]);
+        }
+        rain.items = rest;
+        items = rest;
+        b = items.length;
+        a--;
+        break;
+      }
+    }
+  }
+
+  function startRainPhysics(rain) {
+    if (!rain || rain.reduced || rain.running) return;
+    if (typeof requestAnimationFrame !== "function") return;
+    rain.running = true;
+    rain.lastTs = 0;
+    function tick(ts) {
+      if (!rain || coinRain !== rain || !rain.running || !rain.active) return;
+      var now = typeof ts === "number" ? ts : Date.now();
+      var dt = rain.lastTs ? (now - rain.lastTs) / 1000 : 0.016;
+      rain.lastTs = now;
+      try { stepRainPhysics(rain, dt); } catch (e) {}
+      if (!rain || coinRain !== rain || !rain.running || !rain.active) return;
+      rain.raf = requestAnimationFrame(tick);
+    }
+    rain.raf = requestAnimationFrame(tick);
+  }
+
+  function finishCoinRain(reason) {
+    var rain = coinRain;
+    var summary = {
+      active: false,
+      reason: reason || "done",
+      amount: rain ? rain.amount : 0,
+      collected: rain ? rain.collected : 0,
+      remaining: rain ? rain.remaining : 0
+    };
+    stopCoinRain();
+    updateCoins();
+    return summary;
+  }
+
+  function rainReturnRest(reason) {
+    var rain = coinRain;
+    if (!rain || !rain.active) return null;
+    var remaining = rain.remaining;
+    if (!rain.reduced && remaining > 0) {
+      var target = rainCounterRect();
+      for (var i = 0; i < rain.items.length; i++) {
+        var it = rain.items[i];
+        if (it.collected || !it.node) continue;
+        flyCoinAway(it.node, target);
+        it.node = null;
+      }
+      if (rain.stack && !rain.stack.collected && rain.stack.node) {
+        flyCoinAway(rain.stack.node, target);
+        rain.stack.node = null;
+      }
+    }
+    return finishCoinRain(reason || "timeout");
+  }
+
+  function rainUpdateAttrs(rain) {
+    if (!rain || !rain.layer) return;
+    rain.layer.setAttribute("data-rain-collected", String(rain.collected));
+    rain.layer.setAttribute("data-rain-remaining", String(rain.remaining));
+    rain.layer.setAttribute("data-coin-amount", String(rain.amount));
+  }
+
+  function collectRainPiece(item) {
+    var rain = coinRain;
+    if (!rain || !rain.active || !item || item.collected) return null;
+    item.collected = true;
+    rain.collected = Math.min(rain.amount, rain.collected + item.nominal);
+    rain.remaining = Math.max(0, rain.amount - rain.collected);
+    rainSparks(item.x, item.y);
+    if (item.node && item.node.parentNode) item.node.parentNode.removeChild(item.node);
+    item.node = null;
+    var left = [];
+    for (var i = 0; i < rain.items.length; i++) {
+      if (!rain.items[i].collected) left.push(rain.items[i]);
+    }
+    rain.items = left;
+    playSound("coin");
+    rainUpdateAttrs(rain);
+    updateCoins();
+    var out = { ok: true, nominal: item.nominal, collected: rain.collected, remaining: rain.remaining };
+    if (rain.remaining <= 0) finishCoinRain("all");
+    return out;
+  }
+
+  function collectRainStack() {
+    var rain = coinRain;
+    if (!rain || !rain.active || !rain.stack || rain.stack.collected) return null;
+    var st = rain.stack;
+    st.collected = true;
+    if (st.node && st.node.parentNode) st.node.parentNode.removeChild(st.node);
+    rainSparks(st.x, st.y);
+    st.node = null;
+    rain.collected = Math.min(rain.amount, rain.collected + st.amount);
+    rain.remaining = Math.max(0, rain.amount - rain.collected);
+    playSound("coin");
+    rainUpdateAttrs(rain);
+    updateCoins();
+    var out = { ok: true, nominal: st.amount, collected: rain.collected, remaining: rain.remaining };
+    if (rain.remaining <= 0) finishCoinRain("all");
+    return out;
+  }
+
+  function openRainPieces(rain) {
+    if (!rain || coinRain !== rain || !rain.active) return;
+    if (rain.dropTimer) {
+      try { clearTimeout(rain.dropTimer); } catch (eDrop) {}
+      rain.dropTimer = null;
+    }
+    if (rain.dropNode && rain.dropNode.parentNode) rain.dropNode.parentNode.removeChild(rain.dropNode);
+    rain.dropNode = null;
+    rain.phase = "play";
+    var vp = viewportSize();
+    var obs = coinObstacles();
+    var all = decomposeRainPieces(rain.amount);
+    var visibleCount = Math.min(RAIN_VISIBLE_MAX, all.length);
+    var stackAmount = 0;
+    for (var si = visibleCount; si < all.length; si++) stackAmount += all[si];
+    rain.pieces = [];
+    rain.items = [];
+    var layer = rain.layer;
+    var perBand = Math.max(1, Math.ceil(visibleCount / 3));
+    for (var idx = 0; idx < visibleCount; idx++) {
+      var nominal = all[idx];
+      var r = RAIN_RADIUS[nominal] || 20;
+      var h = coinHash("rain:" + rain.amount + ":" + idx + ":" + nominal);
+      var bands = coinBands(r, vp, obs);
+      var band = bands[idx % bands.length];
+      var h1 = (h % 1000) / 1000;
+      var h2 = (Math.floor(h / 1000) % 1000) / 1000;
+      var frac = (Math.floor(idx / bands.length) + 0.5) / perBand;
+      if (frac > 1) frac = 1;
+      var x, y;
+      if (band.side === "left" || band.side === "right") {
+        x = band.x0 + h1 * (band.x1 - band.x0);
+        y = band.y0 + frac * (band.y1 - band.y0);
+      } else if (band.side === "bottom") {
+        x = band.x0 + frac * (band.x1 - band.x0);
+        y = band.y0 + h2 * (band.y1 - band.y0);
+      } else {
+        x = band.x0 + (((idx * 0.6180339 + h1 * 0.12) % 1)) * (band.x1 - band.x0);
+        y = band.y0 + (((idx * 0.381966 + h2 * 0.12) % 1)) * (band.y1 - band.y0);
+      }
+      var item = {
+        idx: idx, nominal: nominal, r: r, x: x, y: y, vx: 0, vy: 0,
+        phase: (h % 628) / 100,
+        wobFreq: 0.7 + ((Math.floor(h / 628)) % 60) / 100,
+        age: 0, collected: false, node: null
+      };
+      if (!rain.reduced) {
+        item.vx = Math.cos(item.phase) * (18 + (h % 14));
+        item.vy = Math.sin(item.phase) * (18 + (h % 14));
+      }
+      clampCoinToBounds(item, vp, obs);
+      var node = make("button", {
+        cls: "app-coin app-coin--rain app-coin--n" + nominal + " is-new",
+        testid: "coin-rain-piece",
+        attrs: {
+          type: "button",
+          "aria-label": "Монетка " + nominal,
+          "data-rain-nominal": String(nominal),
+          "data-rain-index": String(idx),
+          "data-coin-amount": String(nominal),
+          "data-coin-nominal": String(nominal),
+          "data-coin-radius": String(r)
+        },
+        on: {
+          click: (function (it) {
+            return function (ev) {
+              if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+              collectRainPiece(it);
+            };
+          })(item)
+        }
+      }, [make("span", { cls: "app-coin-face", attrs: { "aria-hidden": "true" }, text: String(nominal) })]);
+      node.style.width = (r * 2) + "px";
+      node.style.height = (r * 2) + "px";
+      node.style.minWidth = (r * 2) + "px";
+      node.style.minHeight = (r * 2) + "px";
+      node.style.fontSize = Math.round(r * 0.7) + "px";
+      node.style.left = item.x.toFixed(1) + "px";
+      node.style.top = item.y.toFixed(1) + "px";
+      item.node = node;
+      layer.appendChild(node);
+      rain.pieces.push(item);
+      rain.items.push(item);
+    }
+    if (stackAmount > 0) {
+      var stackNode = make("button", {
+        cls: "app-coin app-coin--rain app-coin--rain-stack",
+        testid: "coin-rain-stack",
+        text: "+" + stackAmount,
+        attrs: { type: "button", "aria-label": "Монетки +" + stackAmount, "data-rain-stack": String(stackAmount) },
+        on: {
+          click: function (ev) {
+            if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+            collectRainStack();
+          }
+        }
+      });
+      var stackR = 28;
+      var stBands = coinBands(stackR, vp, obs);
+      var stBand = stBands[stBands.length - 1];
+      var stItem = {
+        x: stBand.x0 + 0.5 * (stBand.x1 - stBand.x0),
+        y: stBand.y0 + 0.8 * (stBand.y1 - stBand.y0),
+        r: stackR, vx: 0, vy: 0
+      };
+      clampCoinToBounds(stItem, vp, obs);
+      stackNode.style.left = stItem.x.toFixed(1) + "px";
+      stackNode.style.top = stItem.y.toFixed(1) + "px";
+      layer.appendChild(stackNode);
+      rain.stack = { amount: stackAmount, collected: false, node: stackNode, x: stItem.x, y: stItem.y };
+    }
+    layer.setAttribute("data-rain-phase", "play");
+    rainUpdateAttrs(rain);
+    rain.expireTimer = rainTimeout(function () {
+      if (coinRain === rain) rainReturnRest("timeout");
+    }, RAIN_DURATION_MS);
+    if (!rain.reduced) startRainPhysics(rain);
+    updateCoins();
+  }
+
+  function breakRainDrop() {
+    var rain = coinRain;
+    if (!rain || !rain.active || rain.phase !== "drop") return false;
+    if (rain.dropTimer) {
+      try { clearTimeout(rain.dropTimer); } catch (e) {}
+      rain.dropTimer = null;
+    }
+    playSound("coin");
+    openRainPieces(rain);
+    try { if (App._root) App._root.setAttribute("data-coin-rain-burst", String(rain.amount)); } catch (e2) {}
+    return true;
+  }
+
+  function startCoinRain(amountOpt) {
+    if (!App._root) return null;
+    if (coinRainActive()) {
+      shakeCoinRainPill();
+      return rainDebugState();
+    }
+    var real = coins();
+    var amount = (typeof amountOpt === "number" && isFinite(amountOpt) && amountOpt > 0) ? Math.floor(amountOpt) : real;
+    if (amount <= 0) return null;
+    stopCoinRain();
+    var vp = viewportSize();
+    var reduced = !coinPhysicsEnabled();
+    var layer = rainLayerEl();
+    if (!layer) return null;
+    clear(layer);
+    var rain = {
+      active: true, amount: amount, collected: 0, remaining: amount,
+      phase: reduced ? "play" : "drop", reduced: reduced,
+      layer: layer, timers: [], items: [], pieces: [], stack: null,
+      raf: null, running: false, lastTs: 0, dropNode: null, dropTimer: null
+    };
+    coinRain = rain;
+    layer.hidden = false;
+    layer.setAttribute("data-rain-phase", rain.phase);
+    rainUpdateAttrs(rain);
+    if (!reduced) {
+      var r = rainDropRadius(amount);
+      var cx = vp.w / 2;
+      var minX = COIN_SAFE_SIDE + r, maxX = vp.w - COIN_SAFE_SIDE - r;
+      if (maxX < minX) minX = maxX = vp.w / 2;
+      if (cx < minX) cx = minX;
+      if (cx > maxX) cx = maxX;
+      var groundY = vp.h - COIN_SAFE_BOTTOM - r;
+      var minY = COIN_SAFE_TOP + r;
+      if (groundY < minY) groundY = minY;
+      var dropNode = make("div", {
+        cls: "app-coin app-coin--drop app-coin--rain-drop",
+        testid: "coin-rain-drop",
+        attrs: {
+          role: "img",
+          "aria-label": "Копилка " + amount,
+          "data-rain-drop": "true",
+          "data-coin-amount": String(amount),
+          "data-coin-radius": String(r)
+        }
+      }, [make("span", { cls: "app-coin-face", text: "+" + amount })]);
+      dropNode.style.width = (r * 2) + "px";
+      dropNode.style.height = (r * 2) + "px";
+      dropNode.style.minWidth = (r * 2) + "px";
+      dropNode.style.minHeight = (r * 2) + "px";
+      dropNode.style.fontSize = Math.round(r * 0.62) + "px";
+      dropNode.style.left = cx.toFixed(1) + "px";
+      dropNode.style.top = groundY.toFixed(1) + "px";
+      dropNode.style.setProperty("--coin-drop-from", (-(groundY + r * 2 + 70)).toFixed(1) + "px");
+      dropNode.style.setProperty("--coin-drop-dur", (RAIN_DROP_MS / 1000).toFixed(2) + "s");
+      layer.appendChild(dropNode);
+      rain.dropNode = dropNode;
+      rain.dropX = cx;
+      rain.dropY = groundY;
+      rain.dropR = r;
+      playSound("buy");
+      rain.dropTimer = rainTimeout(function () {
+        rain.dropTimer = null;
+        if (coinRain === rain) breakRainDrop();
+      }, RAIN_DROP_MS);
+    } else {
+      openRainPieces(rain);
+    }
+    updateCoins();
+    return rainDebugState();
   }
 
   function applyReducedMotionClass() {
@@ -992,11 +2355,21 @@
     _careNonce: 0,
     _careSuggestionLater: false,
     _mixedHistory: [],
+    _lastInstanceSigs: {},
+    _recentContentSigs: {},
+    _recentSigsRestored: false,
     _prevScreen: null,
     _coinLayer: null,
     _pendingNodes: [],
     _returnCycle: 0,
-    _audioListeners: null
+    _audioListeners: null,
+    _piratLayer: null,
+    _piratTimer: null,
+    _piratAnswers: 0,
+    _piratNextAt: 3,
+    _piratShows: 0,
+    _piratLastAnswer: -99,
+    _pendingLevelScene: null
   };
 
   App.init = function (opts) {
@@ -1025,10 +2398,22 @@
     App._careNonce = 0;
     App._careSuggestionLater = false;
     App._mixedHistory = [];
+    App._lastInstanceSigs = {};
+    App._recentContentSigs = {};
     App._prevScreen = null;
     App._coinLayer = null;
+    coinPhys = null;
+    coinRain = null;
+    App._rainLayer = null;
     App._pendingNodes = [];
     App._returnCycle = 0;
+    App._piratLayer = null;
+    App._piratTimer = null;
+    App._piratAnswers = 0;
+    App._piratNextAt = 3;
+    App._piratShows = 0;
+    App._piratLastAnswer = -99;
+    App._pendingLevelScene = null;
     App._now = typeof opts.now === "function" ? opts.now : function () { return Date.now(); };
     var state = opts.state || null;
     if (!state) {
@@ -1086,6 +2471,13 @@
       try { clearTimeout(App._giftRemoveTimer); } catch (e6) {}
       App._giftRemoveTimer = null;
     }
+    stopCoinPhysics();
+    clearCoinBurst();
+    coinPhys = null;
+    stopCoinRain();
+    App._rainLayer = null;
+    removePiratLayer();
+    App._pendingLevelScene = null;
     App._care = null;
     App._coinNodes = [];
     App._pendingNodes = [];
@@ -1137,7 +2529,6 @@
       else if (name === "shop") App.renderShop(root, params);
       else if (name === "sections") App.renderSections(root, params);
       else if (name === "exercise") App.renderExercise(root, params);
-      else if (name === "seriesResult") App.renderSeriesResult(root, params);
       else if (name === "prize") App.renderPrize(root, params);
       else if (name === "album") App.renderAlbum(root, params);
       else if (name === "settings") App.renderSettings(root);
@@ -1177,16 +2568,61 @@
   // Экран: меню
   // ============================================================
 
+  // M9-2: тематическая подложка экрана задания по разделу (зоны фермы / луг)
+  var EXERCISE_BG = {
+    n1: ["zone/coop/background", "zone/field/background", "zone/pond/background"],
+    n2: ["zone/garden/background", "zone/coop/background"],
+    n3: ["zone/field/background", "zone/stable/background"],
+    a: ["zone/field/background", "zone/tractor/background"],
+    b: ["zone/pond/background", "zone/ambarn/background"],
+    c: ["zone/garden/background", "zone/ambarn/background"],
+    d: ["zone/tractor/background"],
+    e: ["zone/apiary/background", "zone/home/background"],
+    f: ["overview/meadow"]
+  };
+
+  function exerciseBgKey(sectionId, exId) {
+    var list = EXERCISE_BG[sectionId] || null;
+    if (!list || !list.length) return null;
+    var s = String(exId || "");
+    var h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return list[h % list.length];
+  }
+
+  function makeBackdrop(cls, key) {
+    var node = make("div", { cls: cls, attrs: { "aria-hidden": "true", "data-bg": key || "" } });
+    var src = key ? spriteAsset(key) : null;
+    if (src) node.style.backgroundImage = 'url("' + src + '")';
+    return node;
+  }
+
+  function appVersion() {
+    try {
+      if (typeof window !== "undefined" && window.FERMA_VERSION) return String(window.FERMA_VERSION);
+    } catch (eVer) {}
+    return "";
+  }
+
   App.renderMenu = function (root) {
     var state = App._state;
     var saved = hasSavedProgress(state);
     var screen = make("main", { cls: "app-screen app-menu", testid: "screen-menu" });
+    screen.appendChild(makeBackdrop("menu-bg", "ui/gerasim_hero"));
 
+    var panel = make("div", { cls: "menu-panel" });
     var hero = make("section", { cls: "menu-hero" });
-    hero.appendChild(make("div", { cls: "menu-emblem", attrs: { "aria-hidden": "true" } }));
-    hero.appendChild(make("h1", { cls: "menu-title", testid: "menu-title", text: "Ферма Герасима" }));
-    hero.appendChild(make("p", { cls: "menu-subtitle", text: "Герасим и пёс Пират ждут тебя на ферме" }));
-    screen.appendChild(hero);
+    var emblem = make("div", { cls: "menu-emblem", attrs: { "aria-hidden": "true" } });
+    var emblemSrc = spriteAsset("ui/gerasim_hero");
+    if (emblemSrc) {
+      emblem.appendChild(make("img", { cls: "menu-emblem-img", attrs: { src: emblemSrc, alt: "" } }));
+    }
+    hero.appendChild(emblem);
+    var heroText = make("div", { cls: "menu-hero-text" });
+    heroText.appendChild(make("h1", { cls: "menu-title", testid: "menu-title", text: "Ферма Герасима" }));
+    heroText.appendChild(make("p", { cls: "menu-subtitle", text: "Герасим и пёс Пират ждут тебя на ферме" }));
+    hero.appendChild(heroText);
+    panel.appendChild(hero);
 
     var actions = make("div", { cls: "menu-actions" });
     actions.appendChild(btn(saved ? "Продолжить" : "Начать", {
@@ -1209,12 +2645,19 @@
       btn("Взрослым", { testid: "menu-adults", cls: "app-btn-soft", on: { click: function () { App.showScreen("adults"); } } }),
       btn("Отдохнуть", { testid: "menu-rest", cls: "app-btn-soft", on: { click: function () { App.showRestScene(); } } })
     ]));
-    screen.appendChild(actions);
+    panel.appendChild(actions);
 
     var noteText = saved
-      ? ("Монетки: " + coins() + " · пройдено заданий: " + completedCount(state))
+      ? ("Монетки: " + coins() + " · пройдено заданий: " + completedCount(state) + (Array.isArray(state.medals) && state.medals.length ? " · медалей: " + state.medals.length : ""))
       : "Раздел «а» уже открыт — начни с него!";
-    screen.appendChild(make("p", { cls: "menu-note", testid: "menu-note", text: noteText }));
+    panel.appendChild(make("p", { cls: "menu-note", testid: "menu-note", text: noteText }));
+    var menuVer = appVersion();
+    panel.appendChild(make("p", {
+      cls: "menu-version",
+      testid: "menu-version",
+      text: "Ферма Герасима · v" + (menuVer || "—")
+    }));
+    screen.appendChild(panel);
     root.appendChild(screen);
 
     if (!App._greeted) {
@@ -1277,7 +2720,7 @@
       var giftNode = make("div", {
         cls: "app-gift app-gift-float",
         testid: "farm-daily-gift",
-        attrs: { role: "status", title: "Подарок за сегодня: +" + g + " монеток" },
+        attrs: { role: "status", title: "Подарок за сегодня: +" + g + " " + coinWord(g) },
         text: "Подарок: +" + g
       });
       scene.appendChild(giftNode);
@@ -1384,9 +2827,9 @@
     });
     wrap.appendChild(canvas);
     scene.appendChild(wrap);
-    stage.appendChild(scene);
-
     var hintEl = make("p", { cls: "farm-edit-hint", testid: "pen-edit-hint", text: "Нажми «Расставить», чтобы двигать зверят и предметы." });
+    scene.appendChild(hintEl);
+    stage.appendChild(scene);
 
     var editing = false;
     var view = null;
@@ -1417,11 +2860,9 @@
       }
     });
     var panel = make("div", { cls: "farm-edit-panel", testid: "pen-edit-panel" }, [editBtn, autoBtn, resetBtn, shopBtn, feedBtn]);
-    stage.appendChild(panel);
-    stage.appendChild(hintEl);
-
     var ownedBox = make("section", { cls: "app-owned", testid: "pen-owned-panel" });
     stage.appendChild(ownedBox);
+    stage.appendChild(panel);
     screen.appendChild(stage);
     root.appendChild(screen);
 
@@ -1567,6 +3008,8 @@
     scene.appendChild(wrap);
     stage.appendChild(header);
     stage.appendChild(scene);
+    var chipsRow = make("div", { cls: "app-zone-chips" });
+    stage.appendChild(chipsRow);
 
     var ownedAnimalList = ownedAnimalsInZone(state, zoneId);
     var animalsBox = make("div", { cls: "app-zone-animals", testid: "zone-animals" });
@@ -1582,9 +3025,11 @@
         try { aDef = F.Content && typeof F.Content.getCatalogById === "function" ? F.Content.getCatalogById(a.id) : null; } catch (eAd) { aDef = null; }
         var aSprite = spriteAsset(itemSpriteKey(aDef || { id: a.id, kind: "animal", sprite: null }));
         if (aSprite) {
+          var badgeAsc = 1;
+          try { badgeAsc = F.Farm && typeof F.Farm.animalDisplayScale === "function" ? F.Farm.animalDisplayScale(a.id) : 1; } catch (eBasc) { badgeAsc = 1; }
           badgeChildren.push(make("img", {
             cls: "farm-zone-badge-sprite",
-            attrs: { src: aSprite, alt: "", "aria-hidden": "true", "data-sprite": itemSpriteKey(aDef || { id: a.id, kind: "animal", sprite: null }) || "" }
+            attrs: { src: aSprite, alt: "", "aria-hidden": "true", "data-sprite": itemSpriteKey(aDef || { id: a.id, kind: "animal", sprite: null }) || "", style: "--asc:" + String(badgeAsc) }
           }));
         }
         badgeChildren.push(make("span", {
@@ -1600,7 +3045,7 @@
     } else {
       animalsBox.appendChild(make("p", { cls: "farm-zone-empty", testid: "zone-empty", text: "В этой зоне пока нет животных." }));
     }
-    stage.appendChild(animalsBox);
+    chipsRow.appendChild(animalsBox);
 
     var upgradesBox = make("div", { cls: "app-zone-upgrades", testid: "zone-upgrades" });
     var items = catalogItems();
@@ -1625,7 +3070,7 @@
     if (!upCount) {
       upgradesBox.appendChild(make("p", { cls: "farm-zone-empty", testid: "zone-upgrades-empty", text: "Улучшений в этой зоне пока нет." }));
     }
-    stage.appendChild(upgradesBox);
+    chipsRow.appendChild(upgradesBox);
 
     var actions = make("div", { cls: "farm-zone-actions app-zone-actions", testid: "zone-actions" });
     if (ownedAnimalList.length) {
@@ -2389,7 +3834,11 @@
       var src = spriteAsset(key);
       if (src) {
         var imgCls = "shop-thumb" + (available ? "" : " is-silhouette");
-        return make("img", { cls: imgCls, attrs: { src: src, alt: "", "aria-hidden": "true", "data-sprite": key || "" } });
+        var imgAttrs = { src: src, alt: "", "aria-hidden": "true", "data-sprite": key || "" };
+        var sc = 1;
+        try { sc = F.Farm && typeof F.Farm.animalDisplayScale === "function" ? F.Farm.animalDisplayScale(item.id) : 1; } catch (eSc) { sc = 1; }
+        imgAttrs.style = "--asc:" + String(sc);
+        return make("img", { cls: imgCls, attrs: imgAttrs });
       }
       var tokenCls = "shop-token shop-token-" + (item.kind || "upgrade") + (item.kind === "animal_upgrade" ? " shop-token-glyph" : "") + (available ? "" : " is-silhouette");
       return make("div", { cls: tokenCls, attrs: { "aria-hidden": "true" }, text: kindTokenLetter(item.kind, item.id) });
@@ -2460,7 +3909,7 @@
         return card;
       }
 
-      card.appendChild(make("div", { cls: "shop-price", testid: "shop-price-" + item.id, attrs: { "aria-label": "Цена: " + item.price + " монеток" } }, [
+      card.appendChild(make("div", { cls: "shop-price", testid: "shop-price-" + item.id, attrs: { "aria-label": "Цена: " + item.price + " " + coinWord(item.price) } }, [
         make("span", { cls: "shop-price-label", text: "Цена:" }),
         make("span", { cls: "shop-coin", attrs: { "aria-hidden": "true" } }),
         make("span", { cls: "shop-price-num", text: String(item.price) })
@@ -2480,7 +3929,7 @@
       if (!can.ok && can.reason === "coins") {
         var missing = typeof can.missing === "number" ? can.missing : Math.max(0, item.price - coins());
         var pendingNow = pendingSum();
-        var missingText = "Ещё " + missing + " монеток";
+        var missingText = "Ещё " + missing + " " + coinWord(missing);
         if (pendingNow > 0) missingText += " · Собери монетки: +" + pendingNow;
         card.appendChild(make("div", {
           cls: "shop-missing",
@@ -2742,10 +4191,13 @@
         purchaseLine = pickLine(psit);
       } catch (ePL) {}
       if (purchaseLine && purchaseLine.text) {
+        var deliveryHeroAttrs = {};
+        if (purchaseLine.pirat) deliveryHeroAttrs["data-pirat-line"] = purchaseLine.pirat;
         deliveryBox.appendChild(make("p", {
           cls: "app-delivery-hero",
           testid: "shop-delivery-hero",
-          text: "Герасим: " + purchaseLine.text + (purchaseLine.pirat ? " · Пират: " + purchaseLine.pirat : "")
+          attrs: deliveryHeroAttrs,
+          text: "Герасим: " + purchaseLine.text
         }));
       }
       if (!opts.deferAudio && purchaseSituation) {
@@ -2785,7 +4237,7 @@
       if (!res || !res.ok) {
         var text = "Не получилось купить. Попробуй ещё раз.";
         if (res && res.reason === "coins") {
-          text = "Ещё " + (res.missing || Math.max(0, item.price - coins())) + " монеток — загляни в задания.";
+          text = "Ещё " + (res.missing || Math.max(0, item.price - coins())) + " " + coinWord(res.missing || Math.max(0, item.price - coins())) + " — загляни в задания.";
           if (pendingSum() > 0) text += " Собери монетки: +" + pendingSum() + ".";
         }
         else if (res && res.reason === "limit") text = "Такой уже есть.";
@@ -2979,6 +4431,31 @@
     return true;
   };
 
+  function freeRepeatSeries(state, sectionId) {
+    var completed = completedIdsOfSection(state, sectionId);
+    if (!completed.length) return null;
+    App._repeatCounter++;
+    var seed = (F.Util && typeof F.Util.hashStr === "function")
+      ? F.Util.hashStr(sectionId + ":repeat:" + App._now() + ":" + App._repeatCounter)
+      : ((App._now() + App._repeatCounter) >>> 0);
+    var rnd = (F.Util && typeof F.Util.rng === "function") ? F.Util.rng(seed) : Math.random;
+    var shuffled = (F.Util && typeof F.Util.shuffle === "function") ? F.Util.shuffle(completed, rnd) : completed.slice();
+    var take = Math.min(4, shuffled.length);
+    if (shuffled.length >= 3) take = Math.max(3, Math.min(6, take));
+    var series = {
+      sectionId: sectionId,
+      ids: shuffled.slice(0, take),
+      index: 0,
+      attempts: 0,
+      currentParams: null,
+      seed: seed,
+      rewarded: []
+    };
+    state.series = series;
+    try { F.Storage.save(state); } catch (e) {}
+    return series;
+  }
+
   // Повтор («Прогулка»): серия из уже завершённых id раздела.
   // first:<id> не перезаписывается: F.Progress.completeExercise видит firstCompletion=false
   // и начисляет через F.Economy.rewardExercise isRepeat:true (1 с первой попытки, 0 иначе, лимит 10/день).
@@ -3005,25 +4482,7 @@
       Array.isArray(series.ids) && series.ids.length > 0 &&
       series.index < series.ids.length && isRepeatSeries(state, series));
     if (!canContinue) {
-      App._repeatCounter++;
-      var seed = (F.Util && typeof F.Util.hashStr === "function")
-        ? F.Util.hashStr(sectionId + ":repeat:" + App._now() + ":" + App._repeatCounter)
-        : ((App._now() + App._repeatCounter) >>> 0);
-      var rnd = (F.Util && typeof F.Util.rng === "function") ? F.Util.rng(seed) : Math.random;
-      var shuffled = (F.Util && typeof F.Util.shuffle === "function") ? F.Util.shuffle(completed, rnd) : completed.slice();
-      var take = Math.min(4, shuffled.length);
-      if (shuffled.length >= 3) take = Math.max(3, Math.min(6, take));
-      series = {
-        sectionId: sectionId,
-        ids: shuffled.slice(0, take),
-        index: 0,
-        attempts: 0,
-        currentParams: null,
-        seed: seed,
-        rewarded: []
-      };
-      state.series = series;
-      try { F.Storage.save(state); } catch (e) {}
+      series = freeRepeatSeries(state, sectionId);
     }
     var idx = Math.min(series.index, series.ids.length - 1);
     App.showScreen("exercise", { sectionId: sectionId, id: series.ids[idx], repeat: true });
@@ -3053,22 +4512,292 @@
       });
       return;
     }
-    var series = F.Progress.restoreSeries(state);
-    if (!series || series.index >= series.ids.length) {
-      var summary = F.Progress.finishSeries(state);
-      try { F.Storage.save(state); } catch (e) {}
-      var sectionId = (summary && summary.sectionId) || cur.sectionId || "a";
-      var ids = summary && Array.isArray(summary.ids) ? summary.ids : [];
-      App.showScreen("seriesResult", {
-        summary: summary || { sectionId: sectionId, ids: ids, total: ids.length },
-        earned: seriesCoins(ids),
-        sectionId: sectionId
-      });
+    var pendingScene = App._pendingLevelScene || null;
+    App._pendingLevelScene = null;
+
+    function proceed() {
+      var series = F.Progress.restoreSeries(state);
+      var wasRepeat = !!cur.repeat;
+      if (series && series.index < series.ids.length) {
+        try { F.Storage.save(state); } catch (e2) {}
+        App.showScreen("exercise", { sectionId: series.sectionId, id: series.ids[series.index], repeat: wasRepeat });
+        return;
+      }
+      // Батч из 4 заданий закончился, а раздел ещё не пройден: без остановок
+      // и без предложения выйти — сразу следующая серия того же раздела.
+      var sectionId = (series && series.sectionId) || cur.sectionId || "a";
+      F.Progress.finishSeries(state);
+      try { F.Storage.save(state); } catch (e3) {}
+      if (wasRepeat) {
+        var nextRepeat = freeRepeatSeries(state, sectionId);
+        if (nextRepeat && nextRepeat.ids && nextRepeat.ids.length) {
+          App.showScreen("exercise", { sectionId: sectionId, id: nextRepeat.ids[0], repeat: true });
+        } else {
+          App.showScreen("sections");
+        }
+        return;
+      }
+      var meta = F.Progress.getSectionMeta(sectionId);
+      var total = (meta && meta.levelsCount) || 25;
+      if (F.Progress.countCompleted(state, sectionId) >= total) {
+        App.showScreen("prize", { sectionId: sectionId, alreadyDone: true });
+        return;
+      }
+      var next = F.Progress.startSeries(state, sectionId, 4, App._now());
+      if (!next || !next.ids || !next.ids.length) {
+        App.showScreen("prize", { sectionId: sectionId, alreadyDone: true });
+        return;
+      }
+      try { F.Storage.save(state); } catch (e4) {}
+      App.showScreen("exercise", { sectionId: sectionId, id: next.ids[0] });
+    }
+
+    // M9-3: на рубеже 5/10/15/20 — сначала короткая сцена Герасима с медалью,
+    // по кнопке «Дальше» — сразу следующее задание (непрерывный поток сохраняется).
+    if (pendingScene) {
+      showLevelScene(pendingScene, proceed);
       return;
     }
-    try { F.Storage.save(state); } catch (e2) {}
-    App.showScreen("exercise", { sectionId: series.sectionId, id: series.ids[series.index] });
+    proceed();
   };
+
+  function mixedAvailableTopics(state) {
+    try {
+      var gen = F.Content && F.Content.mixedGenerator;
+      if (!gen || typeof gen.resolveAvailableTopics !== "function") return [];
+      var secs = Array.isArray(F.Content.sections) ? F.Content.sections : [];
+      var unlocked = [];
+      for (var i = 0; i < secs.length; i++) {
+        if (secs[i] && secs[i].id && F.Progress.isSectionUnlocked(state, secs[i].id)) unlocked.push(secs[i].id);
+      }
+      var topics = gen.resolveAvailableTopics(unlocked);
+      return Array.isArray(topics) ? topics : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  // Б2 (ревью №7): f-01…f-24 — конкретные тренажёры; f-25 «Полный микс» — случайный микс.
+  function mixedTrainerId(exercise) {
+    var id = exercise && exercise.id ? String(exercise.id) : "";
+    return /^f-(0[1-9]|1[0-9]|2[0-4])$/.test(id) ? id : null;
+  }
+
+  function mixedTrainerTopics(trainerId) {
+    try {
+      var gen = F.Content && F.Content.mixedGenerator;
+      var map = gen && gen.TOPIC_TEMPLATES;
+      if (!map || !trainerId) return [];
+      var out = [];
+      for (var topic in map) {
+        if (Object.prototype.hasOwnProperty.call(map, topic) && Array.isArray(map[topic]) && map[topic].indexOf(trainerId) !== -1) out.push(topic);
+      }
+      return out;
+    } catch (e) {
+      return [];
+    }
+  }
+
+  // Любое задание раздела f — пример только из открытых разделов.
+  // Учебные темы n1–n3 размечены на уровни 1–3, поэтому уровень микса ограничен 3.
+  function generateMixedExercise(rnd, exercise, state) {
+    var gen = F.Content && F.Content.mixedGenerator;
+    if (!gen || typeof gen.next !== "function") return null;
+    var topics = mixedAvailableTopics(state);
+    if (!topics.length) return null;
+    var dl = Number(exercise && exercise.defaultLevel);
+    if (!isFinite(dl) || dl < 1) dl = 3;
+    var level = Math.max(1, Math.min(3, Math.floor(dl)));
+    var hist = Array.isArray(App._mixedHistory) ? App._mixedHistory.slice(-20) : [];
+    var trainerId = mixedTrainerId(exercise);
+    var passTopics = topics;
+    var passTemplates = null;
+    var trainerFallback = false;
+    if (trainerId) {
+      var tplTopics = mixedTrainerTopics(trainerId);
+      var allowedTrainer = [];
+      for (var ti = 0; ti < tplTopics.length; ti++) {
+        if (topics.indexOf(tplTopics[ti]) !== -1) allowedTrainer.push(tplTopics[ti]);
+      }
+      if (allowedTrainer.length) {
+        passTopics = allowedTrainer;
+        passTemplates = [trainerId];
+      } else {
+        // тема тренажёра ещё закрыта — честный пример из открытых разделов того же уровня
+        trainerFallback = true;
+        passTopics = topics;
+      }
+    }
+    for (var attempt = 0; attempt < 3; attempt++) {
+      var res = null;
+      try {
+        res = gen.next(rnd, { level: level, history: hist, availableTopics: passTopics, templates: passTemplates });
+      } catch (e) {
+        res = null;
+      }
+      if (!res || !res.instance) continue;
+      var meta = (res.meta && typeof res.meta === "object") ? res.meta : { signature: String(res.meta || "") };
+      if (!meta.topic || passTopics.indexOf(meta.topic) === -1) continue;
+      if (trainerId && !trainerFallback && meta.templateId !== trainerId) continue;
+      if (trainerFallback) {
+        meta.trainerFallback = true;
+        meta.trainerTitle = exercise && exercise.title ? String(exercise.title) : "";
+      }
+      return { instance: res.instance, meta: meta };
+    }
+    return null;
+  }
+
+  // Fail-closed запасной вариант: простой шаблон только из открытых тем, без нефильтрованного exercise.generate.
+  function generateMixedFallback(rnd, state) {
+    try {
+      var gen = F.Content && F.Content.mixedGenerator;
+      if (!gen || typeof gen.fallback !== "function") return null;
+      var topics = mixedAvailableTopics(state);
+      if (!topics.length) return null;
+      var fb = gen.fallback(rnd, topics);
+      if (!fb || !fb.instance) return null;
+      var meta = (fb.meta && typeof fb.meta === "object") ? fb.meta : null;
+      if (!meta || !meta.topic || topics.indexOf(meta.topic) === -1) return null;
+      return { instance: fb.instance, meta: meta };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // M9-1: сигнатура видимого экземпляра для антиповтора (порядок вариантов/карточек
+  // виден ребёнку, случайные id o1/c1/s1 не учитываются).
+  App.instanceSignature = function (instance) {
+    if (!instance || typeof instance !== "object") return "null";
+    function visJson(inst) {
+      var v = inst && inst.visual;
+      if (!v) return "";
+      if (v.data !== undefined) return JSON.stringify({ w: v.widget, d: v.data });
+      return JSON.stringify(v);
+    }
+    var mode = instance.mode || "";
+    var prompt = String(instance.prompt == null ? "" : instance.prompt);
+    var speech = String(instance.speech == null ? "" : instance.speech);
+    var hint = instance.hint && instance.hint.after2 != null ? String(instance.hint.after2) : "";
+    var vis = visJson(instance);
+    var skin = String(instance.skin || "");
+    var opts = Array.isArray(instance.options) ? instance.options : [];
+    var i, labs, ansIdx, corIds, corIdx;
+    if (mode === "choice") {
+      labs = [];
+      ansIdx = -1;
+      for (i = 0; i < opts.length; i++) {
+        labs.push(String(opts[i].label));
+        if (opts[i].id === instance.answerId) ansIdx = i;
+      }
+      return JSON.stringify(["choice", prompt, speech, labs.join("|"), ansIdx, vis, hint, skin]);
+    }
+    if (mode === "multi") {
+      labs = [];
+      corIdx = [];
+      corIds = Array.isArray(instance.correctIds) ? instance.correctIds : [];
+      for (i = 0; i < opts.length; i++) {
+        labs.push(String(opts[i].label));
+        if (corIds.indexOf(opts[i].id) !== -1) corIdx.push(i);
+      }
+      return JSON.stringify(["multi", prompt, speech, labs.join("|"), corIdx.join(","), vis, hint, skin]);
+    }
+    if (mode === "sequence") {
+      var slots = Array.isArray(instance.slots) ? instance.slots : [];
+      var sl = [];
+      for (i = 0; i < slots.length; i++) {
+        var s = slots[i];
+        sl.push((s.fixed == null ? "?" : String(s.fixed)) + (s.expected != null ? "=" + String(s.expected) : "") + (s.label != null ? "[" + String(s.label) + "]" : ""));
+      }
+      var cards = Array.isArray(instance.cards) ? instance.cards : [];
+      var cv = [];
+      for (i = 0; i < cards.length; i++) cv.push(String(cards[i].value) + ":" + String(cards[i].label));
+      return JSON.stringify(["seq", prompt, speech, sl.join(","), cv.join("|"), vis, hint, skin]);
+    }
+    if (mode === "pairs") {
+      var left = Array.isArray(instance.left) ? instance.left : [];
+      var right = Array.isArray(instance.right) ? instance.right : [];
+      var ll = [], rr = [], lById = {}, rById = {}, pairLabs = [];
+      for (i = 0; i < left.length; i++) { ll.push(String(left[i].label)); lById[left[i].id] = String(left[i].label); }
+      for (i = 0; i < right.length; i++) { rr.push(String(right[i].label)); rById[right[i].id] = String(right[i].label); }
+      var map = instance.pairs || {};
+      for (var lk in map) {
+        if (Object.prototype.hasOwnProperty.call(map, lk)) pairLabs.push(String(lById[lk]) + "=" + String(rById[map[lk]]));
+      }
+      pairLabs.sort();
+      return JSON.stringify(["pairs", prompt, speech, ll.join("|"), rr.join("|"), pairLabs.join("|"), vis, hint, skin]);
+    }
+    return JSON.stringify([mode, prompt, vis]);
+  };
+
+  // Б3 (ревью №9): содержательная сигнатура — нормализованный набор условия
+  // без порядка вариантов/карточек/столбцов (перестановка кнопок не считается новизной).
+  var CONTENT_SIG_KEY = "ferma.recentContentSigs.v1";
+  var CONTENT_SIG_KEEP = 4;
+
+  function restoreRecentContentSigs() {}
+  function persistRecentContentSigs() {}
+
+  App._resetContentHistory = function () {
+    App._recentContentSigs = {};
+  };
+
+  App.contentSignature = function (instance) {
+    if (!instance || typeof instance !== "object") return "null";
+    var mode = instance.mode || "";
+    var prompt = String(instance.prompt == null ? "" : instance.prompt).replace(/\s+/g, " ").trim();
+    var opts = Array.isArray(instance.options) ? instance.options : [];
+    var i, key;
+    if (mode === "choice") {
+      var labs = [];
+      var correctLab = "";
+      for (i = 0; i < opts.length; i++) {
+        labs.push(String(opts[i].label));
+        if (opts[i].id === instance.answerId) correctLab = String(opts[i].label);
+      }
+      labs.sort();
+      return JSON.stringify(["choice", prompt, labs.join("|"), correctLab]);
+    }
+    if (mode === "multi") {
+      var mItems = [];
+      var corIds = Array.isArray(instance.correctIds) ? instance.correctIds : [];
+      for (i = 0; i < opts.length; i++) {
+        mItems.push(String(opts[i].label) + (corIds.indexOf(opts[i].id) !== -1 ? "=1" : "=0"));
+      }
+      mItems.sort();
+      return JSON.stringify(["multi", prompt, mItems.join("|")]);
+    }
+    if (mode === "sequence") {
+      var slots = Array.isArray(instance.slots) ? instance.slots : [];
+      var sl = [];
+      for (i = 0; i < slots.length; i++) {
+        var st = slots[i];
+        sl.push((st.fixed == null ? "?" : String(st.fixed)) + (st.expected != null ? "=" + String(st.expected) : "") + (st.label != null ? "[" + String(st.label) + "]" : ""));
+      }
+      var cards = Array.isArray(instance.cards) ? instance.cards : [];
+      var cv = [];
+      for (i = 0; i < cards.length; i++) cv.push(String(cards[i].value) + ":" + String(cards[i].label == null ? "" : cards[i].label));
+      cv.sort();
+      return JSON.stringify(["seq", prompt, sl.join(","), cv.join("|")]);
+    }
+    if (mode === "pairs") {
+      var left = Array.isArray(instance.left) ? instance.left : [];
+      var right = Array.isArray(instance.right) ? instance.right : [];
+      var lById = {}, rById = {}, map = instance.pairs || {};
+      for (i = 0; i < left.length; i++) lById[left[i].id] = String(left[i].label);
+      for (i = 0; i < right.length; i++) rById[right[i].id] = String(right[i].label);
+      var pairLabs = [];
+      for (var lk in map) {
+        if (Object.prototype.hasOwnProperty.call(map, lk)) pairLabs.push(String(lById[lk]) + "=" + String(rById[map[lk]]));
+      }
+      pairLabs.sort();
+      return JSON.stringify(["pairs", prompt, pairLabs.join("|")]);
+    }
+    return JSON.stringify([mode, prompt]);
+  };
+
+  App.substantiveSignature = App.contentSignature;
+  App.CONTENT_SIG_KEEP = CONTENT_SIG_KEEP;
 
   // ============================================================
   // Экран: упражнение
@@ -3113,25 +4842,74 @@
     var rnd = (F.Util && typeof F.Util.rng === "function") ? F.Util.rng(seedStr) : Math.random;
     var instance = null;
     var pendingMixedMeta = null;
-    if (exercise.id === "f-25" && F.Content && F.Content.mixedGenerator && typeof F.Content.mixedGenerator.next === "function") {
-      try {
-        var mixRes = F.Content.mixedGenerator.next(rnd, { level: 3, history: Array.isArray(App._mixedHistory) ? App._mixedHistory.slice(-20) : [] });
-        if (mixRes && mixRes.instance) {
-          instance = mixRes.instance;
-          if (mixRes.meta && typeof mixRes.meta === "object") pendingMixedMeta = mixRes.meta;
-          else if (mixRes.meta) pendingMixedMeta = { signature: String(mixRes.meta) };
+    var isMixed = (sectionId === "f" || exercise.section === "f" || /^f-\d+$/.test(String(exercise.id))) &&
+      F.Content && F.Content.mixedGenerator && typeof F.Content.mixedGenerator.next === "function";
+    function buildInstance(rndFn) {
+      var inst = null, meta = null;
+      if (isMixed) {
+        var mixed = generateMixedExercise(rndFn, exercise, state);
+        if (mixed && mixed.instance) {
+          inst = mixed.instance;
+          meta = mixed.meta;
+        } else {
+          var fb = generateMixedFallback(rndFn, state);
+          if (fb && fb.instance) {
+            inst = fb.instance;
+            meta = fb.meta;
+          }
         }
-      } catch (eMix) { instance = null; }
+      } else {
+        try { inst = exercise.generate(rndFn); } catch (e2) { inst = null; }
+      }
+      return { instance: inst, meta: meta };
     }
-    if (!instance) {
-      try { instance = exercise.generate(rnd); } catch (e2) { instance = null; }
+    if (!App._lastInstanceSigs || typeof App._lastInstanceSigs !== "object") App._lastInstanceSigs = {};
+    if (!App._recentContentSigs || typeof App._recentContentSigs !== "object") App._recentContentSigs = {};
+    restoreRecentContentSigs();
+    var lastSig = App._lastInstanceSigs[id] || null;
+    var recentContent = Array.isArray(App._recentContentSigs[id]) ? App._recentContentSigs[id].slice(-CONTENT_SIG_KEEP) : [];
+    var chosenSig = null;
+    var chosenContentSig = null;
+    var bestFallback = null;
+    for (var genTry = 0; genTry < 24; genTry++) {
+      var rndTry = (genTry === 0) ? rnd
+        : ((F.Util && typeof F.Util.rng === "function") ? F.Util.rng(seedStr + "#" + genTry) : Math.random);
+      var built = buildInstance(rndTry);
+      if (!built.instance) continue;
+      if (!bestFallback) bestFallback = built;
+      var visSig = App.instanceSignature(built.instance);
+      var conSig = App.contentSignature(built.instance);
+      if (recentContent.indexOf(conSig) !== -1) continue;
+      if (visSig === lastSig && genTry < 12) continue;
+      instance = built.instance;
+      pendingMixedMeta = built.meta;
+      chosenSig = visSig;
+      chosenContentSig = conSig;
+      break;
+    }
+    if (!instance && bestFallback) {
+      var fbInst = bestFallback.instance;
+      var fbCon = App.contentSignature(fbInst);
+      // если все варианты уже были в истории — берём первый допустимый
+      instance = fbInst;
+      pendingMixedMeta = bestFallback.meta;
+      chosenSig = App.instanceSignature(fbInst);
+      chosenContentSig = fbCon;
     }
     if (!instance) {
       App.showScreen("sections");
       return;
     }
+    App._lastInstanceSigs[id] = chosenSig || App.instanceSignature(instance);
+    if (chosenContentSig && recentContent.indexOf(chosenContentSig) === -1) {
+      recentContent.push(chosenContentSig);
+      if (recentContent.length > CONTENT_SIG_KEEP) recentContent = recentContent.slice(-CONTENT_SIG_KEEP);
+      App._recentContentSigs[id] = recentContent;
+      persistRecentContentSigs();
+    }
 
     var screen = make("main", { cls: "app-screen app-exercise", testid: "screen-exercise" });
+    screen.appendChild(makeBackdrop("app-exercise-bg", exerciseBgKey(sectionId, id)));
     screen.appendChild(topbar({
       title: "Раздел «" + (meta && meta.letter ? meta.letter : sectionId) + "» · шаг " + (series.index + 1) + " из " + series.ids.length + " · пройдено " + count + " из " + total,
       backTestid: "exercise-top-back",
@@ -3144,9 +4922,16 @@
     heroSoft.hidden = true;
     var rewardBox = make("div", { cls: "app-reward", testid: "exercise-reward" });
     rewardBox.hidden = true;
+    if (pendingMixedMeta && pendingMixedMeta.trainerFallback) {
+      screen.appendChild(make("div", {
+        cls: "app-topic-note",
+        testid: "exercise-topic-note",
+        attrs: { "data-trainer": "fallback" },
+        text: "Тренажёр «" + (pendingMixedMeta.trainerTitle || exercise.title || "") + "» откроется позже — пока пример из открытых разделов."
+      }));
+    }
     screen.appendChild(mountBox);
     screen.appendChild(heroSoft);
-    screen.appendChild(rewardBox);
     root.appendChild(screen);
 
     App._current.exerciseId = id;
@@ -3155,6 +4940,7 @@
     App._current.sectionId = sectionId;
     App._current.series = series;
     App._current.repeat = !!params.repeat || isRepeatSeries(state, series);
+    App._current.mixedMeta = pendingMixedMeta;
     App._current.lastReward = null;
     try { screen.setAttribute("data-repeat", App._current.repeat ? "true" : "false"); } catch (eRep) {}
 
@@ -3181,7 +4967,6 @@
             var wline = pickLine(wsit);
             var softText = "";
             if (wline && wline.text) softText = "Герасим: " + wline.text;
-            if (wline && wline.pirat) softText += " · Пират спокойно сопит и виляет хвостом.";
             var hline = null;
             var hsit = null;
             if (nErr >= 2) {
@@ -3192,6 +4977,8 @@
             }
             if (softText) {
               heroSoft.textContent = softText;
+              if (wline && wline.pirat) heroSoft.setAttribute("data-pirat-line", wline.pirat);
+              else heroSoft.removeAttribute("data-pirat-line");
               heroSoft.hidden = false;
             }
             playSound("soft");
@@ -3214,28 +5001,74 @@
         res = res || {};
         var out;
         try {
-          out = F.Progress.completeExercise(state, id, !!res.firstTry, App._now());
+          var resErrors = (typeof res.errors === "number" && isFinite(res.errors) && res.errors >= 0)
+            ? Math.floor(res.errors)
+            : (res.firstTry ? 0 : 1);
+          out = F.Progress.completeExercise(state, id, !!res.firstTry, App._now(), resErrors);
         } catch (err) {
           out = { amount: 0, firstCompletion: false, sectionCompleted: false, prize: null, unlockedZones: [] };
         }
+        // M9-3: медаль рубежа 5/10/15/20 (один раз на уровень; 25-е — приз раздела как раньше)
+        var earnedLevel = null;
+        try {
+          if (F.Fun && typeof F.Fun.levelForCount === "function" && F.Progress && typeof F.Progress.countCompleted === "function") {
+            var doneCount = F.Progress.countCompleted(state, sectionId);
+            var lvl = F.Fun.levelForCount(doneCount);
+            if (lvl) {
+              if (!Array.isArray(state.medals)) state.medals = [];
+              var medalId = F.Fun.medalId(sectionId, lvl.level);
+              if (state.medals.indexOf(medalId) === -1) {
+                state.medals.push(medalId);
+                earnedLevel = {
+                  sectionId: sectionId,
+                  level: lvl.level,
+                  medal: medalId,
+                  title: lvl.title,
+                  line: lvl.line,
+                  fresh: true
+                };
+                App._pendingLevelScene = earnedLevel;
+              }
+            }
+          }
+        } catch (eMed) {}
         try { F.Storage.save(state); } catch (e) {}
         updateCoins();
-        if (out && out.pendingCoin) {
-          try { renderCoinLayer({ spawnId: out.pendingCoin.id }); } catch (eCoin) {}
+        if (out && Array.isArray(out.pendingCoins) && out.pendingCoins.length) {
+          var pcFirstId = out.pendingCoins[0].id;
+          var pcGroupBase = pcFirstId.replace(/:\d+$/, "");
+          try {
+            renderCoinLayer({
+              spawnGroup: { base: pcGroupBase, total: out.amount, pieces: out.pieces || [], ids: out.pendingCoins.map(function (c) { return c.id; }) },
+              spawnId: out.pendingCoin ? out.pendingCoin.id : null
+            });
+          } catch (eCoin) {}
+        } else if (out && out.pendingCoin) {
+          try { renderCoinLayer({ spawnId: out.pendingCoin.id }); } catch (eCoin2) {}
         }
         App._current.lastReward = out;
         App._current.finishedResult = res;
 
+        try { screen.classList.add("is-solved"); } catch (eSol) {}
         clear(rewardBox);
         rewardBox.hidden = false;
+        var celActions = mountBox.querySelector(".fg-celebrate-actions");
+        if (celActions) {
+          var celNext = celActions.querySelector(".fg-next");
+          if (celNext) celActions.insertBefore(rewardBox, celNext);
+          else celActions.appendChild(rewardBox);
+        } else {
+          screen.appendChild(rewardBox);
+        }
         var amountText;
-        if (out.amount > 0) amountText = "+" + out.amount + (out.amount === 1 ? " монетка" : " монетки");
+        if (out.amount > 0) amountText = "+" + out.amount + " " + coinWord(out.amount);
         else amountText = "0 монеток";
         if (!out.amount && !out.firstCompletion) amountText = "0 монеток — это повтор";
-        var rewardLineText = "Награда: " + amountText;
+        else if (!out.amount && out.firstCompletion && out.errors >= 2) amountText = "0 монеток — были ошибки, в другой раз получится больше!";
+        var rewardLineText = amountText;
         if (out.amount > 0) rewardLineText += " — нажми на монетку!";
         rewardBox.appendChild(make("div", { cls: "app-reward-line", testid: "exercise-reward-text", text: rewardLineText }));
-        rewardBox.appendChild(make("div", { cls: "app-reward-balance", testid: "exercise-reward-balance", text: "В копилке: " + coins() + " монеток" }));
+        rewardBox.appendChild(make("div", { cls: "app-reward-balance", testid: "exercise-reward-balance", text: "В копилке: " + coins() + " " + coinWord(coins()) }));
         if (out.sectionCompleted) {
           var ptext = out.prize ? ("Раздел пройден! Приз: " + out.prize.name) : "Раздел пройден!";
           if (out.unlockedZones && out.unlockedZones.length) ptext += " Открылись новые зоны!";
@@ -3249,16 +5082,15 @@
         }
         if (res.firstTry) App._streak = (App._streak || 0) + 1;
         else App._streak = 0;
+        try { appendStreakStrip(mountBox, App._streak); } catch (eStrip) {}
+        try { maybePiratOnAnswer(); } catch (ePirat) {}
         var ccycle = SITUATION_CYCLES.correct;
         var csit = ccycle[App._correctCycle % ccycle.length];
         App._correctCycle++;
         var cline = pickLine(csit);
         if (cline && cline.text) {
-          rewardBox.appendChild(make("div", {
-            cls: "app-hero-line",
-            testid: "hero-correct-line",
-            text: "Герасим: " + cline.text + (cline.pirat ? " · Пират радуется: " + cline.pirat : "")
-          }));
+          rewardBox.setAttribute("data-hero-line", "Герасим: " + cline.text);
+          rewardBox.setAttribute("data-pirat-line", cline.pirat ? String(cline.pirat) : "");
         }
         var streakSit = null;
         var sline = null;
@@ -3266,18 +5098,15 @@
           streakSit = App._streak === 3 ? "streak_3" : "streak_5";
           sline = pickLine(streakSit);
           if (sline && sline.text) {
-            rewardBox.appendChild(make("div", {
-              cls: "app-hero-line app-hero-streak",
-              testid: "hero-streak-line",
-              text: "Герасим: " + sline.text + (sline.pirat ? " · Пират: " + sline.pirat : "")
-            }));
+            rewardBox.setAttribute("data-streak-line", "Герасим: " + sline.text);
+            rewardBox.setAttribute("data-streak-pirat-line", sline.pirat ? String(sline.pirat) : "");
           }
         }
         playSound("correct");
         if (sline) playSituationAudio(sline.situation || streakSit);
         else if (cline) playSituationAudio(cline.situation || csit);
-        if (out && out.amount >= 2) speak("Две монетки!", { queue: true });
-        else if (out && out.amount === 1) speak("Одна монетка!", { queue: true });
+        if (out && out.amount >= 20) speak("Двадцать монеток!", { queue: true });
+        else if (out && out.amount >= 10) speak("Десять монеток!", { queue: true });
       },
       onExit: function () {
         App._exerciseApi = null;
@@ -3289,107 +5118,83 @@
       }
     });
     App._exerciseApi = api;
+    try { maybePiratOnTask(id); } catch (ePT) {}
   };
 
-  // ============================================================
-  // Экран: итог микро-серии
-  // ============================================================
-
-  App.renderSeriesResult = function (root, params) {
-    params = params || {};
+  // «Покормим?» после пройденного раздела — на экране приза, а не между заданиями.
+  function appendCareSuggestion(card, taskCount) {
     var state = App._state;
-    App._careSuggestionLater = false;
-    var summary = params.summary || {};
-    var sectionId = params.sectionId || summary.sectionId || "a";
-    var meta = F.Progress.getSectionMeta(sectionId);
-    var ids = Array.isArray(summary.ids) ? summary.ids : [];
-
-    var screen = make("main", { cls: "app-screen app-result", testid: "screen-series-result" });
-    screen.appendChild(topbar({
-      title: "Серия готова!",
-      backTestid: "result-back-btn",
-      backText: "Назад",
-      backFn: function () { App.showScreen("sections"); },
-      coinsTestid: "result-coins"
-    }));
-
-    var card = make("section", { cls: "app-card result-card" });
-    card.appendChild(make("h2", { cls: "result-title", text: "Молодец! Серия из " + ids.length + " заданий пройдена." }));
-    card.appendChild(make("div", { cls: "result-coins", testid: "result-coins-earned", text: "Монет за серию: " + (params.earned || 0) }));
-    card.appendChild(make("div", { cls: "result-balance", testid: "result-balance", text: "В копилке: " + coins() + " монеток" }));
-
-    var list = make("ul", { cls: "result-list" });
-    for (var i = 0; i < ids.length; i++) {
-      var id = ids[i];
-      var done = false;
-      try { done = F.Progress.isCompleted(state, id); } catch (e) {}
-      list.appendChild(make("li", { cls: "result-item" + (done ? " is-done" : ""), text: id + (done ? " — готово" : "") }));
-    }
-    card.appendChild(list);
-
-    var careSuggestionShown = false;
-    if (careReady() && typeof F.Care.afterTaskSuggestion === "function") {
-      var suggestion = null;
-      try {
-        suggestion = F.Care.afterTaskSuggestion(state, { taskCount: ids.length, every: 3, later: !!App._careSuggestionLater });
-      } catch (eSug) { suggestion = null; }
-      if (suggestion && suggestion.show) {
-        careSuggestionShown = true;
-        playVoiceKey("short_feed_question");
-        var sugBox = make("div", { cls: "care-suggestion", testid: "care-suggestion" });
-        sugBox.appendChild(make("p", { cls: "care-suggestion-text", testid: "care-suggestion-text", text: suggestion.message || "Покормим? Питомцы будут рады!" }));
-        var sugActions = make("div", { cls: "care-actions" });
-        sugActions.appendChild(make("button", {
-          cls: "care-btn care-btn--primary care-btn--small",
-          testid: "care-suggestion-feed",
-          text: "Покормить",
-          attrs: { type: "button" },
-          on: {
-            click: function () {
-              var targetAnimal = suggestion.animalId || (suggestion.animals && suggestion.animals[0]);
-              var zoneId = "pen";
-              try {
-                var listA = F.Care.ANIMALS || [];
-                for (var qa = 0; qa < listA.length; qa++) if (listA[qa].id === targetAnimal) zoneId = listA[qa].zoneId;
-              } catch (eZA) {}
-              App.openCare(zoneId);
-            }
-          }
-        }));
-        sugActions.appendChild(make("button", {
-          cls: "care-btn care-btn--later care-btn--small",
-          testid: "care-suggestion-later",
-          text: "Позже",
-          attrs: { type: "button" },
-          on: {
-            click: function () {
-              App._careSuggestionLater = true;
-              sugBox.hidden = true;
-              var msg = "Потом покормим — питомцы сыты и просто соскучились.";
-              try {
-                var laterRes = F.Care.afterTaskSuggestion(state, { taskCount: ids.length, every: 3, later: true });
-                if (laterRes && laterRes.message) msg = laterRes.message;
-              } catch (eL) {}
-              toast(msg);
-            }
-          }
-        }));
-        sugBox.appendChild(sugActions);
-        card.appendChild(sugBox);
+    if (!careReady() || typeof F.Care.afterTaskSuggestion !== "function") return false;
+    var suggestion = null;
+    try {
+      suggestion = F.Care.afterTaskSuggestion(state, { taskCount: taskCount, every: 3, later: !!App._careSuggestionLater });
+    } catch (eSug) { suggestion = null; }
+    if (!suggestion || !suggestion.show) return false;
+    playVoiceKey("short_feed_question");
+    var sugBox = make("div", { cls: "care-suggestion", testid: "care-suggestion" });
+    sugBox.appendChild(make("p", { cls: "care-suggestion-text", testid: "care-suggestion-text", text: suggestion.message || "Покормим? Питомцы будут рады!" }));
+    var sugActions = make("div", { cls: "care-actions" });
+    sugActions.appendChild(make("button", {
+      cls: "care-btn care-btn--primary care-btn--small",
+      testid: "care-suggestion-feed",
+      text: "Покормить",
+      attrs: { type: "button" },
+      on: {
+        click: function () {
+          var targetAnimal = suggestion.animalId || (suggestion.animals && suggestion.animals[0]);
+          var zoneId = "pen";
+          try {
+            var listA = F.Care.ANIMALS || [];
+            for (var qa = 0; qa < listA.length; qa++) if (listA[qa].id === targetAnimal) zoneId = listA[qa].zoneId;
+          } catch (eZA) {}
+          App.openCare(zoneId);
+        }
       }
-    }
-    if (!careSuggestionShown) speak("Молодец! Серия пройдена!");
+    }));
+    sugActions.appendChild(make("button", {
+      cls: "care-btn care-btn--later care-btn--small",
+      testid: "care-suggestion-later",
+      text: "Позже",
+      attrs: { type: "button" },
+      on: {
+        click: function () {
+          App._careSuggestionLater = true;
+          sugBox.hidden = true;
+          var msg = "Потом покормим — питомцы сыты и просто соскучились.";
+          try {
+            var laterRes = F.Care.afterTaskSuggestion(state, { taskCount: taskCount, every: 3, later: true });
+            if (laterRes && laterRes.message) msg = laterRes.message;
+          } catch (eL) {}
+          toast(msg);
+        }
+      }
+    }));
+    sugBox.appendChild(sugActions);
+    card.appendChild(sugBox);
+    return true;
+  }
 
-    card.appendChild(make("div", { cls: "app-row app-row-center" }, [
-      btn("Ещё серия", { testid: "result-more-btn", cls: "app-btn-primary", on: { click: function () { App.startSection(sectionId); } } }),
-      btn("На ферму", { testid: "result-farm-btn", on: { click: function () { App.showScreen("farm"); } } })
-    ]));
-    if (meta && meta.title) {
-      card.appendChild(make("p", { cls: "adults-note", text: "Раздел «" + (meta.letter || sectionId) + "»: " + meta.title }));
+  // Курс пройден, когда пройдены все линейные разделы (n1…e); раздел f («Случайные примерчики»)
+  // всегда доступен и курс не блокирует.
+  function isCourseComplete(state) {
+    var secs = Array.isArray(F.Content.sections) ? F.Content.sections : [];
+    var linear = 0;
+    for (var i = 0; i < secs.length; i++) {
+      var s = secs[i];
+      if (!s || !s.id || s.alwaysAvailable === true || s.available === false) continue;
+      linear++;
+      var need = (typeof s.levelsCount === "number" && s.levelsCount > 0) ? s.levelsCount : 25;
+      if (F.Progress.countCompleted(state, s.id) < need) return { done: false, total: 0 };
     }
-    screen.appendChild(card);
-    root.appendChild(screen);
-  };
+    if (!linear) return { done: false, total: 0 };
+    var total = 0;
+    for (var j = 0; j < secs.length; j++) {
+      var sj = secs[j];
+      if (!sj || !sj.id || sj.alwaysAvailable === true || sj.available === false) continue;
+      total += (typeof sj.levelsCount === "number" && sj.levelsCount > 0) ? sj.levelsCount : 25;
+    }
+    return { done: true, total: total };
+  }
 
   // ============================================================
   // Экран: приз раздела
@@ -3398,6 +5203,7 @@
   App.renderPrize = function (root, params) {
     params = params || {};
     var state = App._state;
+    App._careSuggestionLater = false;
     var sectionId = params.sectionId || "a";
     var meta = F.Progress.getSectionMeta(sectionId) || {};
     var prize = params.prize || meta.prize || F.Progress.getPrize(sectionId) || { name: "Приз раздела" };
@@ -3411,6 +5217,7 @@
     }
 
     var screen = make("main", { cls: "app-screen app-prize", testid: "screen-prize" });
+    screen.appendChild(makeBackdrop("prize-bg", "ui/gerasim_joy"));
     screen.appendChild(topbar({
       title: "Приз раздела",
       backTestid: "prize-back-btn",
@@ -3420,8 +5227,9 @@
     }));
 
     var card = make("section", { cls: "app-card prize-card" });
-    card.appendChild(make("div", { cls: "prize-medal", attrs: { "aria-hidden": "true" } }));
-    var isCourseDone = sectionId === "f";
+    card.appendChild(make("div", { cls: "prize-medal", attrs: { "aria-hidden": "true" }, text: "★" }));
+    var courseInfo = isCourseComplete(state);
+    var isCourseDone = courseInfo.done;
     var titleText = isCourseDone
       ? "Курс пройден!"
       : ((params.alreadyDone && !params.fresh)
@@ -3429,7 +5237,7 @@
         : "Раздел пройден! Твой приз:");
     card.appendChild(make("h2", { cls: "prize-title", testid: "prize-title", text: titleText }));
     if (isCourseDone) {
-      card.appendChild(make("p", { cls: "prize-course-done", testid: "prize-course-done", text: "Все 150 заданий курса позади! Герасим и Пират гордятся тобой." }));
+      card.appendChild(make("p", { cls: "prize-course-done", testid: "prize-course-done", text: "Все " + courseInfo.total + " заданий курса позади! Герасим и Пират гордятся тобой." }));
     }
     card.appendChild(make("div", { cls: "prize-name", testid: "prize-name", text: prize.name }));
     if (prize.zone) {
@@ -3444,6 +5252,7 @@
       }
       card.appendChild(make("p", { cls: "prize-zones", testid: "prize-zones", text: "Открылись новые зоны: " + names.join(", ") }));
     }
+    appendCareSuggestion(card, (meta && meta.levelsCount) || 25);
     card.appendChild(make("div", { cls: "app-row app-row-center" }, [
       btn("К заданиям", { testid: "prize-sections-btn", on: { click: function () { App.showScreen("sections"); } } }),
       btn("На ферму", { testid: "prize-farm-btn", cls: "app-btn-primary", on: { click: function () { App.showScreen("farm"); } } }),
@@ -3459,6 +5268,7 @@
       buttonText: "Дальше",
       testid: "hero-scene-prize"
     });
+    try { showPirat("peek", { silent: true }); } catch (ePiratPrize) {}
   };
 
   // ============================================================
@@ -3501,7 +5311,11 @@
       var albumKey = itemSpriteKey(it);
       var src = spriteAsset(albumKey);
       if (src) {
-        topRow.appendChild(make("img", { cls: "album-thumb", attrs: { src: src, alt: "", "data-sprite": albumKey || "" } }));
+        var albAttrs = { src: src, alt: "", "data-sprite": albumKey || "" };
+        var asc = 1;
+        try { asc = F.Farm && typeof F.Farm.animalDisplayScale === "function" ? F.Farm.animalDisplayScale(it.id) : 1; } catch (eAsc) { asc = 1; }
+        albAttrs.style = "--asc:" + String(asc);
+        topRow.appendChild(make("img", { cls: "album-thumb", attrs: albAttrs }));
       } else {
         topRow.appendChild(make("div", { cls: "album-token shop-token-animal", attrs: { "aria-hidden": "true" }, text: kindTokenLetter("animal") }));
       }
@@ -3639,6 +5453,38 @@
     prizesBox.appendChild(prizesGrid);
     screen.appendChild(prizesBox);
 
+    // --- медали и звёзды рубежей 5/10/15/20 (M9-3) ---
+    var medalsBox = make("section", { cls: "app-card album-section", testid: "album-medals" });
+    medalsBox.appendChild(make("h2", { cls: "album-title", text: "Медали и звёзды" }));
+    var medalList = (F.Fun && typeof F.Fun.cleanMedals === "function")
+      ? F.Fun.cleanMedals(state.medals)
+      : (Array.isArray(state.medals) ? state.medals.slice() : []);
+    if (!medalList.length) {
+      medalsBox.appendChild(make("p", { cls: "adults-note", testid: "album-medals-empty", text: "Пока нет медалей" }));
+    } else {
+      var medalGrid = make("div", { cls: "album-medals-grid" });
+      for (var mi = 0; mi < medalList.length; mi++) {
+        (function (mid) {
+          var parts = (F.Fun && F.Fun.parseMedal) ? F.Fun.parseMedal(mid) : null;
+          if (!parts) return;
+          var mName = (F.Fun && F.Fun.medalName) ? F.Fun.medalName(mid) : mid;
+          var mCard = make("article", {
+            cls: "album-medal-card" + (parts.level % 2 === 0 ? " is-star" : " is-medal"),
+            testid: "album-medal-" + mid.replace(":", "-"),
+            attrs: { "data-medal": mid, "data-level": String(parts.level), "data-section": parts.sectionId }
+          });
+          mCard.appendChild(make("div", { cls: "album-medal-badge", attrs: { "aria-hidden": "true" }, text: "★" }));
+          var mInfo = make("div", { cls: "album-medal-info" });
+          mInfo.appendChild(make("div", { cls: "album-medal-name", text: mName }));
+          mInfo.appendChild(make("div", { cls: "album-medal-where", text: "Раздел «" + sectionLetterOf(parts.sectionId) + "» · уровень " + parts.level }));
+          mCard.appendChild(mInfo);
+          medalGrid.appendChild(mCard);
+        })(medalList[mi]);
+      }
+      medalsBox.appendChild(medalGrid);
+    }
+    screen.appendChild(medalsBox);
+
     // --- покупки (не-звери) ---
     var ownedBox = make("section", { cls: "app-card album-section", testid: "album-owned" });
     ownedBox.appendChild(make("h2", { cls: "album-title", text: "Куплено для фермы" }));
@@ -3733,6 +5579,14 @@
     toggleRow("voice", "set-voice", "Голос Герасима", "Реплики и похвала голосом Герасима");
     toggleRow("reducedMotion", "set-motion", "Меньше движения", "Животные стоят на месте, анимации короче");
     toggleRow("noDanger", "set-danger", "Без опасностей", "Спокойный режим без пугающих сцен");
+
+    var settingsVer = appVersion();
+    var verRow = make("div", { cls: "settings-row settings-row-version", testid: "settings-version" });
+    verRow.appendChild(make("div", { cls: "settings-info" }, [
+      make("div", { cls: "settings-name", testid: "settings-version-text", text: "Версия: " + (settingsVer || "—") }),
+      make("div", { cls: "settings-note", text: "Ферма Герасима" })
+    ]));
+    list.appendChild(verRow);
 
     screen.appendChild(list);
     screen.appendChild(make("p", { cls: "settings-hint", text: "Настройки сохраняются сразу." }));
@@ -3933,6 +5787,122 @@
     screen.appendChild(msgBox);
     root.appendChild(screen);
     renderResetStep(0);
+  };
+
+  App._debugMergeCoins = function (idA, idB) {
+    if (!coinPhys || !coinPhys.items) return false;
+    var a = null;
+    for (var i = 0; i < coinPhys.items.length; i++) {
+      if (coinPhys.items[i].coinId === idA || coinPhys.items[i].key === idA) { a = coinPhys.items[i]; break; }
+    }
+    if (!a) return false;
+    var b = { key: idB, coinId: idB, r: COIN_BASE_R, x: a.x + 8, y: a.y + 8 };
+    return mergeCoinsAt(a, b);
+  };
+
+  App._debugCoinRain = function (arg) {
+    if (arg === "state") return rainDebugState();
+    if (arg === "timeout") return rainReturnRest("timeout");
+    if (arg === "finishDrop") return breakRainDrop();
+    if (arg === "stop") { stopCoinRain(); updateCoins(); return rainDebugState(); }
+    return startCoinRain(typeof arg === "number" ? arg : undefined);
+  };
+
+  App._debugCoinPhysics = function () {
+    var list = [];
+    if (coinPhys && coinPhys.items) {
+      for (var i = 0; i < coinPhys.items.length; i++) {
+        var it = coinPhys.items[i];
+        list.push({ key: it.key, coinId: it.coinId, x: it.x, y: it.y, r: it.r });
+      }
+    }
+    return { active: !!(coinPhys && coinPhys.running), coins: list };
+  };
+
+  App._debugStepCoins = function (dt, steps) {
+    var n = Math.max(1, Math.floor(Number(steps) || 1));
+    var step = Number(dt) > 0 ? Number(dt) : 0.05;
+    var merged = false;
+    for (var i = 0; i < n; i++) {
+      merged = stepCoinPhysics(step);
+      if (merged) break;
+    }
+    if (!merged) applyCoinPositions();
+    return { merged: merged };
+  };
+
+  // M10: состояние падения/разлёта — куда нажать в тестах, чтобы не ждать таймер.
+  App._debugFinishCoinDrop = function () {
+    return burstCoinDrop();
+  };
+
+  App._debugCoinDrop = function () {
+    var layer = App._coinLayer;
+    var dropEl = layer ? layer.querySelector('[data-testid="pending-coin-drop"]') : null;
+    var pieceEls = layer ? layer.querySelectorAll('[data-testid="pending-coin"]') : [];
+    var st = App._state;
+    return {
+      phase: layer ? (layer.getAttribute("data-coin-phase") || "none") : "none",
+      dropping: !!(coinBurst && coinBurst.phase === "drop"),
+      dropVisible: !!dropEl,
+      dropText: dropEl && dropEl.querySelector(".app-coin-face") ? dropEl.querySelector(".app-coin-face").textContent : null,
+      dropTotal: layer ? Number(layer.getAttribute("data-drop-total") || 0) : 0,
+      dropGroup: layer ? (layer.getAttribute("data-drop-group") || null) : null,
+      pieceCount: pieceEls.length,
+      pendingCount: st && Array.isArray(st.pendingCoins) ? st.pendingCoins.length : 0
+    };
+  };
+
+  // M9-3: debug-хук Пирата — 'run' | 'peek' | 'clear' | 'tick' | состояние
+  App._debugPirat = function (mode) {
+    if (mode === "clear" || mode === "off") {
+      removePiratLayer();
+      return App._debugPiratState();
+    }
+    if (mode === "run" || mode === "peek") {
+      showPirat(mode);
+      return App._debugPiratState();
+    }
+    if (mode === "tick") {
+      maybePiratOnAnswer();
+      return App._debugPiratState();
+    }
+    return App._debugPiratState();
+  };
+
+  App._debugPiratState = function () {
+    var layer = App._piratLayer;
+    var out = {
+      present: !!(layer && layer.parentNode),
+      mode: layer ? layer.getAttribute("data-mode") : null,
+      char: null,
+      sound: layer ? layer.getAttribute("data-sound") : null,
+      reduced: layer ? layer.getAttribute("data-reduced") === "true" : false,
+      shows: App._piratShows || 0,
+      answers: App._piratAnswers || 0,
+      nextAt: App._piratNextAt || 0,
+      lastAnswer: App._piratLastAnswer,
+      activeTimer: !!App._piratTimer,
+      roll: null
+    };
+    if (layer) {
+      var im = layer.querySelector(".app-pirat-sprite");
+      if (im) out.char = im.getAttribute("data-char");
+    }
+    return out;
+  };
+
+  App._debugPiratSet = function (opts) {
+    opts = opts || {};
+    if (typeof opts.answers === "number") App._piratAnswers = opts.answers;
+    if (typeof opts.nextAt === "number") App._piratNextAt = opts.nextAt;
+    if (typeof opts.shows === "number") App._piratShows = opts.shows;
+    if (typeof opts.lastAnswer === "number") App._piratLastAnswer = opts.lastAnswer;
+    return App._debugPiratState();
+  };
+
+  App._debugPiratRoll = function (seedKey) {
+    return piratRoll(seedKey);
   };
 
   F.App = App;

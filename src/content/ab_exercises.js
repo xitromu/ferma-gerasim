@@ -551,24 +551,23 @@
     var tensCount = (s - 2) / 10;
     return seqFromRow(rng, {
       values: values,
-      gapIdx: [2],
-      prompt: s + ", " + (s - 1) + ", … Что перед " + (s - 3) + "?",
+      gapIdx: [2, 3],
+      prompt: s + ", " + (s - 1) + ", … Какие числа пропущены?",
       skin: "road",
       after2: "Число " + (s - 1) + " — это " + tensCount + " " + plural(tensCount, "десяток", "десятка", "десятков") + " и 1 единица. На один меньше — круглое число.",
       steps: [
         (s - 1) + " — это " + tensCount + " дес. и 1 ед.",
         "На один меньше — круглое " + (s - 2) + ".",
-        "Проверь: после " + (s - 2) + " идёт " + (s - 3) + "."
+        "Дальше ещё на один меньше: " + (s - 3) + "."
       ],
       visual: function (missing) { return w1(0, 100, 1, start, start + 9, values, missing, "back"); }
     });
   }
 
   function genA12(rng) {
-    var variants = [[98, 97], [98, 96], [97, 96]];
-    var miss = pick(variants, rng);
     var values = [100, 99, 98, 97, 96, 95];
-    var gaps = [100 - miss[0], 100 - miss[1]];
+    var idxPool = [1, 2, 3, 4];
+    var gaps = shuffle(idxPool, rng).slice(0, 2).sort(function (x, y) { return x - y; });
     return seqFromRow(rng, {
       values: values,
       gapIdx: gaps,
@@ -805,14 +804,14 @@
     var start = clampInt(s - 2, 1, 91);
     return seqFromRow(rng, {
       values: values,
-      gapIdx: [2],
-      prompt: s + ", " + (s + 1) + ", … " + (s + 3) + ". Какое число в серединке?",
+      gapIdx: [2, 3],
+      prompt: s + ", " + (s + 1) + ", … " + (s + 4) + ". Какие числа пропущены?",
       skin: "bridge",
       after2: "После " + (s + 1) + " начинается новый десяток. Какое это круглое число?",
       steps: [
         (s + 1) + " — это десятки и 9 единиц; добавь один — круглый десяток " + (s + 2) + ".",
-        "Проверь: после " + (s + 2) + " идёт " + (s + 3) + ".",
-        "В серединке — " + (s + 2) + "."
+        "После " + (s + 2) + " идёт " + (s + 3) + ".",
+        "Пропущены: " + (s + 2) + " и " + (s + 3) + "."
       ],
       visual: function (missing) { return w1(1, 100, 1, start, start + 9, values, missing); }
     });
@@ -905,20 +904,26 @@
     var values;
     if (up) values = rangeArr(base, 100, 1);
     else values = rangeArr(100, base, -1);
-    var gapIdx = randInt(rng, 1, values.length - 2);
+    var inner = [];
+    for (var p = 1; p <= values.length - 2; p++) inner.push(p);
+    var gaps = shuffle(inner, rng).slice(0, 2);
+    gaps.sort(function (x, y) { return x - y; });
+    var missingList = [];
     var rowView = [];
-    for (var i = 0; i < values.length; i++) rowView.push(i === gapIdx ? "?" : String(values[i]));
-    var expected = values[gapIdx];
+    for (var i = 0; i < values.length; i++) {
+      if (gaps.indexOf(i) === -1) rowView.push(String(values[i]));
+      else { rowView.push("?"); missingList.push(values[i]); }
+    }
     return seqFromRow(rng, {
       values: values,
-      gapIdx: [gapIdx],
-      prompt: "Качели у сотни! Какое число пропущено?",
+      gapIdx: gaps,
+      prompt: "Качели у сотни! Какие числа пропущены?",
       skin: "train",
       after2: "100 — круглое; перед ним 99, после 99 — 100. Считай по одному.",
       steps: [
         "Ряд идёт " + (up ? "вверх" : "вниз") + ": " + rowView.join(", ") + ".",
         "Считай по одному, не перескакивай через число.",
-        "Пропущено число " + expected + "."
+        "Пропущены числа " + missingList.join(" и ") + "."
       ],
       visual: function (missing) { return w1(90, 100, 1, 90, 100, values, missing, up ? "forward" : "back"); }
     });
@@ -1245,7 +1250,11 @@
     var pairs = [
       { le: "6 + 7", re: "8 + 5", lv: 13, rv: 13 },
       { le: "13 − 4", re: "12 − 3", lv: 9, rv: 9 },
-      { le: "9 + 4", re: "7 + 7", lv: 13, rv: 14 }
+      { le: "9 + 4", re: "7 + 7", lv: 13, rv: 14 },
+      { le: "5 + 6", re: "12 − 1", lv: 11, rv: 11 },
+      { le: "8 + 9", re: "9 + 9", lv: 17, rv: 18 },
+      { le: "15 − 6", re: "7 + 2", lv: 9, rv: 9 },
+      { le: "6 + 6", re: "9 + 4", lv: 12, rv: 13 }
     ];
     var pair = pick(pairs, rng);
     var correctKey = pair.lv > pair.rv ? "left" : (pair.rv > pair.lv ? "right" : "eq");
@@ -1276,7 +1285,12 @@
         "Правая сторона: " + pair.re + " = " + pair.rv + ".",
         relText
       ]),
-      visual: w1(1, 20, 1, 5, 16, markers, []),
+      visual: (function () {
+        var lo = Math.min(pair.lv, pair.rv), hi = Math.max(pair.lv, pair.rv);
+        var start = Math.max(1, Math.min(11, lo - 1));
+        if (hi > start + 9) start = Math.max(1, hi - 9);
+        return w1(1, 20, 1, start, start + 9, markers, []);
+      })(),
       options: options,
       answerId: answerId
     };
@@ -1482,7 +1496,10 @@
     var pairs = [
       { le: "7 + 5", re: "14 − 3", lv: 12, rv: 11 },
       { le: "6 + 8", re: "9 + 5", lv: 14, rv: 14 },
-      { le: "8 + 6", re: "15 − 8", lv: 14, rv: 7 }
+      { le: "8 + 6", re: "15 − 8", lv: 14, rv: 7 },
+      { le: "9 + 6", re: "13 − 2", lv: 15, rv: 11 },
+      { le: "7 + 8", re: "9 + 7", lv: 15, rv: 16 },
+      { le: "6 + 7", re: "14 − 1", lv: 13, rv: 13 }
     ];
     var pair = pick(pairs, rng);
     var correctKey = pair.lv > pair.rv ? "left" : (pair.rv > pair.lv ? "right" : "eq");
@@ -1512,7 +1529,12 @@
         "Правая чаша: " + pair.re + " = " + pair.rv + ".",
         relText
       ]),
-      visual: w1(1, 20, 1, 5, 16, uniqSort([pair.lv, pair.rv]), []),
+      visual: (function () {
+        var lo = Math.min(pair.lv, pair.rv), hi = Math.max(pair.lv, pair.rv);
+        var start = Math.max(1, Math.min(11, lo - 1));
+        if (hi > start + 9) start = Math.max(1, hi - 9);
+        return w1(1, 20, 1, start, start + 9, uniqSort([pair.lv, pair.rv]), []);
+      })(),
       options: options,
       answerId: answerId
     };

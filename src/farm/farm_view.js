@@ -15,18 +15,18 @@
   var FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
 
   var OVERVIEW_ZONES = [
-    { id: "garden", title: "Сад", c0: 0, r0: 0, c1: 2, r1: 2, after: "д", color: "#9ec97f" },
-    { id: "apiary", title: "Пасека", c0: 3, r0: 0, c1: 5, r1: 2, after: "д", color: "#e6c65c" },
-    { id: "ambarn", title: "Амбар", c0: 7, r0: 0, c1: 11, r1: 2, after: "б", color: "#c79a68" },
+    { id: "garden", title: "Сад", c0: 0, r0: 0, c1: 2, r1: 2, after: "е", color: "#9ec97f" },
+    { id: "apiary", title: "Пасека", c0: 3, r0: 0, c1: 5, r1: 2, after: "ж", color: "#e6c65c" },
+    { id: "ambarn", title: "Амбар", c0: 7, r0: 0, c1: 11, r1: 2, after: "в", color: "#c79a68" },
     { id: "coop", title: "Курятник", c0: 0, r0: 3, c1: 2, r1: 5, after: "а", color: "#e9a56b" },
     { id: "field", title: "Поле с пугалом", c0: 3, r0: 3, c1: 6, r1: 6, after: "а", color: "#e3cf6f" },
     { id: "pond", title: "Прудик", c0: 7, r0: 3, c1: 11, r1: 6, after: "б", color: "#7fbfe0" },
     { id: "cowshed", title: "Коровник", c0: 0, r0: 6, c1: 2, r1: 8, after: "в", color: "#dd8b78" },
-    { id: "tractor", title: "Сарай с трактором", c0: 4, r0: 7, c1: 6, r1: 9, after: "в", color: "#9fb58a" },
-    { id: "stable", title: "Конюшня", c0: 8, r0: 7, c1: 11, r1: 9, after: "г", color: "#c9a97c" },
+    { id: "tractor", title: "Сарай с трактором", c0: 4, r0: 7, c1: 6, r1: 9, after: "г", color: "#9fb58a" },
+    { id: "stable", title: "Конюшня", c0: 8, r0: 7, c1: 11, r1: 9, after: "д", color: "#c9a97c" },
     { id: "home", title: "Дом фермера", c0: 0, r0: 9, c1: 3, r1: 12, after: null, color: "#e8b878" },
     { id: "well", title: "Колодец", c0: 4, r0: 10, c1: 6, r1: 12, after: null, color: "#8fc2d9" },
-    { id: "doghouse", title: "Будка Пирата", c0: 1, r0: 13, c1: 3, r1: 15, after: "г", color: "#d8b08c" },
+    { id: "doghouse", title: "Будка Пирата", c0: 1, r0: 13, c1: 3, r1: 15, after: "д", color: "#d8b08c" },
     { id: "pen", title: "Загон для скота", c0: 7, r0: 10, c1: 11, r1: 13, after: null, color: "#9ccf6b" }
   ];
 
@@ -345,11 +345,19 @@
 
     // ---------- геометрия ----------
 
+    // M9-2: сцена-хозяин — мир загона/зоны растягивается на весь canvas (без пустых полей),
+    // а спрайты считаются от размера canvas, чтобы звери были крупными.
     function updateViewRect() {
-      var s = Math.max(cssW / VIEW_W, cssH / VIEW_H);
-      if (!(s > 0)) s = 0.5;
-      var w = VIEW_W * s, h = VIEW_H * s;
-      viewRect = { x: (cssW - w) / 2, y: (cssH - h) / 2, w: w, h: h, s: s };
+      var cover = Math.max(cssW / VIEW_W, cssH / VIEW_H);
+      if (!(cover > 0)) cover = 0.5;
+      viewRect = { x: 0, y: 0, w: cssW, h: cssH, s: cover };
+    }
+
+    // Масштаб спрайтов сцены: ~150 px высоты на 1280×720, ~95–105 px на телефоне
+    function worldSpriteScale() {
+      var px = Math.min(cssH * 0.25, cssW * 0.24);
+      if (!(px > 0)) px = 150;
+      return Math.max(0.05, px / 360);
     }
 
     function mapToPx(nx, ny) {
@@ -396,16 +404,39 @@
       return { w: cssW, h: cssH, dpr: dpr };
     }
 
+    // Нижний безопасный отступ обзора под плавающую панель кнопок фермы (M11-B / ревью №12)
+    function overviewSafeBottom() {
+      if (mode !== "overview") return 0;
+      try {
+        var rootNode = canvas && canvas.closest ? canvas.closest(".app-farm") : null;
+        var nav = rootNode ? rootNode.querySelector(".app-farm-actions") : null;
+        if (nav) {
+          var nr = nav.getBoundingClientRect();
+          var cr = canvas.getBoundingClientRect();
+          if (nr.height > 0 && cr.height > 0) {
+            var off = cr.bottom - nr.top;
+            if (off > 0) return Math.min(cssH * 0.4, off + 6);
+          }
+        }
+      } catch (eSafe) {}
+      return 0;
+    }
+
     function overviewLayout() {
-      // Обзор занимает всю площадь canvas: сетка 12×16 растягивается по ширине и высоте
+      // Обзор занимает всю площадь canvas: сетка 12×16 растягивается по ширине и высоте,
+      // кроме нижнего безопасного отступа под панель кнопок
+      var safeBottom = overviewSafeBottom();
+      var gridH = Math.max(1, cssH - safeBottom);
       var cw = Math.max(1, cssW / 12);
-      var ch = Math.max(1, cssH / 16);
+      var ch = Math.max(1, gridH / 16);
       return {
         x: 0,
         y: 0,
         w: cssW,
         h: cssH,
         s: cssW / BOARD_W,
+        safeBottom: safeBottom,
+        gridH: gridH,
         cell: cw,
         cellW: cw,
         cellH: ch
@@ -617,7 +648,7 @@
       var w = Math.min(maxW, tw + 32);
       var h = fs + 20;
       var x = (cssW - w) / 2;
-      var y = cssH - h - 16;
+      var y = Math.max(8, cssH - h - 96);
       ctx.fillStyle = "rgba(56, 40, 22, 0.88)";
       rr(x, y, w, h, h / 2);
       ctx.fill();
@@ -1359,11 +1390,15 @@
       if (!key) return null;
       var rec = ensureSpriteImage(key);
       var gp = mapToPx(p.x, p.y);
-      var scale = viewRect.s;
+      var scale = worldSpriteScale();
       var img = rec && rec.ready ? rec.img : null;
       var ar = 1;
       if (img && img.naturalWidth && img.naturalHeight) ar = img.naturalWidth / img.naturalHeight;
-      var h = 290 * scale;
+      var rel = 1;
+      try {
+        if (F.Farm && typeof F.Farm.animalDisplayScale === "function") rel = F.Farm.animalDisplayScale(inst.itemId);
+      } catch (eRel) { rel = 1; }
+      var h = 290 * scale * rel;
       var w = h * ar;
       var maxW = 340 * scale;
       if (w > maxW) { w = maxW; h = w / ar; }
@@ -1491,8 +1526,7 @@
       var bgDrawn = false;
       if (bg && bg.ready && bg.img) {
         try {
-          ctx.drawImage(bg.img, viewRect.x, viewRect.y, viewRect.w, viewRect.h);
-          bgDrawn = true;
+          bgDrawn = drawCoverImage(bg.img, 0, 0, cssW, cssH, 0.5);
         } catch (err) { bgDrawn = false; }
       }
       if (!bgDrawn) drawZonePlaceholder(zone || { id: currentZoneId, name: currentZoneId });
@@ -1593,7 +1627,7 @@
       var def = map.sprites[inst.itemId];
       if (!def) return null;
       var gp = mapToPx(p.x, p.y);
-      var scale = viewRect.s;
+      var scale = worldSpriteScale();
       var size = def.size || { w: 120, h: 120 };
       var w = size.w * scale, h = size.h * scale;
       var ax = def.anchor ? def.anchor[0] : 0.5;
@@ -1697,7 +1731,9 @@
       ctx.fillRect(0, 0, cssW, cssH);
       var bg = getBgRec("pen");
       if (bg && bg.ready && bg.img) {
-        try { ctx.drawImage(bg.img, viewRect.x, viewRect.y, viewRect.w, viewRect.h); } catch (err) { drawPenPlaceholder(); }
+        var penBgOk = false;
+        try { penBgOk = drawCoverImage(bg.img, 0, 0, cssW, cssH, 0.45); } catch (err) { penBgOk = false; }
+        if (!penBgOk) drawPenPlaceholder();
       } else {
         drawPenPlaceholder();
       }
@@ -1970,7 +2006,7 @@
     function handleOverviewTap(px, py) {
       var L = overviewLayout();
       if (!(L.cellW > 0) || !(L.cellH > 0)) return;
-      if (px < 0 || py < 0 || px >= L.w || py >= L.h) return;
+      if (px < 0 || py < 0 || px >= L.w || py >= L.gridH) return;
       var cellX = Math.floor(px / L.cellW);
       var cellY = Math.floor(py / L.cellH);
       if (cellX < 0) cellX = 0;
@@ -2337,6 +2373,7 @@
       });
       return {
         x: OL.x, y: OL.y, w: OL.w, h: OL.h, s: OL.s, cell: OL.cell, cellW: OL.cellW, cellH: OL.cellH,
+        safeBottom: OL.safeBottom || 0, gridH: OL.gridH || OL.h,
         meadowReady: !!(overviewMeadow && overviewMeadow.ready),
         meadowFailed: !!(overviewMeadow && overviewMeadow.failed),
         meadowStarted: !!(overviewMeadow && overviewMeadow.started),

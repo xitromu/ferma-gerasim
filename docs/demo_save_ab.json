@@ -2,19 +2,19 @@
   "schemaVersion": 1,
   "contentVersion": "m1-1",
   "updatedAt": 1798617651000,
-  "coins": 105,
+  "coins": 1050,
   "ledger": [
     {
       "id": "gift:2026-12-30",
       "type": "gift",
-      "amount": 5,
+      "amount": 50,
       "ts": 1798617600000,
       "date": "2026-12-30"
     },
     {
       "id": "first:a-01",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617601000,
       "date": "2026-12-30",
       "exerciseId": "a-01",
@@ -24,7 +24,7 @@
     {
       "id": "first:a-02",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617602000,
       "date": "2026-12-30",
       "exerciseId": "a-02",
@@ -34,7 +34,7 @@
     {
       "id": "first:a-03",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617603000,
       "date": "2026-12-30",
       "exerciseId": "a-03",
@@ -44,7 +44,7 @@
     {
       "id": "first:a-04",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617604000,
       "date": "2026-12-30",
       "exerciseId": "a-04",
@@ -54,7 +54,7 @@
     {
       "id": "first:a-05",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617605000,
       "date": "2026-12-30",
       "exerciseId": "a-05",
@@ -64,7 +64,7 @@
     {
       "id": "first:a-06",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617606000,
       "date": "2026-12-30",
       "exerciseId": "a-06",
@@ -74,7 +74,7 @@
     {
       "id": "first:a-07",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617607000,
       "date": "2026-12-30",
       "exerciseId": "a-07",
@@ -84,7 +84,7 @@
     {
       "id": "first:a-08",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617608000,
       "date": "2026-12-30",
       "exerciseId": "a-08",
@@ -94,7 +94,7 @@
     {
       "id": "first:a-09",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617609000,
       "date": "2026-12-30",
       "exerciseId": "a-09",
@@ -104,7 +104,7 @@
     {
       "id": "first:a-10",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617610000,
       "date": "2026-12-30",
       "exerciseId": "a-10",
@@ -114,7 +114,7 @@
     {
       "id": "first:a-11",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617611000,
       "date": "2026-12-30",
       "exerciseId": "a-11",
@@ -124,7 +124,7 @@
     {
       "id": "first:a-12",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617612000,
       "date": "2026-12-30",
       "exerciseId": "a-12",
@@ -134,7 +134,7 @@
     {
       "id": "first:a-13",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617613000,
       "date": "2026-12-30",
       "exerciseId": "a-13",
@@ -144,7 +144,7 @@
     {
       "id": "first:a-14",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617614000,
       "date": "2026-12-30",
       "exerciseId": "a-14",
@@ -154,7 +154,7 @@
     {
       "id": "first:a-15",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617615000,
       "date": "2026-12-30",
       "exerciseId": "a-15",
@@ -164,7 +164,7 @@
     {
       "id": "first:a-16",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617616000,
       "date": "2026-12-30",
       "exerciseId": "a-16",
@@ -174,7 +174,7 @@
     {
       "id": "first:a-17",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617617000,
       "date": "2026-12-30",
       "exerciseId": "a-17",
@@ -184,7 +184,7 @@
     {
       "id": "first:a-18",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617618000,
       "date": "2026-12-30",
       "exerciseId": "a-18",
@@ -194,7 +194,7 @@
     {
       "id": "first:a-19",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617619000,
       "date": "2026-12-30",
       "exerciseId": "a-19",
@@ -204,7 +204,7 @@
     {
       "id": "first:a-20",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617620000,
       "date": "2026-12-30",
       "exerciseId": "a-20",
@@ -214,7 +214,7 @@
     {
       "id": "first:a-21",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617621000,
       "date": "2026-12-30",
       "exerciseId": "a-21",
@@ -224,7 +224,7 @@
     {
       "id": "first:a-22",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617622000,
       "date": "2026-12-30",
       "exerciseId": "a-22",
@@ -234,7 +234,7 @@
     {
       "id": "first:a-23",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617623000,
       "date": "2026-12-30",
       "exerciseId": "a-23",
@@ -244,7 +244,7 @@
     {
       "id": "first:a-24",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617624000,
       "date": "2026-12-30",
       "exerciseId": "a-24",
@@ -254,7 +254,7 @@
     {
       "id": "first:a-25",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617625000,
       "date": "2026-12-30",
       "exerciseId": "a-25",
@@ -264,7 +264,7 @@
     {
       "id": "first:b-01",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617626000,
       "date": "2026-12-30",
       "exerciseId": "b-01",
@@ -274,7 +274,7 @@
     {
       "id": "first:b-02",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617627000,
       "date": "2026-12-30",
       "exerciseId": "b-02",
@@ -284,7 +284,7 @@
     {
       "id": "first:b-03",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617628000,
       "date": "2026-12-30",
       "exerciseId": "b-03",
@@ -294,7 +294,7 @@
     {
       "id": "first:b-04",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617629000,
       "date": "2026-12-30",
       "exerciseId": "b-04",
@@ -304,7 +304,7 @@
     {
       "id": "first:b-05",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617630000,
       "date": "2026-12-30",
       "exerciseId": "b-05",
@@ -314,7 +314,7 @@
     {
       "id": "first:b-06",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617631000,
       "date": "2026-12-30",
       "exerciseId": "b-06",
@@ -324,7 +324,7 @@
     {
       "id": "first:b-07",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617632000,
       "date": "2026-12-30",
       "exerciseId": "b-07",
@@ -334,7 +334,7 @@
     {
       "id": "first:b-08",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617633000,
       "date": "2026-12-30",
       "exerciseId": "b-08",
@@ -344,7 +344,7 @@
     {
       "id": "first:b-09",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617634000,
       "date": "2026-12-30",
       "exerciseId": "b-09",
@@ -354,7 +354,7 @@
     {
       "id": "first:b-10",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617635000,
       "date": "2026-12-30",
       "exerciseId": "b-10",
@@ -364,7 +364,7 @@
     {
       "id": "first:b-11",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617636000,
       "date": "2026-12-30",
       "exerciseId": "b-11",
@@ -374,7 +374,7 @@
     {
       "id": "first:b-12",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617637000,
       "date": "2026-12-30",
       "exerciseId": "b-12",
@@ -384,7 +384,7 @@
     {
       "id": "first:b-13",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617638000,
       "date": "2026-12-30",
       "exerciseId": "b-13",
@@ -394,7 +394,7 @@
     {
       "id": "first:b-14",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617639000,
       "date": "2026-12-30",
       "exerciseId": "b-14",
@@ -404,7 +404,7 @@
     {
       "id": "first:b-15",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617640000,
       "date": "2026-12-30",
       "exerciseId": "b-15",
@@ -414,7 +414,7 @@
     {
       "id": "first:b-16",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617641000,
       "date": "2026-12-30",
       "exerciseId": "b-16",
@@ -424,7 +424,7 @@
     {
       "id": "first:b-17",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617642000,
       "date": "2026-12-30",
       "exerciseId": "b-17",
@@ -434,7 +434,7 @@
     {
       "id": "first:b-18",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617643000,
       "date": "2026-12-30",
       "exerciseId": "b-18",
@@ -444,7 +444,7 @@
     {
       "id": "first:b-19",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617644000,
       "date": "2026-12-30",
       "exerciseId": "b-19",
@@ -454,7 +454,7 @@
     {
       "id": "first:b-20",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617645000,
       "date": "2026-12-30",
       "exerciseId": "b-20",
@@ -464,7 +464,7 @@
     {
       "id": "first:b-21",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617646000,
       "date": "2026-12-30",
       "exerciseId": "b-21",
@@ -474,7 +474,7 @@
     {
       "id": "first:b-22",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617647000,
       "date": "2026-12-30",
       "exerciseId": "b-22",
@@ -484,7 +484,7 @@
     {
       "id": "first:b-23",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617648000,
       "date": "2026-12-30",
       "exerciseId": "b-23",
@@ -494,7 +494,7 @@
     {
       "id": "first:b-24",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617649000,
       "date": "2026-12-30",
       "exerciseId": "b-24",
@@ -504,7 +504,7 @@
     {
       "id": "first:b-25",
       "type": "first",
-      "amount": 2,
+      "amount": 20,
       "ts": 1798617650000,
       "date": "2026-12-30",
       "exerciseId": "b-25",
@@ -908,7 +908,7 @@
   "series": null,
   "daily": {
     "giftDate": "2026-12-30",
-    "giftAmount": 5,
+    "giftAmount": 50,
     "walkDate": "",
     "walkEarned": 0
   },

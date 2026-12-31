@@ -37,7 +37,7 @@ NOTICE = ROOT / "voice" / "dog_ready" / "NOTICE.md"
 SOURCES = ROOT / "voice" / "dog" / "SOURCES.md"
 
 CACHE_PREFIX = "ferma-gerasim-"
-SW_BASE_VERSION = "4.1.0"
+SW_BASE_VERSION = "4.2.0"
 PRECACHE_EXPECTED = [
     "./",
     "./index.html",
@@ -140,6 +140,52 @@ def check_notice_sources(problems):
         problems.append("офлайн: в NOTICE.md подозрительно мало авторов: " + str(len(authors)))
 
 
+
+def check_license_assets(problems, root=ROOT):
+    """M11-B (ревью №8): LICENSE-ASSETS покрывает все ассеты сборки и число клипов банка."""
+    root = Path(root)
+    lic_path = root / "LICENSE-ASSETS"
+    build_path = root / "tools" / "build.py"
+    if not lic_path.is_file():
+        problems.append("офлайн: нет LICENSE-ASSETS")
+        return
+    if not build_path.is_file():
+        problems.append("офлайн: нет tools/build.py")
+        return
+    lic = lic_path.read_text(encoding="utf-8", errors="replace")
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("ferma_build_offline", str(build_path))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        assets = list(mod.ASSETS)
+    except Exception as exc:  # noqa: BLE001
+        problems.append("офлайн: не удалось прочитать ASSETS из tools/build.py: " + str(exc))
+        return
+    missing = [rel for _key, rel, _mime in assets if rel not in lic]
+    if missing:
+        problems.append("LICENSE-ASSETS: не упомянуты ассеты сборки: " + ", ".join(missing[:6]) + (" (+%d)" % (len(missing) - 6) if len(missing) > 6 else ""))
+    tasks_manifest = root / "voice" / "gerasim_tasks" / "manifest.json"
+    base_manifest = root / "voice" / "gerasim" / "manifest.json"
+    try:
+        tasks = json.loads(tasks_manifest.read_text(encoding="utf-8"))
+        base = json.loads(base_manifest.read_text(encoding="utf-8"))
+        n_tasks = len(tasks.get("manifest") or {})
+        n_base = len(base.get("manifest") or {})
+    except Exception as exc:  # noqa: BLE001
+        problems.append("офлайн: не удалось прочитать манифесты голоса: " + str(exc))
+        return
+    if n_tasks <= 0:
+        problems.append("voice/gerasim_tasks/manifest.json пуст")
+        return
+    if ("(" + str(n_tasks) + " клипов") not in lic:
+        problems.append("LICENSE-ASSETS: число клипов банка заданий не совпадает с manifest.json (" + str(n_tasks) + ")")
+    if ("всего " + str(n_tasks + n_base) + " клипов") not in lic:
+        problems.append("LICENSE-ASSETS: общее число клипов не совпадает с манифестами (" + str(n_tasks + n_base) + ")")
+    if "225 упражнений" not in lic:
+        problems.append("LICENSE-ASSETS: не указано 225 упражнений")
+
+
 def static_checks(problems, root=ROOT):
     root = Path(root)
     manifest_path = root / "manifest.webmanifest"
@@ -231,6 +277,7 @@ def static_checks(problems, root=ROOT):
         if re.search(r"<script[^>]+\bsrc\s*=", html, re.I):
             problems.append("index.html: найден внешний <script src=...>")
     check_notice_sources(problems)
+    check_license_assets(problems, root)
 
 
 # ---------- CDP ----------
@@ -412,7 +459,7 @@ def save_state_js(expected_coins=5):
   F.Economy.applyDailyGift(st, now);
   st.owned.hen = 1;
   st.settings.voice = false;
-  F.Progress.completeExercise(st, 'a-01', true, now);
+  F.Progress.completeExercise(st, 'n1-01', true, now);
   F.Storage.save(st);
   const loaded = F.Storage.load();
   const raw = window.localStorage.getItem('ferma_gerasim_save_v1');
@@ -424,15 +471,15 @@ def save_state_js(expected_coins=5):
     coins: loaded.coins,
     hen: loaded.owned ? loaded.owned.hen : null,
     voice: loaded.settings.voice,
-    completedA01: !!(loaded.completed && loaded.completed['a-01']),
+    completedA01: !!(loaded.completed && loaded.completed['n1-01']),
     pendingCount: pending.length,
     pendingId: pending.length ? pending[0].id : null,
     pendingAmount: pending.length ? pending[0].amount : null,
     pendingSum: pSum,
     verifyOk: !!(ver && ver.ok),
     ok: loaded.coins === %d && loaded.owned && loaded.owned.hen === 1 && loaded.settings.voice === false &&
-        pending.length === 1 && pending[0].id === 'pc:a-01:first' && pending[0].amount === 2 && pSum === 2 &&
-        !!(loaded.completed && loaded.completed['a-01']) && !!(ver && ver.ok)
+        pending.length >= 2 && pending[0].id === 'pc:n1-01:first:1' && pSum === 20 &&
+        !!(loaded.completed && loaded.completed['n1-01']) && !!(ver && ver.ok)
   };
 })()
 """ % expected_coins
@@ -455,7 +502,7 @@ def check_offline_live(browser, root, problems):
             cache_names = [c["name"] for c in sw["caches"]]
             if not any(n.startswith(CACHE_PREFIX) for n in cache_names):
                 problems.append("офлайн: нет кеша с префиксом " + CACHE_PREFIX)
-            saved = cdp.evaluate(save_state_js(5))
+            saved = cdp.evaluate(save_state_js(50))
             if not saved or not saved.get("saved") or not saved.get("ok"):
                 problems.append("офлайн: не удалось сохранить состояние в localStorage: " + json.dumps(saved, ensure_ascii=False))
                 return
@@ -505,13 +552,13 @@ def check_offline_live(browser, root, problems):
 """)
             if not info or not info.get("menu") or info.get("bootError") or info.get("screenError"):
                 problems.append("офлайн: после перезагрузки без сети меню не отрисовано: " + json.dumps(info, ensure_ascii=False))
-            elif (not info.get("rawSaved") or info.get("coins") != 5 or info.get("hen") != 1
+            elif (not info.get("rawSaved") or info.get("coins") != 50 or info.get("hen") != 1
                   or info.get("voice") is not False
-                  or info.get("pendingCount") != 1 or info.get("pendingAmount") != 2
-                  or info.get("pendingSum") != 2 or not info.get("verifyOk")):
+                  or info.get("pendingCount") < 2
+                  or info.get("pendingSum") != 20 or not info.get("verifyOk")):
                 problems.append("офлайн: сохранение в localStorage пропало после перезагрузки: " + json.dumps(info, ensure_ascii=False))
             else:
-                print("  офлайн: кеш " + ", ".join(cache_names) + "; перезагрузка без сервера — меню из кеша, сохранение (5 монет, курочка, голос выкл, pending +2) на месте")
+                print("  офлайн: кеш " + ", ".join(cache_names) + "; перезагрузка без сервера — меню из кеша, сохранение (50 монет, курочка, голос выкл, pending-кусочки +20) на месте")
 
             fetch_probe = cdp.evaluate(r"""
 (async () => {
@@ -562,7 +609,7 @@ def check_update_live(browser, root, problems):
             if not sw1:
                 problems.append("обновление: первый SW (test-v1) не активировался")
                 return
-            saved = cdp.evaluate(save_state_js(5))
+            saved = cdp.evaluate(save_state_js(50))
             if not saved or not saved.get("ok"):
                 problems.append("обновление: не удалось сохранить состояние до обновления: " + json.dumps(saved, ensure_ascii=False))
                 return
@@ -617,15 +664,15 @@ def check_update_live(browser, root, problems):
             keys_now = cdp.evaluate("caches.keys()")
             if not info or not info.get("menu") or not info.get("updated"):
                 problems.append("обновление: после активации нового SW страница не обновилась: " + json.dumps(info, ensure_ascii=False))
-            elif (not info.get("rawSaved") or info.get("coins") != 5 or info.get("hen") != 1
+            elif (not info.get("rawSaved") or info.get("coins") != 50 or info.get("hen") != 1
                   or info.get("voice") is not False
-                  or info.get("pendingCount") != 1 or info.get("pendingAmount") != 2
-                  or info.get("pendingSum") != 2 or not info.get("verifyOk")):
+                  or info.get("pendingCount") < 2
+                  or info.get("pendingSum") != 20 or not info.get("verifyOk")):
                 problems.append("обновление: localStorage-сохранение потеряно: " + json.dumps(info, ensure_ascii=False))
             elif any(k == "ferma-gerasim-test-v1" for k in (keys_now or [])):
                 problems.append("обновление: старый кеш test-v1 остался: " + json.dumps(keys_now, ensure_ascii=False))
             else:
-                print("  обновление: кеш test-v1 заменён на test-v2, страница v2 открылась, сохранение (5 монет, курочка, голос выкл, pending +2) на месте")
+                print("  обновление: кеш test-v1 заменён на test-v2, страница v2 открылась, сохранение (50 монет, курочка, голос выкл, pending-кусочки +20) на месте")
     except Exception as exc:  # noqa: BLE001
         problems.append("проверка обновления не удалась: " + str(exc))
     finally:

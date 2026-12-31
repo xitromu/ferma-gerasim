@@ -50,7 +50,7 @@
       var r = F.Economy.rewardExercise(state, { exerciseId: ids[i], section: ids[i].split("-")[0], firstTry: true, isRepeat: false, now: now });
       assert(r && r.amount > 0, "начисление за " + ids[i]);
       assert(r.pendingCoin && r.pendingCoin.id, "монетка ждёт сбора за " + ids[i]);
-      var cr = F.Economy.collectPending(state, r.pendingCoin.id, now);
+      var cr = F.Economy.collectAllPending(state, now);
       assert(cr && cr.ok && cr.amount === r.amount, "сбор за " + ids[i] + ": " + (cr && cr.amount));
     }
   }
@@ -75,18 +75,18 @@
   }
 
   var ANIMAL_UPGRADES_EXPECT = [
-    ["animal_bell", "Колокольчик-медальон", 6, "обычная"],
-    ["animal_bow", "Бантик-бабочка", 5, "обычная"],
-    ["animal_blanket", "Тёплая попона", 8, "тёплая"],
-    ["animal_hat", "Соломенная шляпка", 7, "тёплая"],
-    ["animal_scarf", "Шарф в клеточку", 5, "обычная"],
-    ["animal_lunch", "Сытный обед", 6, "обычная"],
-    ["animal_bedding", "Мягкая подстилка", 8, "тёплая"],
-    ["animal_ball", "Мяч-игрушка", 5, "обычная"],
-    ["animal_brush", "Расчёска-щёточка", 4, "обычная"],
-    ["animal_cookie", "Пряник-лакомство", 4, "обычная"],
-    ["animal_ribbon", "Ленточка-бантик", 4, "обычная"],
-    ["animal_raincoat", "Попона-дождевик", 6, "обычная"]
+    ["animal_bell", "Колокольчик-медальон", 60, "обычная"],
+    ["animal_bow", "Бантик-бабочка", 50, "обычная"],
+    ["animal_blanket", "Тёплая попона", 80, "тёплая"],
+    ["animal_hat", "Соломенная шляпка", 70, "тёплая"],
+    ["animal_scarf", "Шарф в клеточку", 50, "обычная"],
+    ["animal_lunch", "Сытный обед", 60, "обычная"],
+    ["animal_bedding", "Мягкая подстилка", 80, "тёплая"],
+    ["animal_ball", "Мяч-игрушка", 50, "обычная"],
+    ["animal_brush", "Расчёска-щёточка", 40, "обычная"],
+    ["animal_cookie", "Пряник-лакомство", 40, "обычная"],
+    ["animal_ribbon", "Ленточка-бантик", 40, "обычная"],
+    ["animal_raincoat", "Попона-дождевик", 60, "обычная"]
   ];
 
   var ZONE_UPGRADES_EXPECT = {
@@ -107,15 +107,15 @@
     "sleep_1", "sleep_2"
   ];
 
-  /* ---------- Каталог 116 / 1058 ---------- */
+  /* ---------- Каталог 116 / 10580 ---------- */
 
-  reg("M3-B: каталог 116/1058 — категории 385/509/35/61/68, 50 голов, 6 призов", function () {
+  reg("M3-B: каталог 116/10580 — категории 3850/5090/350/610/680, 50 голов, 6 призов", function () {
     var C = F.Content;
     var cat = C.catalog;
     assert(cat && Array.isArray(cat.items), "catalog.items");
     eq(cat.items.length, 116, "116 позиций");
     eq(cat.zones.length, 13, "13 зон");
-    eq(cat.prizes.length, 6, "6 призов");
+    eq(cat.prizes.length, 9, "9 призов");
 
     var totals = {
       animal: { count: 0, sum: 0, heads: 0 },
@@ -142,33 +142,33 @@
         purchasableHeads += purchasable;
       }
     }
-    eq(totalSum, 1058, "1058 монет");
+    eq(totalSum, 10580, "10580 монет");
     eq(totalHeads, 50, "50 голов");
     eq(purchasableHeads, 49, "49 покупных голов");
-    deepEq([totals.animal.count, totals.animal.sum, totals.animal.heads], [17, 385, 50], "животные 17/385");
-    deepEq([totals.upgrade.count, totals.upgrade.sum], [70, 509], "улучшения 70/509");
-    deepEq([totals.treat.count, totals.treat.sum], [8, 35], "лакомства 8/35");
-    deepEq([totals.decor.count, totals.decor.sum], [9, 61], "декор 9/61");
-    deepEq([totals.animal_upgrade.count, totals.animal_upgrade.sum], [12, 68], "для животных 12/68");
-    eq(385 + 509 + 35 + 61 + 68, 1058, "385+509+35+61+68");
+    deepEq([totals.animal.count, totals.animal.sum, totals.animal.heads], [17, 3850, 50], "животные 17/3850");
+    deepEq([totals.upgrade.count, totals.upgrade.sum], [70, 5090], "улучшения 70/5090");
+    deepEq([totals.treat.count, totals.treat.sum], [8, 350], "лакомства 8/350");
+    deepEq([totals.decor.count, totals.decor.sum], [9, 610], "декор 9/610");
+    deepEq([totals.animal_upgrade.count, totals.animal_upgrade.sum], [12, 680], "для животных 12/680");
+    eq(3850 + 5090 + 350 + 610 + 680, 10580, "3850+5090+350+610+680");
     eq(17 + 70 + 8 + 9 + 12, 116, "17+70+8+9+12");
 
     var summary = C.getCatalogSummary();
     eq(summary.totalCount, 116);
-    eq(summary.totalSum, 1058);
+    eq(summary.totalSum, 10580);
     eq(summary.totalHeads, 50);
     eq(summary.purchasableHeads, 49);
-    eq(summary.prizes, 6);
+    eq(summary.prizes, 9);
     eq(summary.byKind.animal.count, 17);
-    eq(summary.byKind.animal.sum, 385);
+    eq(summary.byKind.animal.sum, 3850);
     eq(summary.byKind.upgrade.count, 70);
-    eq(summary.byKind.upgrade.sum, 509);
+    eq(summary.byKind.upgrade.sum, 5090);
     eq(summary.byKind.treat.count, 8);
-    eq(summary.byKind.treat.sum, 35);
+    eq(summary.byKind.treat.sum, 350);
     eq(summary.byKind.decor.count, 9);
-    eq(summary.byKind.decor.sum, 61);
+    eq(summary.byKind.decor.sum, 610);
     eq(summary.byKind.animal_upgrade.count, 12);
-    eq(summary.byKind.animal_upgrade.sum, 68);
+    eq(summary.byKind.animal_upgrade.sum, 680);
     eq(summary.byZone.farm.count, 20, "farm: 8 лакомств + 12 улучшений животных");
   });
 
@@ -196,13 +196,13 @@
       assert(typeof it.desc === "string" && it.desc.length >= 10, "описание " + exp[0]);
       sum += it.price;
     }
-    eq(sum, 68, "сумма 68");
+    eq(sum, 680, "сумма 680");
     // Редкость по рамке: 4–6 обычная, 7–8 тёплая
     for (var k = 0; k < upgrades.length; k++) {
       var u = upgrades[k];
-      if (u.price <= 6) eq(u.rarity, "обычная", "редкость " + u.id);
+      if (u.price <= 60) eq(u.rarity, "обычная", "редкость " + u.id);
       else eq(u.rarity, "тёплая", "редкость " + u.id);
-      assert(u.price >= 4 && u.price <= 8, "цена в диапазоне 4–8: " + u.id);
+      assert(u.price >= 40 && u.price <= 80, "цена в диапазоне 40–80: " + u.id);
     }
     // Уникальность id среди товаров и призов
     var seen = {};
@@ -241,14 +241,14 @@
 
     var now = day(2026, 12, 30);
     earn(s, ["a-01", "a-02", "a-03", "a-04"], now);
-    eq(F.Economy.balance(s), 8, "4 верных ответа = 8 монет");
+    eq(F.Economy.balance(s), 80, "4 верных ответа = 80 монет");
     buyOk(s, "animal_bell", now);
     eq(s.owned.animal_bell, 1, "animal_bell куплен");
-    eq(F.Economy.balance(s), 2, "8 − 6 = 2");
+    eq(F.Economy.balance(s), 20, "80 − 60 = 20");
     var second = F.Economy.buy(s, C.getCatalogById("animal_bell"), now);
     assert(!second.ok && second.reason === "limit", "второй колокольчик — limit");
     var poor = F.Economy.buy(s, C.getCatalogById("animal_blanket"), now);
-    assert(!poor.ok && poor.reason === "coins" && poor.missing === 6, "на попону 8 не хватает 6");
+    assert(!poor.ok && poor.reason === "coins" && poor.missing === 60, "на попону 80 не хватает 60");
     assert(F.Economy.verify(s).ok, "verify после покупки animal_bell");
   });
 
@@ -272,15 +272,15 @@
 
     var now = day(2026, 12, 30);
     earn(s, ["a-01", "a-02", "a-03", "a-04", "a-05", "a-06", "a-07", "a-08"], now);
-    eq(F.Economy.balance(s), 16, "8 верных = 16 монет");
+    eq(F.Economy.balance(s), 160, "8 верных = 160 монет");
     // Дом: 1 покупка (6) → level 2
     buyOk(s, "home_porch", now);
     deepEq(C.getZoneLevel(s, "home"), { level: 2, max: 6, owned: 1, total: 5 }, "дом после 1 покупки");
-    eq(F.Economy.balance(s), 10, "16 − 6 = 10");
+    eq(F.Economy.balance(s), 100, "160 − 60 = 100");
     // Дом: 2 покупки (5) → level 3
     buyOk(s, "home_lantern", now);
     deepEq(C.getZoneLevel(s, "home"), { level: 3, max: 6, owned: 2, total: 5 }, "дом после 2 покупок");
-    eq(F.Economy.balance(s), 5, "10 − 5 = 5");
+    eq(F.Economy.balance(s), 50, "100 − 50 = 50");
     // Загон не изменился от покупок дома
     deepEq(C.getZoneLevel(s, "pen"), { level: 1, max: 7, owned: 0, total: 6 }, "загон не затронут");
     // Покупка animal_* не меняет уровень ни одной зоны
@@ -295,7 +295,7 @@
     // Загон: 2 покупки (по 6) через отдельное состояние
     var s2 = fresh();
     earn(s2, ["a-01", "a-02", "a-03", "a-04", "a-05", "a-06"], now);
-    eq(F.Economy.balance(s2), 12);
+    eq(F.Economy.balance(s2), 120);
     buyOk(s2, "feeder", now);
     deepEq(C.getZoneLevel(s2, "pen"), { level: 2, max: 7, owned: 1, total: 6 }, "загон после 1 покупки");
     buyOk(s2, "drinker", now);
@@ -306,71 +306,74 @@
 
   /* ---------- Разделы e/f ---------- */
 
-  reg("M3-B: разделы e/f available:true, призы и зоны; e после d, f после e; призы один раз", function () {
+  reg("M3-B: разделы e/f: призы и зоны, цепочка до f, f всегда открыт; призы один раз", function () {
     var C = F.Content;
     var e = C.getSection("e");
     var f = C.getSection("f");
     eq(e.available, true, "e available");
     eq(f.available, true, "f available");
-    eq(e.prize.id, "prize_yablonya", "приз e");
-    eq(e.prize.name, "Яблоня-сотня", "имя приза e");
-    eq(e.prize.zone, "garden", "зона приза e");
-    deepEq(e.opensZones, ["garden", "apiary"], "зоны e");
-    eq(f.prize.id, "prize_shar", "приз f");
-    eq(f.prize.name, "Воздушный шар «Герасим и Пират»", "имя приза f");
+    eq(e.prize.id, "prize_shar", "приз e");
+    eq(e.prize.name, "Воздушный шар «Герасим и Пират»", "имя приза e");
+    eq(e.prize.zone, "home", "зона приза e");
+    deepEq(e.opensZones, [], "у e новых зон нет");
+    eq(f.prize.id, "prize_pryanik", "приз f");
+    eq(f.prize.name, "Пряничный домик", "имя приза f");
     eq(f.prize.zone, "home", "зона приза f");
     deepEq(f.opensZones, [], "у f новых зон нет");
-    assert(C.getPrizeById("prize_yablonya").sectionId === "e", "витрина: Яблоня-сотня — e");
-    assert(C.getPrizeById("prize_shar").sectionId === "f", "витрина: шар — f");
+    eq(f.alwaysAvailable, true, "f всегда доступен");
+    assert(C.getPrizeById("prize_shar").sectionId === "e", "витрина: шар — e");
+    assert(C.getPrizeById("prize_pryanik").sectionId === "f", "витрина: пряничный домик — f");
+    assert(C.getPrizeById("prize_pryanik").zoneId === "home", "пряничный домик — home");
 
     var s = fresh();
     var now = day(2026, 12, 30);
-    assert(F.Progress.isSectionUnlocked(s, "a"), "a открыт сразу");
-    assert(!F.Progress.isSectionUnlocked(s, "b"), "b закрыт на старте");
+    assert(F.Progress.isSectionUnlocked(s, "n1"), "n1 открыт сразу");
+    assert(!F.Progress.isSectionUnlocked(s, "n2"), "n2 закрыт на старте");
     assert(!F.Progress.isSectionUnlocked(s, "e"), "e закрыт на старте");
-    assert(!F.Progress.isSectionUnlocked(s, "f"), "f закрыт на старте");
+    assert(F.Progress.isSectionUnlocked(s, "f"), "f открыт всегда с самого начала");
 
-    completeSection(s, "a", now);
-    completeSection(s, "b", now + 1);
-    completeSection(s, "c", now + 2);
-    completeSection(s, "d", now + 3);
+    var chain = ["n1", "n2", "n3", "b", "a", "c", "d"];
+    var prizes = { n1: "prize_veterok", n2: "prize_samovar", n3: "prize_skvorechnik", b: "prize_svetlyachok", a: "prize_podkova", c: "prize_garmon", d: "prize_yablonya" };
+    var zones = { n1: ["coop", "field"], n2: ["pond"], n3: ["ambarn", "cowshed"], b: ["tractor"], a: ["stable", "doghouse"], c: ["garden"], d: ["apiary"] };
+    for (var ci = 0; ci < chain.length; ci++) {
+      var cc = chain[ci];
+      var last = completeSection(s, cc, now + ci);
+      assert(last.prize && last.prize.id === prizes[cc], cc + ": приз " + prizes[cc]);
+      deepEq(last.unlockedZones, zones[cc], cc + ": зоны");
+      if (ci + 1 < chain.length) assert(F.Progress.isSectionUnlocked(s, chain[ci + 1]), chain[ci + 1] + " открылся после " + cc);
+    }
     assert(F.Progress.isSectionUnlocked(s, "e"), "e открылся после 25/25 d");
-    assert(!F.Progress.isSectionUnlocked(s, "f"), "f ещё закрыт до 25/25 e");
-    eq(s.prizes.length, 4, "призов после a–d — 4");
-    eq(s.unlockedZones.length, 11, "11 зон после a–d");
-    assert(s.unlockedZones.indexOf("garden") === -1 && s.unlockedZones.indexOf("apiary") === -1, "сад и пасека ждут e");
+    eq(s.prizes.length, 7, "призов после n1..d — 7");
+    eq(s.unlockedZones.length, 13, "13 зон после n1..d");
 
-    var lastE = completeSection(s, "e", now + 4);
+    var lastE = completeSection(s, "e", now + 20);
     eq(lastE.sectionCompleted, true, "e завершён");
-    assert(lastE.prize && lastE.prize.id === "prize_yablonya", "приз e — Яблоня-сотня");
-    deepEq(lastE.unlockedZones, ["garden", "apiary"], "e открывает garden и apiary");
-    eq(s.prizes.length, 5, "призов после e — 5");
-    eq(s.unlockedZones.length, 13, "13 зон после e");
-    assert(F.Progress.isSectionUnlocked(s, "f"), "f открылся после 25/25 e");
-    var repE = F.Progress.completeExercise(s, "e-25", false, now + 5);
+    assert(lastE.prize && lastE.prize.id === "prize_shar", "приз e — Воздушный шар");
+    deepEq(lastE.unlockedZones, [], "e новых зон не открывает");
+    eq(s.prizes.length, 8, "призов после e — 8");
+    var repE = F.Progress.completeExercise(s, "e-25", false, now + 21);
     eq(repE.prize, null, "повтор e-25 не выдаёт приз");
     deepEq(repE.unlockedZones, [], "повтор e-25 не открывает зоны");
     eq(repE.sectionCompleted, false, "повтор e-25 не завершает раздел заново");
-    eq(s.prizes.length, 5, "призов по-прежнему 5");
-    eq(s.unlockedZones.filter(function (z) { return z === "garden"; }).length, 1, "garden без дублей");
-    eq(s.unlockedZones.filter(function (z) { return z === "apiary"; }).length, 1, "apiary без дублей");
+    eq(s.prizes.length, 8, "призов по-прежнему 8");
 
-    var lastF = completeSection(s, "f", now + 6);
+    var lastF = completeSection(s, "f", now + 22);
     eq(lastF.sectionCompleted, true, "f завершён");
-    assert(lastF.prize && lastF.prize.id === "prize_shar", "приз f — Воздушный шар");
+    assert(lastF.prize && lastF.prize.id === "prize_pryanik", "приз f — Пряничный домик");
     deepEq(lastF.unlockedZones, [], "f не открывает зон");
-    eq(s.prizes.length, 6, "призов после f — 6");
+    eq(s.prizes.length, 9, "призов после f — 9");
     eq(s.unlockedZones.length, 13, "зон по-прежнему 13");
-    var repF = F.Progress.completeExercise(s, "f-25", false, now + 7);
+    var repF = F.Progress.completeExercise(s, "f-25", false, now + 23);
     eq(repF.prize, null, "повтор f-25 не выдаёт приз");
     deepEq(repF.unlockedZones, [], "повтор f-25 ничего не открывает");
-    eq(s.prizes.length, 6, "призов по-прежнему 6");
+    eq(s.prizes.length, 9, "призов по-прежнему 9");
     deepEq(s.prizes, [
-      "prize_veterok", "prize_svetlyachok", "prize_garmon",
-      "prize_podkova", "prize_yablonya", "prize_shar"
-    ], "6 призов a–f");
-    eq(F.Economy.balance(s), 300, "6 разделов по 50 = 300");
-    assert(F.Economy.verify(s).ok, "verify после a–f: " + F.Economy.verify(s).errors.join("; "));
+      "prize_veterok", "prize_samovar", "prize_skvorechnik",
+      "prize_svetlyachok", "prize_podkova", "prize_garmon",
+      "prize_yablonya", "prize_shar", "prize_pryanik"
+    ], "9 призов n1–f");
+    eq(F.Economy.balance(s), 4500, "все 9 разделов по 500 = 4500 (курс 4500)");
+    assert(F.Economy.verify(s).ok, "verify после n1–f: " + F.Economy.verify(s).errors.join("; "));
   });
 
   /* ---------- Реплики ---------- */
@@ -440,13 +443,13 @@
     var s = fresh();
     deepEq(s.care, {}, "care по умолчанию {}");
     var now = day(2026, 12, 30);
-    completeSection(s, "a", now);
-    completeSection(s, "b", now + 1);
-    eq(F.Economy.balance(s), 100, "a+b = 100 монет");
+    completeSection(s, "n1", now);
+    completeSection(s, "n2", now + 1);
+    eq(F.Economy.balance(s), 1000, "n1+n2 = 1000 монет");
     buyOk(s, "animal_bell", now + 2);
     buyOk(s, "animal_blanket", now + 2);
     buyOk(s, "animal_cookie", now + 2);
-    eq(F.Economy.balance(s), 82, "100 − (6+8+4) = 82");
+    eq(F.Economy.balance(s), 820, "1000 − (60+80+40) = 820");
     s.care = {
       sheep_romashka: { feedings: 6, stage: 2, cards: 2, accessory: "animal_bow", lastFedAt: now },
       sheep_ram: { feedings: 3, stage: 1, cards: 1, accessory: null, lastFedAt: now + 5 }
@@ -458,7 +461,7 @@
     eq(imp.owned.animal_bell, 1, "animal_bell импортирован");
     eq(imp.owned.animal_blanket, 1, "animal_blanket импортирован");
     eq(imp.owned.animal_cookie, 1, "animal_cookie импортирован");
-    eq(imp.coins, 82, "баланс импортирован");
+    eq(imp.coins, 820, "баланс импортирован");
     assert(F.Economy.verify(imp).ok, "verify импорта: " + F.Economy.verify(imp).errors.join("; "));
     var clean = F.Storage.sanitize(s);
     deepEq(clean.care, s.care, "sanitize сохраняет корректный care");
@@ -478,7 +481,7 @@
     var oldImp = F.Storage.importJSON(JSON.stringify(oldObj));
     deepEq(oldImp.care, {}, "старое сохранение без care: care = {}");
     eq(oldImp.owned.animal_bell, 1, "owned сохранён");
-    eq(oldImp.coins, 82, "баланс сохранён");
+    eq(oldImp.coins, 820, "баланс сохранён");
     F.Storage.reset();
     F.Storage.save(s);
     var raw = F.Storage._store().getItem(F.Storage.KEY);
@@ -548,7 +551,7 @@
     eq(typeof C.getCatalogSummary, "function", "getCatalogSummary");
     eq(C.getCatalogSummary().totalCount, 116, "сводка 116");
     eq(C.getCatalogList().length, 116, "getCatalogList 116");
-    eq(C.getCatalogById("animal_bell").price, 6, "getCatalogById(animal_bell)");
+    eq(C.getCatalogById("animal_bell").price, 60, "getCatalogById(animal_bell)");
     eq(C.getCatalogById("animal_raincoat").name, "Попона-дождевик", "getCatalogById(animal_raincoat)");
   });
 })();

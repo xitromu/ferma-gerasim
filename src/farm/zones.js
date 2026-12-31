@@ -211,7 +211,7 @@
       emoji: "🐔",
       subtitle: "Домик на ножках и весёлые птички",
       baseLabel: "Двор курятника",
-      opensAfter: "a",
+      opensAfter: "n1",
       opensAfterLetter: "а",
       roamArea: [[0.05, 0.62], [0.38, 0.58], [0.72, 0.66], [0.95, 0.72], [0.92, 0.94], [0.05, 0.94]],
       anchors: [
@@ -237,7 +237,7 @@
       emoji: "🌾",
       subtitle: "Пшеница, рулоны и доброе пугало",
       baseLabel: "Поле и грядки",
-      opensAfter: "a",
+      opensAfter: "n1",
       opensAfterLetter: "а",
       roamArea: [[0.03, 0.36], [0.78, 0.34], [0.92, 0.46], [0.90, 0.60], [0.03, 0.60]],
       anchors: [
@@ -265,7 +265,7 @@
       emoji: "🦆",
       subtitle: "Вода, мостик, лодочка и рыбки",
       baseLabel: "Пруд и бережок",
-      opensAfter: "b",
+      opensAfter: "n2",
       opensAfterLetter: "б",
       roamArea: [[0.12, 0.36], [0.62, 0.34], [0.88, 0.40], [0.92, 0.70], [0.60, 0.92], [0.18, 0.90], [0.06, 0.66]],
       animalStarts: [
@@ -297,8 +297,8 @@
       emoji: "🌰",
       subtitle: "Зерно, мешки и хомяк Федя",
       baseLabel: "Двор амбара",
-      opensAfter: "b",
-      opensAfterLetter: "б",
+      opensAfter: "n3",
+      opensAfterLetter: "в",
       roamArea: [[0.04, 0.68], [0.32, 0.62], [0.72, 0.64], [0.96, 0.72], [0.96, 0.94], [0.04, 0.94]],
       anchors: [
         { id: "ambarn_shelves_1", label: "Полки", accepts: ["shelves"], x: 0.50, y: 0.34, w: 0.16, h: 0.10 },
@@ -323,7 +323,7 @@
       emoji: "🐄",
       subtitle: "Стойла, ясли и коровы Зорька с Ночкой",
       baseLabel: "Двор коровника",
-      opensAfter: "c",
+      opensAfter: "n3",
       opensAfterLetter: "в",
       roamArea: [[0.16, 0.62], [0.78, 0.62], [0.90, 0.76], [0.82, 0.94], [0.18, 0.94], [0.10, 0.78]],
       anchors: [
@@ -349,8 +349,8 @@
       emoji: "🚜",
       subtitle: "Трактор «Силач» и мастерская",
       baseLabel: "Пол в сарае",
-      opensAfter: "c",
-      opensAfterLetter: "в",
+      opensAfter: "b",
+      opensAfterLetter: "г",
       roamArea: [[0.06, 0.64], [0.94, 0.62], [0.96, 0.94], [0.04, 0.94]],
       anchors: [
         { id: "tractor_inside_1", label: "У трактора", accepts: ["trailer", "wash", "coloring"], x: 0.62, y: 0.62, w: 0.16, h: 0.10 },
@@ -376,8 +376,8 @@
       emoji: "🐴",
       subtitle: "Стойла, сёдла и лошадки",
       baseLabel: "Двор конюшни",
-      opensAfter: "d",
-      opensAfterLetter: "г",
+      opensAfter: "a",
+      opensAfterLetter: "д",
       roamArea: [[0.04, 0.58], [0.30, 0.56], [0.56, 0.72], [0.62, 0.94], [0.04, 0.94]],
       anchors: [
         { id: "stable_stall_1", label: "Стойло", accepts: ["stall"], x: 0.44, y: 0.40, w: 0.14, h: 0.10 },
@@ -403,8 +403,8 @@
       emoji: "🐕",
       subtitle: "Уютный уголок верного Пирата",
       baseLabel: "Двор у будки",
-      opensAfter: "d",
-      opensAfterLetter: "г",
+      opensAfter: "a",
+      opensAfterLetter: "д",
       roamArea: [[0.05, 0.60], [0.30, 0.58], [0.60, 0.62], [0.92, 0.66], [0.95, 0.92], [0.06, 0.94]],
       anchors: [
         { id: "doghouse_house_1", label: "Будка", accepts: ["house", "building"], x: 0.76, y: 0.40, w: 0.16, h: 0.12 },
@@ -429,8 +429,8 @@
       emoji: "🌳",
       subtitle: "Яблоня, грядки и кролик Пушок",
       baseLabel: "Лужайка в саду",
-      opensAfter: "e",
-      opensAfterLetter: "д",
+      opensAfter: "c",
+      opensAfterLetter: "е",
       roamArea: [[0.16, 0.56], [0.55, 0.52], [0.60, 0.64], [0.50, 0.80], [0.20, 0.80]],
       anchors: [
         { id: "garden_tree_1", label: "Яблоня", accepts: ["plant"], x: 0.10, y: 0.30, w: 0.14, h: 0.12 },
@@ -456,8 +456,8 @@
       emoji: "🐝",
       subtitle: "Ульи, цветы и пчёлки-труженицы",
       baseLabel: "Цветущий луг",
-      opensAfter: "e",
-      opensAfterLetter: "д",
+      opensAfter: "d",
+      opensAfterLetter: "ж",
       roamArea: [[0.05, 0.62], [0.92, 0.60], [0.94, 0.92], [0.06, 0.92]],
       anchors: [
         { id: "apiary_hive_1", label: "Улей", accepts: ["hive"], x: 0.22, y: 0.50, w: 0.14, h: 0.12 },
@@ -528,6 +528,24 @@
   };
 
   F.Farm.ANIMAL_SPRITES = ANIMAL_SPRITES;
+
+  // Относительный размер животного на ферме и в витринах: цыплёнок меньше курицы,
+  // жеребёнок и телёнок меньше взрослых и т.п.
+  var ANIMAL_SCALE = {
+    chick: 0.55, hamster: 0.62, rabbit: 0.72, goldfish: 0.68, carp: 0.82,
+    duck: 0.84, hen: 0.95, rooster: 1.0, goose: 1.0,
+    sheep_romashka: 0.95, sheep_ram: 1.0, goat: 0.94,
+    calf: 1.15, pony: 1.0, cow_zorka: 1.35, cow_nochka: 1.35, horse_raduga: 1.35
+  };
+
+  F.Farm.ANIMAL_SCALE = ANIMAL_SCALE;
+
+  F.Farm.animalDisplayScale = function (itemId) {
+    if (itemId == null) return 1;
+    var k = String(itemId);
+    if (Object.prototype.hasOwnProperty.call(ANIMAL_SCALE, k)) return ANIMAL_SCALE[k];
+    return 1;
+  };
 
   F.Farm.animalSpriteKey = function (itemId) {
     if (itemId == null) return null;

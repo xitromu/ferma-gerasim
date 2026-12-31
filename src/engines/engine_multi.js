@@ -72,6 +72,11 @@
           }
           b.classList.toggle("fg-selected", !!state.selected[id]);
           b.setAttribute("aria-pressed", state.selected[id] ? "true" : "false");
+          if (state.selected[id]) {
+            basket.classList.remove("fg-basket-bump");
+            try { void basket.offsetWidth; } catch (eB) {}
+            basket.classList.add("fg-basket-bump");
+          }
           updateCheck();
         });
         buttons.push({ id: String(opt.id), el: b });
@@ -79,6 +84,16 @@
       });
 
       var actions = el("div", "fg-multi-actions");
+      // M9-3: корзина выбранных предметов в одной строке с «Проверить» (высоту не добавляет)
+      var basket = el("div", "fg-basket");
+      basket.setAttribute("data-testid", "multi-basket");
+      basket.setAttribute("data-count", "0");
+      var basketIcon = el("span", "fg-basket-icon", "🧺");
+      basketIcon.setAttribute("aria-hidden", "true");
+      var basketText = el("span", "fg-basket-text", "Корзина: 0");
+      basket.appendChild(basketIcon);
+      basket.appendChild(basketText);
+      actions.appendChild(basket);
       var checkBtn = el("button", "fg-btn fg-multi-check", "Проверить");
       checkBtn.type = "button";
       checkBtn.setAttribute("aria-label", "Проверить ответ");
@@ -113,9 +128,13 @@
       }
 
       function updateCheck() {
-        var none = getSelected().length === 0;
+        var nSel = getSelected().length;
+        var none = nSel === 0;
         checkBtn.disabled = destroyed || state.awaiting || none;
         checkBtn.setAttribute("aria-disabled", checkBtn.disabled ? "true" : "false");
+        basket.setAttribute("data-count", String(nSel));
+        basketText.textContent = "Корзина: " + nSel;
+        basket.classList.toggle("fg-basket-has", nSel > 0);
       }
 
       checkBtn.addEventListener("click", function () {
@@ -133,6 +152,7 @@
         if (destroyed) return;
         state.selected = {};
         state.awaiting = false;
+        basket.classList.remove("fg-basket-full");
         buttons.forEach(function (o) {
           o.el.classList.remove("fg-selected");
           o.el.setAttribute("aria-pressed", "false");
@@ -149,6 +169,7 @@
         }
         state.selected = {};
         state.awaiting = false;
+        basket.classList.remove("fg-basket-full");
         buttons.forEach(function (o) {
           o.el.classList.remove("fg-selected");
           o.el.setAttribute("aria-pressed", "false");
@@ -198,6 +219,7 @@
           o.el.disabled = true;
           o.el.setAttribute("aria-disabled", "true");
         });
+        basket.classList.add("fg-basket-full");
         updateCheck();
       }
 

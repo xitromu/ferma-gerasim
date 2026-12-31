@@ -86,7 +86,7 @@
       eq(z.bgKey, "zone/" + z.id + "/background", "bgKey: " + z.id);
       ok(typeof z.subtitle === "string" && z.subtitle.length > 3, "subtitle: " + z.id);
       ok(typeof z.emoji === "string" && z.emoji.length > 0, "emoji: " + z.id);
-      ok(z.opensAfter === null || ["a", "b", "c", "d", "e"].indexOf(z.opensAfter) >= 0, "opensAfter: " + z.id);
+      ok(z.opensAfter === null || ["n1", "n2", "n3", "a", "b", "c", "d", "e"].indexOf(z.opensAfter) >= 0, "opensAfter: " + z.id);
       ok(typeof z.baseLabel === "string" && z.baseLabel.length > 2, "baseLabel: " + z.id);
       ok(Array.isArray(z.roamArea) && z.roamArea.length >= 3, "roamArea: " + z.id);
       z.roamArea.forEach(function (p) {

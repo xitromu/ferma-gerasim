@@ -10,9 +10,9 @@
   var DANGER_KEYS = { "__proto__": 1, "constructor": 1, "prototype": 1 };
   var EVENT_TYPES = { "first": 1, "walk": 1, "gift": 1, "buy": 1 };
   var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-  var ID_RE = /^[a-z]+-\d{1,3}$/i;
+  var ID_RE = /^[a-z][a-z0-9]*-\d{1,3}$/i;
   var TOP_KEYS = ["schemaVersion", "contentVersion", "updatedAt", "coins", "ledger",
-    "completed", "prizes", "unlockedZones", "owned", "placement", "series",
+    "completed", "prizes", "medals", "unlockedZones", "owned", "placement", "series",
     "daily", "settings", "diagnostics", "care", "pendingCoins"];
   var EVENT_KEYS = ["id", "type", "amount", "ts", "date", "exerciseId", "section", "itemId", "firstTry", "txId"];
   var COMPLETED_KEYS = ["firstTry", "attempts", "completedAt"];
@@ -21,9 +21,24 @@
   var DAILY_KEYS = ["giftDate", "giftAmount", "walkDate", "walkEarned"];
   var SETTINGS_KEYS = ["sound", "voice", "reducedMotion", "noDanger"];
   var CARE_KEYS = ["feedings", "stage", "cards", "accessory", "lastFedAt"];
-  var PENDING_KEYS = ["id", "exerciseId", "section", "amount", "firstTry", "isRepeat", "createdAt"];
-  var PENDING_ID_RE = /^pc:[a-z]+-\d{1,3}:(first|walk:\d+)$/i;
-  var PENDING_MAX_COUNT = 200;
+  var PENDING_KEYS = ["id", "exerciseId", "section", "amount", "firstTry", "isRepeat", "createdAt", "parts"];
+  var PENDING_PART_KEYS = ["id", "exerciseId", "section", "amount", "firstTry", "isRepeat", "createdAt"];
+  var PENDING_ID_RE = /^pc:[a-z][a-z0-9]*-\d{1,3}:(first|walk:\d+)(?::\d+)?$/i;
+  var PENDING_PIECE_RE = /^pc:([a-z][a-z0-9]*-\d{1,3}):(first|walk:(\d+))(?::(\d+))?$/i;
+  var FIRST_LEDGER_RE = /^first:([a-z][a-z0-9]*-\d{1,3})(?:#(\d+))?$/i;
+  var WALK_LEDGER_RE = /^walk:([a-z][a-z0-9]*-\d{1,3}):(\d+)(?:#(\d+))?$/i;
+  // M10: масштаб ×10 и кусочки награды 1/2/5/10 (не больше 6 кусочков на награду).
+  var GIFT_MAX = 50;
+  var WALK_DAILY_MAX = 100;
+  var FIRST_MAX = 20;
+  var FIRST_OTHER_MAX = 10;
+  var REPEAT_REWARD_MAX = 10;
+  var SECTION_MAX = 500;
+  var COURSE_MAX = 4500;
+  var MAX_PIECES = 6;
+  var MAX_PARTS = 50;
+  var PIECE_DENOM = { 1: 1, 2: 1, 5: 1, 10: 1 };
+  var PENDING_MAX_COUNT = 1000;
   var CARE_ID_RE = /^[a-z][a-z0-9_]{0,63}$/;
   var CARE_MAX_COUNT = 100000;
   var CARE_MAX_TIME = 9999999999999;
@@ -118,7 +133,7 @@
 
   function isKnownExerciseId(id) {
     if (typeof id !== "string" || !ID_RE.test(id)) return false;
-    var m = id.match(/^([a-z]+)-(\d{1,3})$/i);
+    var m = id.match(/^([a-z][a-z0-9]*)-(\d{1,3})$/i);
     if (!m) return false;
     var sections = sectionInfoMap();
     if (sections) {
@@ -196,6 +211,7 @@
       ledger: [],
       completed: {},
       prizes: [],
+      medals: [],
       unlockedZones: ["home", "pen", "well"],
       owned: { "sheep_romashka": 1, "feeder": 0, "drinker": 0 },
       placement: { pen: {} },
@@ -226,6 +242,25 @@
     if (typeof ev.itemId === "string") out.itemId = ev.itemId;
     if (typeof ev.firstTry === "boolean") out.firstTry = ev.firstTry;
     if (ev.type === "buy" && typeof ev.txId === "string" && ev.txId) out.txId = ev.txId;
+    return out;
+  }
+
+  // M9-3: медали рубежей «<sectionId>:<level>» (level 1..4 — за 5/10/15/20 заданий раздела).
+  // Строгий формат, только известные разделы, дубликаты и мусор отбрасываются.
+  var MEDAL_RE = /^([a-z][a-z0-9]*):([1-4])$/;
+
+  function sanitizeMedals(list) {
+    var out = [];
+    if (!Array.isArray(list)) return out;
+    var sections = sectionInfoMap();
+    for (var i = 0; i < list.length; i++) {
+      var id = list[i];
+      if (typeof id !== "string") continue;
+      var m = MEDAL_RE.exec(id);
+      if (!m) continue;
+      if (sections && !sections[m[1]]) continue;
+      if (out.indexOf(id) === -1) out.push(id);
+    }
     return out;
   }
 
@@ -289,84 +324,203 @@
   }
 
   function sanitizePendingList(list, ledger) {
-    var out = [];
-    if (!Array.isArray(list)) return out;
-    var seenLedger = {};
-    var seenId = {};
-    var seenEv = {};
-    var firstBySection = {};
-    var firstTotal = 0;
-    var walkByDate = {};
+    if (!Array.isArray(list)) return [];
+    var ctx = {
+      seenLedger: {},
+      seenId: {},
+      seenEv: {},
+      firstBySection: {},
+      firstTotal: 0,
+      walkByDate: {},
+      groups: {}
+    };
+    function groupAdd(base, kind, firstTry, piece, amount) {
+      var g = ctx.groups[base];
+      if (!g) {
+        g = ctx.groups[base] = { kind: kind, firstTry: firstTry, sum: 0, pieces: {}, hasLegacy: false, hasPiece: false };
+      }
+      if (g.kind !== kind) return false;
+      if (kind === "first" && g.firstTry !== firstTry) return false;
+      if (piece != null) {
+        if (g.pieces[piece] || g.hasLegacy) return false;
+      } else if (g.hasLegacy || g.hasPiece) {
+        return false;
+      }
+      var cap = kind === "walk" ? REPEAT_REWARD_MAX : (g.firstTry ? FIRST_MAX : FIRST_OTHER_MAX);
+      if (g.sum + amount > cap) return false;
+      g.sum += amount;
+      if (piece != null) {
+        g.pieces[piece] = true;
+        g.hasPiece = true;
+      } else {
+        g.hasLegacy = true;
+      }
+      return true;
+    }
     for (var li = 0; li < ledger.length; li++) {
       var lev = ledger[li];
       if (!lev || typeof lev.id !== "string") continue;
-      seenLedger[lev.id] = true;
+      ctx.seenLedger[lev.id] = true;
       var lamt = Number(lev.amount);
       if (!isFinite(lamt)) lamt = 0;
       if (lev.type === "first") {
         var lsec = (typeof lev.section === "string" && lev.section) ? lev.section : String(lev.exerciseId || "").split("-")[0];
-        firstBySection[lsec] = (firstBySection[lsec] || 0) + lamt;
-        firstTotal += lamt;
+        ctx.firstBySection[lsec] = (ctx.firstBySection[lsec] || 0) + lamt;
+        ctx.firstTotal += lamt;
+        var lfm = FIRST_LEDGER_RE.exec(lev.id);
+        if (lfm) {
+          var lfp = lfm[2] != null ? parseInt(lfm[2], 10) : null;
+          groupAdd("first:" + lfm[1], "first", lev.firstTry === true, lfp, lamt);
+        }
       } else if (lev.type === "walk") {
         var ldate = (typeof lev.date === "string" && lev.date) ? lev.date : dateOf(lev.ts || 0);
-        walkByDate[ldate] = (walkByDate[ldate] || 0) + lamt;
+        ctx.walkByDate[ldate] = (ctx.walkByDate[ldate] || 0) + lamt;
+        var lwm = WALK_LEDGER_RE.exec(lev.id);
+        if (lwm) {
+          var lwp = lwm[3] != null ? parseInt(lwm[3], 10) : null;
+          groupAdd("walk:" + lwm[1] + ":" + lwm[2], "walk", true, lwp, lamt);
+        }
       }
     }
-    for (var i = 0; i < list.length && out.length < PENDING_MAX_COUNT; i++) {
-      var pc = list[i];
-      if (!isPlainObject(pc)) continue;
-      if (typeof pc.id !== "string" || !pc.id || !PENDING_ID_RE.test(pc.id)) continue;
-      if (seenId[pc.id]) continue;
-      if (typeof pc.exerciseId !== "string" || !pc.exerciseId || !isKnownExerciseId(pc.exerciseId)) continue;
+    function takePart(pc) {
+      if (!isPlainObject(pc)) return null;
+      if (typeof pc.id !== "string" || !pc.id) return null;
+      var info = PENDING_PIECE_RE.exec(pc.id);
+      if (!info) return null;
+      var piece = info[4] != null ? parseInt(info[4], 10) : null;
+      if (piece != null && (piece < 1 || piece > MAX_PIECES)) return null;
+      if (ctx.seenId[pc.id]) return null;
+      if (typeof pc.exerciseId !== "string" || !pc.exerciseId || !isKnownExerciseId(pc.exerciseId)) return null;
+      if (info[1] !== pc.exerciseId) return null;
       var section = pc.exerciseId.split("-")[0];
-      if (typeof pc.section === "string" && pc.section && pc.section !== section) continue;
-      if (typeof pc.isRepeat !== "boolean" || typeof pc.firstTry !== "boolean") continue;
-      if (!isFiniteNumber(pc.createdAt) || pc.createdAt < 0) continue;
+      if (typeof pc.section === "string" && pc.section && pc.section !== section) return null;
+      if (typeof pc.isRepeat !== "boolean" || typeof pc.firstTry !== "boolean") return null;
+      var isRepeat = info[2] !== "first";
+      if (pc.isRepeat !== isRepeat) return null;
+      if (!isFiniteNumber(pc.createdAt) || pc.createdAt < 0) return null;
       var createdAt = Math.floor(pc.createdAt);
-      if (!isFiniteNumber(pc.amount) || Math.floor(pc.amount) !== pc.amount || pc.amount < 1) continue;
-      var expectedId = pc.isRepeat
+      if (isRepeat && info[3] != null && parseInt(info[3], 10) !== createdAt) return null;
+      if (!isFiniteNumber(pc.amount) || Math.floor(pc.amount) !== pc.amount || pc.amount < 1) return null;
+      if (piece != null && !PIECE_DENOM[pc.amount]) return null;
+      var expectedId = (isRepeat
         ? ("pc:" + pc.exerciseId + ":walk:" + createdAt)
-        : ("pc:" + pc.exerciseId + ":first");
-      if (pc.id !== expectedId) continue;
-      if (pc.isRepeat) {
-        var evWalkId = "walk:" + pc.exerciseId + ":" + createdAt;
-        if (seenLedger[evWalkId] || seenEv[evWalkId]) continue;
+        : ("pc:" + pc.exerciseId + ":first")) + (piece != null ? (":" + piece) : "");
+      if (pc.id !== expectedId) return null;
+      var baseEv = isRepeat
+        ? ("walk:" + pc.exerciseId + ":" + createdAt)
+        : ("first:" + pc.exerciseId);
+      var evId = baseEv + (piece != null ? ("#" + piece) : "");
+      if (ctx.seenLedger[evId] || ctx.seenEv[evId]) return null;
+      if (isRepeat) {
         var wdate = dateOf(createdAt);
-        if ((walkByDate[wdate] || 0) + 1 > 10) continue;
-        seenId[pc.id] = true;
-        seenEv[evWalkId] = true;
-        walkByDate[wdate] = (walkByDate[wdate] || 0) + 1;
-        out.push({
+        var remaining = WALK_DAILY_MAX - (ctx.walkByDate[wdate] || 0);
+        if (remaining < 1) return null;
+        var wAmount;
+        if (piece != null) {
+          if (pc.amount > remaining) return null;
+          wAmount = pc.amount;
+        } else {
+          wAmount = Math.min(pc.amount, REPEAT_REWARD_MAX, remaining);
+          if (wAmount < 1) return null;
+        }
+        if (!groupAdd(baseEv, "walk", true, piece, wAmount)) return null;
+        ctx.seenId[pc.id] = true;
+        ctx.seenEv[evId] = true;
+        ctx.walkByDate[wdate] = (ctx.walkByDate[wdate] || 0) + wAmount;
+        return {
           id: pc.id,
           exerciseId: pc.exerciseId,
           section: section,
-          amount: 1,
+          amount: wAmount,
           firstTry: true,
           isRepeat: true,
           createdAt: createdAt
-        });
+        };
+      }
+      var room = Math.min(SECTION_MAX - (ctx.firstBySection[section] || 0), COURSE_MAX - ctx.firstTotal);
+      if (room < 1) return null;
+      var maxAmount = pc.firstTry ? FIRST_MAX : FIRST_OTHER_MAX;
+      var amount;
+      if (piece != null) {
+        if (pc.amount > maxAmount || pc.amount > room) return null;
+        amount = pc.amount;
       } else {
-        var evFirstId = "first:" + pc.exerciseId;
-        if (seenLedger[evFirstId] || seenEv[evFirstId]) continue;
-        var maxAmount = pc.firstTry ? 2 : 1;
-        var room = Math.min(50 - (firstBySection[section] || 0), 300 - firstTotal);
-        var amount = Math.min(maxAmount, pc.amount, room);
-        if (amount < 1) continue;
-        seenId[pc.id] = true;
-        seenEv[evFirstId] = true;
-        firstBySection[section] = (firstBySection[section] || 0) + amount;
-        firstTotal += amount;
-        out.push({
-          id: pc.id,
-          exerciseId: pc.exerciseId,
-          section: section,
-          amount: amount,
-          firstTry: pc.firstTry,
-          isRepeat: false,
-          createdAt: createdAt
-        });
+        amount = Math.min(maxAmount, pc.amount, room);
+        if (amount < 1) return null;
+      }
+      if (!groupAdd(baseEv, "first", pc.firstTry, piece, amount)) return null;
+      ctx.seenId[pc.id] = true;
+      ctx.seenEv[evId] = true;
+      ctx.firstBySection[section] = (ctx.firstBySection[section] || 0) + amount;
+      ctx.firstTotal += amount;
+      return {
+        id: pc.id,
+        exerciseId: pc.exerciseId,
+        section: section,
+        amount: amount,
+        firstTry: pc.firstTry,
+        isRepeat: false,
+        createdAt: createdAt
+      };
+    }
+    function packParts(parts) {
+      var first = parts[0];
+      var sum = 0;
+      for (var si = 0; si < parts.length; si++) sum += parts[si].amount;
+      return {
+        id: first.id,
+        exerciseId: first.exerciseId,
+        section: first.section,
+        amount: sum,
+        firstTry: first.firstTry,
+        isRepeat: first.isRepeat,
+        createdAt: first.createdAt,
+        parts: parts
+      };
+    }
+    var cleaned = [];
+    for (var i = 0; i < list.length; i++) {
+      var pc = list[i];
+      if (!isPlainObject(pc)) continue;
+      if (Array.isArray(pc.parts)) {
+        if (!pc.parts.length) continue;
+        var cleanParts = [];
+        for (var pi = 0; pi < pc.parts.length; pi++) {
+          var cp = takePart(pc.parts[pi]);
+          if (cp) cleanParts.push(cp);
+        }
+        if (!cleanParts.length) continue;
+        for (var ci = 0; ci < cleanParts.length; ci += MAX_PARTS) {
+          cleaned.push(packParts(cleanParts.slice(ci, ci + MAX_PARTS)));
+        }
+        continue;
+      }
+      var single = takePart(pc);
+      if (single) cleaned.push(single);
+    }
+    if (cleaned.length <= PENDING_MAX_COUNT) return cleaned;
+    // Переполнение не удаляет монеты: хвост упаковывается в компактные записи с parts (≤ MAX_PARTS).
+    var keep = PENDING_MAX_COUNT;
+    while (keep > 0) {
+      var restCount = cleaned.length - keep;
+      var chunks = Math.ceil(restCount / MAX_PARTS);
+      if (keep + chunks <= PENDING_MAX_COUNT) break;
+      keep--;
+    }
+    var out = cleaned.slice(0, keep);
+    var buf = [];
+    for (var r = keep; r < cleaned.length; r++) {
+      var ent = cleaned[r];
+      var plist = Array.isArray(ent.parts) && ent.parts.length ? ent.parts : [ent];
+      for (var pj = 0; pj < plist.length; pj++) {
+        if (buf.length >= MAX_PARTS) {
+          out.push(packParts(buf));
+          buf = [];
+        }
+        buf.push(plist[pj]);
       }
     }
+    if (buf.length) out.push(packParts(buf));
     return out;
   }
 
@@ -422,6 +576,8 @@
         }
       }
     }
+
+    out.medals = sanitizeMedals(state.medals);
 
     var zoneMap = allowedZoneMap();
     out.unlockedZones = BASE_ZONES.slice();
@@ -484,9 +640,9 @@
     if (isPlainObject(state.daily)) {
       var d = state.daily;
       out.daily.giftDate = (typeof d.giftDate === "string" && DATE_RE.test(d.giftDate)) ? d.giftDate : "";
-      out.daily.giftAmount = isFiniteNumber(d.giftAmount) ? Math.max(0, Math.min(5, Math.floor(d.giftAmount))) : 0;
+      out.daily.giftAmount = isFiniteNumber(d.giftAmount) ? Math.max(0, Math.min(GIFT_MAX, Math.floor(d.giftAmount))) : 0;
       out.daily.walkDate = (typeof d.walkDate === "string" && DATE_RE.test(d.walkDate)) ? d.walkDate : "";
-      out.daily.walkEarned = isFiniteNumber(d.walkEarned) ? Math.max(0, Math.min(10, Math.floor(d.walkEarned))) : 0;
+      out.daily.walkEarned = isFiniteNumber(d.walkEarned) ? Math.max(0, Math.min(WALK_DAILY_MAX, Math.floor(d.walkEarned))) : 0;
     }
 
     if (isPlainObject(state.settings)) {
@@ -664,6 +820,7 @@
     var impFirstBySection = {};
     var impFirstTotal = 0;
     var impWalkByDate = {};
+    var impLedgerGroups = {};
     for (var i = 0; i < obj.ledger.length; i++) {
       var ev = obj.ledger[i];
       if (!isPlainObject(ev)) throw importError("Запись журнала операций повреждена (номер " + (i + 1) + ").");
@@ -711,8 +868,24 @@
         var impSec = (typeof ev.section === "string" && ev.section) ? ev.section : String(ev.exerciseId || "").split("-")[0];
         impFirstBySection[impSec] = (impFirstBySection[impSec] || 0) + ev.amount;
         impFirstTotal += ev.amount;
+        var ifm = FIRST_LEDGER_RE.exec(ev.id);
+        if (ifm) {
+          var ifp = ifm[2] != null ? parseInt(ifm[2], 10) : null;
+          var ig = impLedgerGroups["first:" + ifm[1]];
+          if (!ig) ig = impLedgerGroups["first:" + ifm[1]] = { kind: "first", firstTry: ev.firstTry === true, sum: 0, pieces: {}, hasLegacy: false, hasPiece: false };
+          ig.sum += ev.amount;
+          if (ifp != null) { ig.pieces[ifp] = true; ig.hasPiece = true; } else ig.hasLegacy = true;
+        }
       } else if (ev.type === "walk") {
         impWalkByDate[ev.date] = (impWalkByDate[ev.date] || 0) + ev.amount;
+        var iwm = WALK_LEDGER_RE.exec(ev.id);
+        if (iwm) {
+          var iwp = iwm[3] != null ? parseInt(iwm[3], 10) : null;
+          var iwg = impLedgerGroups["walk:" + iwm[1] + ":" + iwm[2]];
+          if (!iwg) iwg = impLedgerGroups["walk:" + iwm[1] + ":" + iwm[2]] = { kind: "walk", firstTry: true, sum: 0, pieces: {}, hasLegacy: false, hasPiece: false };
+          iwg.sum += ev.amount;
+          if (iwp != null) { iwg.pieces[iwp] = true; iwg.hasPiece = true; } else iwg.hasLegacy = true;
+        }
       }
     }
     if (obj.coins !== running) {
@@ -725,14 +898,51 @@
       }
       var impPendingIds = {};
       var impPendingEvents = {};
-      for (var pi = 0; pi < obj.pendingCoins.length; pi++) {
-        var pc = obj.pendingCoins[pi];
-        if (!isPlainObject(pc)) {
-          throw importError("Запись ожидающей монетки повреждена (номер " + (pi + 1) + ").");
+      var impGroups = impLedgerGroups;
+      var impGroupAdd = function (base, kind, firstTry, piece, amount) {
+        var g = impGroups[base];
+        if (!g) {
+          g = impGroups[base] = { kind: kind, firstTry: firstTry, sum: 0, pieces: {}, hasLegacy: false, hasPiece: false };
         }
-        checkKeys(pc, PENDING_KEYS, "pendingCoins");
+        if (g.kind !== kind || (kind === "first" && g.firstTry !== firstTry)) {
+          throw importError("Ожидающие монетки награды «" + base + "» не совпадают по типу или firstTry.");
+        }
+        if (piece != null) {
+          if (g.pieces[piece]) {
+            throw importError("Среди ожидающих монеток повторяется кусочек «" + base + "#" + piece + "».");
+          }
+          if (g.hasLegacy) {
+            throw importError("Награда «" + base + "» смешивает старую и новую разбивку.");
+          }
+          g.pieces[piece] = true;
+          g.hasPiece = true;
+        } else {
+          if (g.hasLegacy || g.hasPiece) {
+            throw importError("Награда «" + base + "» смешивает старую и новую разбивку.");
+          }
+          g.hasLegacy = true;
+        }
+        var cap = kind === "walk" ? REPEAT_REWARD_MAX : (firstTry ? FIRST_MAX : FIRST_OTHER_MAX);
+        if (g.sum + amount > cap) {
+          throw importError("Монетки награды «" + base + "» превышают допустимую сумму " + cap + ".");
+        }
+        g.sum += amount;
+      };
+      var checkImportPendingPart = function (pc, idxLabel) {
+        if (!isPlainObject(pc)) {
+          throw importError("Запись ожидающей монетки повреждена (номер " + idxLabel + ").");
+        }
+        checkKeys(pc, PENDING_PART_KEYS, "pendingCoins");
         if (typeof pc.id !== "string" || !pc.id || !PENDING_ID_RE.test(pc.id)) {
-          throw importError("Некорректный идентификатор ожидающей монетки (номер " + (pi + 1) + ").");
+          throw importError("Некорректный идентификатор ожидающей монетки (номер " + idxLabel + ").");
+        }
+        var pInfo = PENDING_PIECE_RE.exec(pc.id);
+        if (!pInfo) {
+          throw importError("Некорректный идентификатор ожидающей монетки (номер " + idxLabel + ").");
+        }
+        var piece = pInfo[4] != null ? parseInt(pInfo[4], 10) : null;
+        if (piece != null && (piece < 1 || piece > MAX_PIECES)) {
+          throw importError("Ожидающая монетка «" + pc.id + "»: некорректный номер кусочка.");
         }
         if (impPendingIds[pc.id]) {
           throw importError("Среди ожидающих монеток повторяется идентификатор «" + pc.id + "».");
@@ -744,6 +954,9 @@
         if (!isKnownExerciseId(pc.exerciseId)) {
           throw importError("Ожидающая монетка «" + pc.id + "» содержит неизвестное упражнение «" + pc.exerciseId + "».");
         }
+        if (pInfo[1] !== pc.exerciseId) {
+          throw importError("Ожидающая монетка с некорректным id: «" + pc.id + "».");
+        }
         var pcSection = pc.exerciseId.split("-")[0];
         if (typeof pc.section !== "string" || pc.section !== pcSection) {
           throw importError("Ожидающая монетка «" + pc.id + "» с некорректным разделом.");
@@ -751,21 +964,32 @@
         if (typeof pc.firstTry !== "boolean" || typeof pc.isRepeat !== "boolean") {
           throw importError("Ожидающая монетка «" + pc.id + "»: поля firstTry и isRepeat должны быть да/нет.");
         }
+        var pcIsRepeat = pInfo[2] !== "first";
+        if (pc.isRepeat !== pcIsRepeat) {
+          throw importError("Ожидающая монетка с некорректным id: «" + pc.id + "».");
+        }
         if (!isInt(pc.createdAt) || pc.createdAt < 0) {
           throw importError("Ожидающая монетка «" + pc.id + "»: некорректное время.");
         }
         if (!isInt(pc.amount)) {
           throw importError("Ожидающая монетка «" + pc.id + "»: некорректная сумма.");
         }
-        var expectedPcId = pc.isRepeat
+        if (piece != null && !PIECE_DENOM[pc.amount]) {
+          throw importError("Ожидающая монетка «" + pc.id + "»: некорректный номинал " + pc.amount + ".");
+        }
+        if (pcIsRepeat && pInfo[3] != null && parseInt(pInfo[3], 10) !== pc.createdAt) {
+          throw importError("Ожидающая монетка с некорректным id: «" + pc.id + "».");
+        }
+        var expectedPcId = (pc.isRepeat
           ? ("pc:" + pc.exerciseId + ":walk:" + pc.createdAt)
-          : ("pc:" + pc.exerciseId + ":first");
+          : ("pc:" + pc.exerciseId + ":first")) + (piece != null ? (":" + piece) : "");
         if (pc.id !== expectedPcId) {
           throw importError("Ожидающая монетка с некорректным id: «" + pc.id + "».");
         }
-        var pcEventId = pc.isRepeat
+        var pcBaseEvent = pc.isRepeat
           ? ("walk:" + pc.exerciseId + ":" + pc.createdAt)
           : ("first:" + pc.exerciseId);
+        var pcEventId = pcBaseEvent + (piece != null ? ("#" + piece) : "");
         if (seenIds[pcEventId]) {
           throw importError("Ожидающая монетка «" + pc.id + "» уже есть в журнале операций.");
         }
@@ -774,28 +998,62 @@
         }
         impPendingEvents[pcEventId] = 1;
         if (pc.isRepeat) {
-          if (pc.amount !== 1) {
-            throw importError("Ожидающая монетка повтора «" + pc.id + "» должна быть +1.");
+          if (piece == null && (pc.amount < 1 || pc.amount > REPEAT_REWARD_MAX)) {
+            throw importError("Ожидающая монетка повтора «" + pc.id + "» должна быть от 1 до " + REPEAT_REWARD_MAX + ".");
           }
           var pcDate = dateOf(pc.createdAt);
-          if ((impWalkByDate[pcDate] || 0) + 1 > 10) {
-            throw importError("Ожидающие монетки за " + pcDate + " превышают дневной лимит 10.");
+          if ((impWalkByDate[pcDate] || 0) + pc.amount > WALK_DAILY_MAX) {
+            throw importError("Ожидающие монетки за " + pcDate + " превышают дневной лимит " + WALK_DAILY_MAX + ".");
           }
-          impWalkByDate[pcDate] = (impWalkByDate[pcDate] || 0) + 1;
+          impWalkByDate[pcDate] = (impWalkByDate[pcDate] || 0) + pc.amount;
+          impGroupAdd(pcBaseEvent, "walk", true, piece, pc.amount);
         } else {
-          var pcMax = pc.firstTry ? 2 : 1;
-          if (pc.amount < 1 || pc.amount > pcMax) {
-            throw importError("Ожидающая монетка «" + pc.id + "» должна быть от 1 до " + pcMax + ".");
+          if (piece == null) {
+            var pcMax = pc.firstTry ? FIRST_MAX : FIRST_OTHER_MAX;
+            if (pc.amount < 1 || pc.amount > pcMax) {
+              throw importError("Ожидающая монетка «" + pc.id + "» должна быть от 1 до " + pcMax + ".");
+            }
           }
-          if ((impFirstBySection[pcSection] || 0) + pc.amount > 50) {
-            throw importError("Ожидающие монетки раздела «" + pcSection + "» превышают лимит 50.");
+          if ((impFirstBySection[pcSection] || 0) + pc.amount > SECTION_MAX) {
+            throw importError("Ожидающие монетки раздела «" + pcSection + "» превышают лимит " + SECTION_MAX + ".");
           }
-          if (impFirstTotal + pc.amount > 300) {
-            throw importError("Ожидающие монетки курса превышают лимит 300.");
+          if (impFirstTotal + pc.amount > COURSE_MAX) {
+            throw importError("Ожидающие монетки курса превышают лимит " + COURSE_MAX + ".");
           }
           impFirstBySection[pcSection] = (impFirstBySection[pcSection] || 0) + pc.amount;
           impFirstTotal += pc.amount;
+          impGroupAdd(pcBaseEvent, "first", pc.firstTry, piece, pc.amount);
         }
+      };
+      for (var pi = 0; pi < obj.pendingCoins.length; pi++) {
+        var pc = obj.pendingCoins[pi];
+        if (!isPlainObject(pc)) {
+          throw importError("Запись ожидающей монетки повреждена (номер " + (pi + 1) + ").");
+        }
+        checkKeys(pc, PENDING_KEYS, "pendingCoins");
+        if (pc.parts !== undefined && pc.parts !== null) {
+          if (!Array.isArray(pc.parts) || !pc.parts.length) {
+            throw importError("Ожидающая монетка «" + String(pc.id || "?") + "» без частей.");
+          }
+          if (pc.parts.length > MAX_PARTS) {
+            throw importError("Ожидающая монетка «" + String(pc.id || "?") + "» содержит слишком много частей.");
+          }
+          for (var pj = 0; pj < pc.parts.length; pj++) {
+            checkImportPendingPart(pc.parts[pj], (pi + 1) + "." + (pj + 1));
+          }
+          var headPart = pc.parts[0];
+          if (pc.id !== headPart.id || pc.exerciseId !== headPart.exerciseId || pc.section !== headPart.section ||
+            pc.firstTry !== headPart.firstTry || pc.isRepeat !== headPart.isRepeat || pc.createdAt !== headPart.createdAt) {
+            throw importError("Ожидающая монетка «" + String(pc.id || "?") + "» не совпадает со своей первой частью.");
+          }
+          var partsSum = 0;
+          for (var pk = 0; pk < pc.parts.length; pk++) partsSum += pc.parts[pk].amount;
+          if (pc.amount !== partsSum) {
+            throw importError("Ожидающая монетка «" + pc.id + "»: сумма не совпадает с частями.");
+          }
+          continue;
+        }
+        checkImportPendingPart(pc, pi + 1);
       }
     }
 
@@ -844,6 +1102,10 @@
       if (importPrizeMap && !importPrizeMap[pid]) {
         throw importError("Неизвестный приз «" + pid + "» в файле сохранения.");
       }
+    }
+
+    if (obj.medals !== undefined && obj.medals !== null && !Array.isArray(obj.medals)) {
+      throw importError("Список медалей в файле сохранения повреждён.");
     }
 
     if (!Array.isArray(obj.unlockedZones)) {
@@ -999,13 +1261,13 @@
     if (!(obj.daily.giftDate === "" || (typeof obj.daily.giftDate === "string" && DATE_RE.test(obj.daily.giftDate)))) {
       throw importError("Некорректная дата подарка в файле сохранения.");
     }
-    if (!isFiniteNumber(obj.daily.giftAmount) || obj.daily.giftAmount < 0 || obj.daily.giftAmount > 5) {
+    if (!isFiniteNumber(obj.daily.giftAmount) || obj.daily.giftAmount < 0 || obj.daily.giftAmount > GIFT_MAX) {
       throw importError("Некорректная сумма подарка в файле сохранения.");
     }
     if (!(obj.daily.walkDate === "" || (typeof obj.daily.walkDate === "string" && DATE_RE.test(obj.daily.walkDate)))) {
       throw importError("Некорректная дата прогулки в файле сохранения.");
     }
-    if (!isFiniteNumber(obj.daily.walkEarned) || obj.daily.walkEarned < 0 || obj.daily.walkEarned > 10) {
+    if (!isFiniteNumber(obj.daily.walkEarned) || obj.daily.walkEarned < 0 || obj.daily.walkEarned > WALK_DAILY_MAX) {
       throw importError("Некорректная сумма прогулки в файле сохранения.");
     }
 

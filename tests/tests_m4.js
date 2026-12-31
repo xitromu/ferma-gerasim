@@ -783,7 +783,7 @@
     var sw = readLocal("../sw.js");
     assert(sw && sw.length > 500, "sw.js прочитан");
     assert(sw.indexOf("ferma-gerasim-") !== -1, "версионированный префикс кеша");
-    assert(sw.indexOf('var CACHE_VERSION = "4.1.0"') !== -1, "версия кеша 4.1.0");
+    assert(sw.indexOf('var CACHE_VERSION = "4.2.0"') !== -1, "версия кеша 4.2.0");
     ['"./"', '"./index.html"', '"./manifest.webmanifest"', '"./assets/icons/icon-192.png"', '"./assets/icons/icon-512.png"'].forEach(function (entry) {
       assert(sw.indexOf(entry) !== -1, "precache " + entry);
     });
@@ -888,8 +888,8 @@
   test("M4-F покупка: модальная сцена и экран доставки — одна и та же реплика, цикл растёт один раз", function () {
     withAssets(function () {
       var st = baseState({ claimGift: true });
-      st.ledger.push({ id: "gift:2026-01-01", type: "gift", amount: 5, ts: 1000, date: "2026-01-01" });
-      st.ledger.push({ id: "gift:2026-01-02", type: "gift", amount: 5, ts: 2000, date: "2026-01-02" });
+      st.ledger.push({ id: "gift:2026-01-01", type: "gift", amount: 50, ts: 1000, date: "2026-01-01" });
+      st.ledger.push({ id: "gift:2026-01-02", type: "gift", amount: 50, ts: 2000, date: "2026-01-02" });
       st.coins = F.Economy.balance(st);
       withApp({ state: st }, function (host) {
         F.App.showScreen("shop", { from: "farm" });

@@ -195,6 +195,10 @@
     return w6(groups, columns === undefined ? groupsCount : columns);
   }
 
+  function w7(items) {
+    return { widget: "W7", data: { items: items || [] } };
+  }
+
   function cellOf(n) {
     n = clampInt(n, 1, 100);
     return { row: Math.floor((n - 1) / 10), col: (n - 1) % 10 };
@@ -996,7 +1000,11 @@
         e2 + " = " + evalForm(e2) + ".",
         actual === 0 ? "Оба значения равны — знак =." : (actual > 0 ? "Левое больше — знак >." : "Левое меньше — знак <.")
       ]),
-      visual: null
+      visual: w7([
+        { kind: "chip", icon: "item/coin", text: e1 },
+        { kind: "op", text: "?" },
+        { kind: "chip", icon: "item/coin", text: e2 }
+      ])
     }, [">", "<", "="], sign);
   }
 
@@ -1180,7 +1188,15 @@
         "Потом отдай " + c + ": " + sum + " − " + c + " = " + ans + ".",
         "Ответ: " + ans + "."
       ]),
-      visual: null
+      visual: w7([
+        { kind: "chip", icon: "item/apple", text: a + " яблок" },
+        { kind: "op", text: "+" },
+        { kind: "chip", text: b + " груш" },
+        { kind: "op", text: "−" },
+        { kind: "chip", text: c + " отдали" },
+        { kind: "op", text: "=" },
+        { kind: "chip", tone: "ask", text: "?" }
+      ])
     }, ans, [wrongAdd, sum, ans + 1, ans - 1, ans + 10, ans - 10, ans + 2, ans - 2], 4, 1, 100);
   }
 
@@ -2221,7 +2237,11 @@
         e2 + " = " + evalForm(e2) + ".",
         actual === 0 ? "Оба равны — знак =." : (actual > 0 ? "Левое больше — знак >." : "Левое меньше — знак <.")
       ]),
-      visual: null
+      visual: w7([
+        { kind: "chip", icon: "item/coin", text: e1 },
+        { kind: "op", text: "?" },
+        { kind: "chip", icon: "item/coin", text: e2 }
+      ])
     }, [">", "<", "="], sign);
     return { inst: inst, info: infoBase(["f-12", e1, e2], sign) };
   }
@@ -3269,7 +3289,7 @@
         "Одна карточка не подходит к остальным.",
         "Лишняя карточка — та, что отличается."
       ]),
-      visual: null
+      visual: w7(labels.map(function (lb) { return { kind: "chip", icon: "item/coin", text: lb }; }))
     }, labels, answerLabel);
     var sortedLabels = labels.slice().sort();
     return {
@@ -3280,6 +3300,273 @@
         rule: rule
       }
     };
+  }
+
+  // ============================================================
+  // Шаблоны тем n1/n2/n3 (новые ранние разделы)
+  // ============================================================
+
+  function buildMN101(rng, ctx) {
+    var a = randInt(rng, 1, 10);
+    var inst = buildNumericChoice(rng, {
+      prompt: "Сколько цыплят? Посчитай и покажи число",
+      skin: "bubbles",
+      hint: makeHint("Посчитай цыплят в рамке по одному.", [
+        "Считай слева направо: один, два, три…",
+        "В рамке " + a + " " + plural(a, "цыплёнок", "цыплёнка", "цыплят") + ".",
+        "Ответ: " + a + "."
+      ]),
+      visual: w2(a, 0, "chick", true)
+    }, a, [a - 1, a + 1, a - 2, a + 2], ctx.level <= 2 ? 3 : 4, 1, 10);
+    return { inst: inst, info: infoBase(["m-n1-01", a], a) };
+  }
+
+  function buildMN102(rng, ctx) {
+    var n = randInt(rng, 1, 19);
+    var ans = n + 1;
+    var inst = buildNumericChoice(rng, {
+      prompt: "Какое число сразу после " + n + "?",
+      skin: "road",
+      hint: makeHint("Шагни вперёд на один: " + n + ", " + ans + ".", [
+        "Начни с числа " + n + ".",
+        "Один шаг вперёд — на один больше.",
+        "Ответ: " + ans + "."
+      ]),
+      visual: w1Range(n, ans, [n])
+    }, ans, [n - 1, n, ans + 1], ctx.level <= 2 ? 3 : 4, 1, 20);
+    return { inst: inst, info: infoBase(["m-n1-02", n], ans) };
+  }
+
+  function buildMN103(rng, ctx) {
+    var n = randInt(rng, 2, 20);
+    var ans = n - 1;
+    var inst = buildNumericChoice(rng, {
+      prompt: "Какое число стоит сразу перед " + n + "?",
+      skin: "road",
+      hint: makeHint("Шагни назад на один: " + n + ", " + ans + ".", [
+        "Начни с числа " + n + ".",
+        "Один шаг назад — на один меньше.",
+        "Ответ: " + ans + "."
+      ]),
+      visual: w1Range(ans, n, [n])
+    }, ans, [n + 1, n, ans - 1], ctx.level <= 2 ? 3 : 4, 1, 20);
+    return { inst: inst, info: infoBase(["m-n1-03", n], ans) };
+  }
+
+  function buildMN104(rng, ctx) {
+    var n = randInt(rng, 2, 19);
+    var side = rng() < 0.5 ? "left" : "right";
+    var ans = side === "left" ? n - 1 : n + 1;
+    var inst = buildNumericChoice(rng, {
+      prompt: side === "left" ? "У числа " + n + " два соседа. Кто слева?" : "У числа " + n + " два соседа. Кто справа?",
+      skin: "choice",
+      hint: makeHint("Сосед слева на один меньше, справа — на один больше.", [
+        side === "left" ? "Слева — на один меньше." : "Справа — на один больше.",
+        side === "left" ? n + " − 1 = " + ans + "." : n + " + 1 = " + ans + ".",
+        "Ответ: " + ans + "."
+      ]),
+      visual: w1Range(n - 1, n + 1, [n])
+    }, ans, [side === "left" ? n + 1 : n - 1, ans + 1, ans - 1], ctx.level <= 2 ? 3 : 4, 1, 20);
+    return { inst: inst, info: infoBase(["m-n1-04", n, side], ans) };
+  }
+
+  function buildMN105(rng, ctx) {
+    var a = randInt(rng, 1, 19);
+    var b = a + randInt(rng, 1, Math.min(8, 20 - a));
+    var correct = Math.max(a, b);
+    var other = Math.min(a, b);
+    var inst = buildNumericChoice(rng, {
+      prompt: "Какое из двух чисел больше?",
+      skin: "choice",
+      hint: makeHint("Больше то число, что стоит правее на ленте.", [
+        "Числа растут вправо.",
+        "Правее стоит " + correct + ".",
+        "Ответ: " + correct + "."
+      ]),
+      visual: w1Range(a, b, [a, b])
+    }, correct, [other, correct + 1, correct - 1 > 0 ? correct - 1 : other + 1], ctx.level <= 2 ? 3 : 4, 1, 20);
+    return { inst: inst, info: infoBase(["m-n1-05", a, b], correct) };
+  }
+
+  function buildMN201(rng, ctx) {
+    var a = randInt(rng, 1, 8);
+    var b = randInt(rng, 1, 10 - a);
+    var sum = a + b;
+    var inst = buildNumericChoice(rng, {
+      prompt: a + " + " + b + " = ?",
+      skin: "bubbles",
+      hint: makeHint("Начни с " + a + " и шагай вперёд.", [
+        "Считай от " + a + " дальше.",
+        "Прибавь " + b + ".",
+        "Ответ: " + sum + "."
+      ]),
+      visual: w4(sum, a)
+    }, sum, [sum - 1, sum + 1, b], ctx.level <= 2 ? 3 : 4, 1, 10);
+    return { inst: inst, info: infoBase(["m-n2-01", a, b], sum) };
+  }
+
+  function buildMN202(rng, ctx) {
+    var b = randInt(rng, 1, 9);
+    var ans = 10 - b;
+    var inst = buildNumericChoice(rng, {
+      prompt: "10 − " + b + " = ?",
+      skin: "bubbles",
+      hint: makeHint("Зачеркни " + b + " бусин и посчитай оставшиеся.", [
+        "Было 10 бусин.",
+        "Убрали " + b + ".",
+        "Осталось " + ans + "."
+      ]),
+      visual: w3(10, rangeArr(1, ans, 1), rangeArr(1, b, 1))
+    }, ans, [b, ans + 1, ans - 1 > 0 ? ans - 1 : ans + 2], ctx.level <= 2 ? 3 : 4, 1, 10);
+    return { inst: inst, info: infoBase(["m-n2-02", b], ans) };
+  }
+
+  function buildMN203(rng, ctx) {
+    var p = randInt(rng, 1, 9);
+    var ans = 10 - p;
+    var inst = buildNumericChoice(rng, {
+      prompt: p + " + ? = 10. Сколько не хватает?",
+      skin: "bubbles",
+      hint: makeHint("Дополни " + p + " до 10.", [
+        "В рамке уже " + p + ".",
+        "Пустых клеточек " + ans + ".",
+        "Ответ: " + ans + "."
+      ]),
+      visual: w2(p, 0, "grain", true)
+    }, ans, [p, ans + 1, ans - 1 > 0 ? ans - 1 : ans + 2], ctx.level <= 2 ? 3 : 4, 1, 10);
+    return { inst: inst, info: infoBase(["m-n2-03", p], ans) };
+  }
+
+  function buildMN204(rng, ctx) {
+    var T = randInt(rng, 3, 10);
+    var p = randInt(rng, 1, T - 1);
+    var ans = T - p;
+    var inst = buildNumericChoice(rng, {
+      prompt: T + " − " + p + " = ?",
+      skin: "choice",
+      hint: makeHint("Сколько добавить к " + p + ", чтобы стало " + T + "?", [
+        p + " и ещё сколько — это " + T + "?",
+        "Проверь: " + p + " + " + ans + " = " + T + ".",
+        "Ответ: " + ans + "."
+      ]),
+      visual: w4(T, p)
+    }, ans, [ans + 1, ans - 1 > 0 ? ans - 1 : ans + 2, p], ctx.level <= 2 ? 3 : 4, 1, 10);
+    return { inst: inst, info: infoBase(["m-n2-04", T, p], ans) };
+  }
+
+  function buildMN205(rng, ctx) {
+    var plus = rng() < 0.5;
+    var a = plus ? randInt(rng, 1, 9) : randInt(rng, 2, 10);
+    var ans = plus ? a + 1 : a - 1;
+    var inst = buildNumericChoice(rng, {
+      prompt: plus ? "Какое число на один больше, чем " + a + "?" : "Какое число на один меньше, чем " + a + "?",
+      skin: "road",
+      hint: makeHint(plus ? "Шагни вперёд на один." : "Шагни назад на один.", [
+        plus ? "Начни с " + a + " и шагни вперёд." : "Начни с " + a + " и шагни назад.",
+        plus ? a + " + 1 = " + ans + "." : a + " − 1 = " + ans + ".",
+        "Ответ: " + ans + "."
+      ]),
+      visual: w1(1, 10, 1, 1, 10, [a], [])
+    }, ans, [plus ? a - 1 > 0 ? a - 1 : ans + 1 : a + 1, ans + 1, ans - 1 > 0 ? ans - 1 : ans + 2], ctx.level <= 2 ? 3 : 4, 1, 10);
+    return { inst: inst, info: infoBase(["m-n2-05", a, plus ? "p" : "m"], ans) };
+  }
+
+  function buildMN301(rng, ctx) {
+    var n = randInt(rng, 20, 39);
+    var ans = n + 1;
+    var inst = buildNumericChoice(rng, {
+      prompt: "Какое число сразу после " + n + "?",
+      skin: "road",
+      hint: makeHint("Шагни вперёд на один: " + n + ", " + ans + ".", [
+        "Начни с числа " + n + ".",
+        "Один шаг вперёд.",
+        "Ответ: " + ans + "."
+      ]),
+      visual: w1Range(n, ans, [n])
+    }, ans, [n - 1, n, ans + 1, ans - 10 > 0 ? ans - 10 : n], ctx.level <= 2 ? 3 : 4, 1, 40);
+    return { inst: inst, info: infoBase(["m-n3-01", n], ans) };
+  }
+
+  function buildMN302(rng, ctx) {
+    var n = randInt(rng, 21, 40);
+    var ans = n - 1;
+    var inst = buildNumericChoice(rng, {
+      prompt: "Какое число стоит сразу перед " + n + "?",
+      skin: "road",
+      hint: makeHint("Шагни назад на один: " + n + ", " + ans + ".", [
+        "Начни с числа " + n + ".",
+        "Один шаг назад.",
+        "Ответ: " + ans + "."
+      ]),
+      visual: w1Range(ans, n, [n])
+    }, ans, [n + 1, n, ans - 1 > 0 ? ans - 1 : n], ctx.level <= 2 ? 3 : 4, 1, 40);
+    return { inst: inst, info: infoBase(["m-n3-02", n], ans) };
+  }
+
+  function buildMN303(rng, ctx) {
+    var a = randInt(rng, 1, 30);
+    var ans = a + 10;
+    var inst = buildNumericChoice(rng, {
+      prompt: "К числу " + a + " прибавили десять. Сколько стало?",
+      skin: "road",
+      hint: makeHint("Прибавить десять — один десяток вперёд.", [
+        "Десятки увеличиваются на один.",
+        "Единицы остаются прежними.",
+        a + " + 10 = " + ans + "."
+      ]),
+      visual: w1Range(a, ans, [a])
+    }, ans, [a + 1, ans + 1, ans - 10 > 0 && ans - 10 !== a ? ans - 10 : a + 2], ctx.level <= 2 ? 3 : 4, 1, 40);
+    return { inst: inst, info: infoBase(["m-n3-03", a], ans) };
+  }
+
+  function buildMN304(rng, ctx) {
+    var plus = rng() < 0.5;
+    var a = plus ? randInt(rng, 1, 30) : randInt(rng, 11, 40);
+    var ans = plus ? a + 10 : a - 10;
+    var inst = buildNumericChoice(rng, {
+      prompt: plus ? "Какое число на десять больше числа " + a + "?" : "Какое число на десять меньше числа " + a + "?",
+      skin: "road",
+      hint: makeHint(plus ? "На десять больше — один десяток вперёд." : "На десять меньше — один десяток назад.", [
+        plus ? "Прибавь к " + a + " десять." : "Отними от " + a + " десять.",
+        "Единицы не меняются.",
+        "Ответ: " + ans + "."
+      ]),
+      visual: w1Range(Math.min(a, ans), Math.max(a, ans), [a])
+    }, ans, [a + 1, plus ? ans + 10 <= 40 ? ans + 10 : a : ans - 10 > 0 && ans - 10 !== a ? ans - 10 : a, ans + 1], ctx.level <= 2 ? 3 : 4, 1, 40);
+    return { inst: inst, info: infoBase(["m-n3-04", a, plus ? "p" : "m"], ans) };
+  }
+
+  function buildMN305(rng, ctx) {
+    var a = randInt(rng, 2, 40);
+    var b = randInt(rng, 1, a - 1);
+    var ans = a - b;
+    var inst = buildNumericChoice(rng, {
+      prompt: "У Герасима " + a + " яблок, у Пирата " + b + ". На сколько больше?",
+      skin: "feeding",
+      hint: makeHint("Отними меньшее число из большего.", [
+        "У Герасима " + a + ".",
+        "У Пирата " + b + ".",
+        a + " − " + b + " = " + ans + "."
+      ]),
+      visual: w4(a, b)
+    }, ans, [ans + 1, ans - 1 > 0 ? ans - 1 : ans + 2, Math.min(a + b, 40)], ctx.level <= 2 ? 3 : 4, 1, 40);
+    return { inst: inst, info: infoBase(["m-n3-05", a, b], ans) };
+  }
+
+  function buildMN306(rng, ctx) {
+    var k = randInt(rng, 1, 4);
+    var n = 10 * k;
+    var inst = buildNumericChoice(rng, {
+      prompt: "Сколько десятков в числе " + n + "?",
+      skin: "bubbles",
+      hint: makeHint("Десяток — это десять. Считай десятками.", [
+        "10 — один десяток.",
+        "20 — два десятка, 30 — три.",
+        "Ответ: " + k + "."
+      ]),
+      visual: w1Tens([10, 20, 30, 40])
+    }, k, [k + 1 <= 4 ? k + 1 : k - 1, k - 1 > 0 ? k - 1 : k + 1, n], ctx.level <= 2 ? 3 : 4, 1, 4);
+    return { inst: inst, info: infoBase(["m-n3-06", n], k) };
   }
 
   // простой пул равенств для f-24 темы г
@@ -3398,12 +3685,12 @@
     number: 25,
     level: 3,
     title: "Полный микс",
-    subtopic: "Случайные примерчики по темам а–д",
+    subtopic: "Случайные примерчики по открытым разделам",
     mode: "mixed",
     engine: "A",
     skin: "choice",
     widget: null,
-    topics: ["a", "b", "c", "d", "e"],
+    topics: ["n1", "n2", "n3", "a", "b", "c", "d", "e"],
     levels: [1, 5],
     defaultLevel: 3,
     generate: function (rng, opts) {
@@ -3423,18 +3710,74 @@
   mixedTemplates.push(fullMixTemplate);
   byId[fullMixTemplate.id] = fullMixTemplate;
 
+  // Внутренние шаблоны новых ранних тем (не входят в 25 позиций раздела f)
+  var EXTRA_TEMPLATE_DEFS = [
+    { id: "m-n1-01", number: 0, title: "Сколько цыплят?", subtopic: "Счёт до 10 по рамке", topics: ["n1"], levels: [1, 3], defaultLevel: 1, engine: "D", skin: "bubbles", builder: buildMN101 },
+    { id: "m-n1-02", number: 0, title: "Число после", subtopic: "Следующее число до 20", topics: ["n1"], levels: [1, 3], defaultLevel: 1, engine: "B", skin: "road", builder: buildMN102 },
+    { id: "m-n1-03", number: 0, title: "Число перед", subtopic: "Предыдущее число до 20", topics: ["n1"], levels: [1, 3], defaultLevel: 1, engine: "B", skin: "road", builder: buildMN103 },
+    { id: "m-n1-04", number: 0, title: "Соседи числа", subtopic: "Соседи числа до 20", topics: ["n1"], levels: [1, 3], defaultLevel: 2, engine: "A", skin: "choice", builder: buildMN104 },
+    { id: "m-n1-05", number: 0, title: "Какое больше", subtopic: "Сравнение чисел до 20", topics: ["n1"], levels: [1, 3], defaultLevel: 2, engine: "A", skin: "choice", builder: buildMN105 },
+    { id: "m-n2-01", number: 0, title: "Сложение до 10", subtopic: "a + b ≤ 10", topics: ["n2"], levels: [1, 3], defaultLevel: 1, engine: "D", skin: "bubbles", builder: buildMN201 },
+    { id: "m-n2-02", number: 0, title: "Вычитание из 10", subtopic: "10 − b", topics: ["n2"], levels: [1, 3], defaultLevel: 1, engine: "D", skin: "bubbles", builder: buildMN202 },
+    { id: "m-n2-03", number: 0, title: "Сколько не хватает до 10", subtopic: "Дополнение до 10", topics: ["n2"], levels: [1, 3], defaultLevel: 1, engine: "D", skin: "bubbles", builder: buildMN203 },
+    { id: "m-n2-04", number: 0, title: "Пример из домика", subtopic: "Вычитание в пределах 10", topics: ["n2"], levels: [1, 3], defaultLevel: 1, engine: "D", skin: "choice", builder: buildMN204 },
+    { id: "m-n2-05", number: 0, title: "На один больше или меньше", subtopic: "±1 в пределах 10", topics: ["n2"], levels: [1, 3], defaultLevel: 1, engine: "B", skin: "road", builder: buildMN205 },
+    { id: "m-n3-01", number: 0, title: "Число после до 40", subtopic: "Следующее число 20–40", topics: ["n3"], levels: [1, 3], defaultLevel: 1, engine: "B", skin: "road", builder: buildMN301 },
+    { id: "m-n3-02", number: 0, title: "Число перед до 40", subtopic: "Предыдущее число 21–40", topics: ["n3"], levels: [1, 3], defaultLevel: 1, engine: "B", skin: "road", builder: buildMN302 },
+    { id: "m-n3-03", number: 0, title: "Плюс десять", subtopic: "+10 в пределах 40", topics: ["n3"], levels: [1, 3], defaultLevel: 2, engine: "B", skin: "road", builder: buildMN303 },
+    { id: "m-n3-04", number: 0, title: "На десять больше или меньше", subtopic: "±10 в пределах 40", topics: ["n3"], levels: [1, 3], defaultLevel: 2, engine: "B", skin: "road", builder: buildMN304 },
+    { id: "m-n3-05", number: 0, title: "На сколько больше", subtopic: "Разностное сравнение до 40", topics: ["n3"], levels: [1, 3], defaultLevel: 2, engine: "D", skin: "feeding", builder: buildMN305 },
+    { id: "m-n3-06", number: 0, title: "Сколько десятков", subtopic: "Десятки в круглых числах до 40", topics: ["n3"], levels: [1, 3], defaultLevel: 1, engine: "D", skin: "bubbles", builder: buildMN306 }
+  ];
+
+  var mixedExtraTemplates = [];
+  for (var xi = 0; xi < EXTRA_TEMPLATE_DEFS.length; xi++) {
+    var xdef = EXTRA_TEMPLATE_DEFS[xi];
+    var xtpl = makeTemplate(xdef, xdef.builder);
+    xtpl.extra = true;
+    mixedExtraTemplates.push(xtpl);
+    TEMPLATE_BY_ID[xtpl.id] = xtpl;
+    byId[xtpl.id] = xtpl;
+  }
+
   // ============================================================
   // Общий генератор F.Content.mixedGenerator
   // ============================================================
-  var TOPIC_WEIGHTS = { a: 10, b: 18, c: 16, d: 24, e: 32 };
-  var TOPIC_ORDER = ["a", "b", "c", "d", "e"];
+  var TOPIC_WEIGHTS = { n1: 10, n2: 18, n3: 14, a: 10, b: 18, c: 16, d: 24, e: 32 };
+  var TOPIC_ORDER = ["n1", "n2", "n3", "a", "b", "c", "d", "e"];
   var TOPIC_TEMPLATES = {
+    n1: ["m-n1-01", "m-n1-02", "m-n1-03", "m-n1-04", "m-n1-05"],
+    n2: ["m-n2-01", "m-n2-02", "m-n2-03", "m-n2-04", "m-n2-05"],
+    n3: ["m-n3-01", "m-n3-02", "m-n3-03", "m-n3-04", "m-n3-05", "m-n3-06"],
     a: ["f-01"],
     b: ["f-02", "f-03", "f-10", "f-11", "f-12", "f-13", "f-22", "f-23", "f-24"],
     c: ["f-14", "f-15", "f-16", "f-17", "f-18", "f-21", "f-22", "f-23", "f-24"],
     d: ["f-17", "f-18", "f-19", "f-20", "f-21", "f-22", "f-23", "f-24"],
     e: ["f-04", "f-05", "f-06", "f-07", "f-08", "f-09", "f-10", "f-11", "f-12", "f-13", "f-21", "f-22", "f-23", "f-24"]
   };
+
+  // Темы, доступные для смешанного тренажёра по открытым разделам (fail-closed: не-массив → пусто)
+  function resolveAvailableTopics(unlockedSectionIds) {
+    if (!Array.isArray(unlockedSectionIds)) return [];
+    var out = [];
+    for (var i = 0; i < TOPIC_ORDER.length; i++) {
+      if (unlockedSectionIds.indexOf(TOPIC_ORDER[i]) !== -1) out.push(TOPIC_ORDER[i]);
+    }
+    return out;
+  }
+
+  // availableTopics: undefined — прежнее поведение (все темы); null/[]/не-массив — пусто (fail-closed)
+  function allowedTopicsOf(opts) {
+    if (!opts || opts.availableTopics === undefined) return TOPIC_ORDER.slice();
+    var raw = opts.availableTopics;
+    if (!Array.isArray(raw)) return [];
+    var out = [];
+    for (var i = 0; i < raw.length; i++) {
+      var t = raw[i];
+      if (TOPIC_ORDER.indexOf(t) !== -1 && out.indexOf(t) === -1) out.push(t);
+    }
+    return out;
+  }
 
   function factPool(templateId, level) {
     if (templateId === "f-17") return factPool17(level);
@@ -3558,7 +3901,7 @@
   ];
 
   function eligibleByTopic(level, opts, repeatFree, history) {
-    var allowedTopics = Array.isArray(opts.availableTopics) && opts.availableTopics.length ? opts.availableTopics : TOPIC_ORDER;
+    var allowedTopics = allowedTopicsOf(opts);
     var onlyTemplates = Array.isArray(opts.templates) ? opts.templates : null;
     var disabled = Array.isArray(opts.disabledTemplates) ? opts.disabledTemplates : [];
     var out = {};
@@ -3616,46 +3959,42 @@
     return null;
   }
 
-  function fallbackBuild(rng) {
-    var useTen = rng() < 0.5;
-    if (useTen) {
-      var p = randInt(rng, 1, 9);
-      var ans = 10 - p;
-      var inst = buildNumericChoice(rng, {
-        prompt: p + " + ? = 10. Сколько не хватает?",
-        skin: "choice",
-        hint: makeHint("Дополни до 10.", [
-          "В рамке уже " + p + ".",
-          "До 10 не хватает " + ans + ".",
-          "Ответ: " + ans + "."
-        ]),
-        visual: w2(p, 0, "apple", true)
-      }, ans, [ans + 1, ans - 1, ans + 2, ans - 2], 3, 1, 10);
-      return {
-        instance: inst,
-        info: { templateId: "f-10", topic: "b", level: 1, answer: ans, signature: "fallback|10|" + p + "=>" + ans, optionKey: computeOptionKey(inst), relaxed: 6, attempts: 1, fallback: true }
-      };
+  // Надёжный запасной шаблон только из разрешённых тем; при пустом списке — null.
+  function fallbackBuild(rng, topics) {
+    var allowed = Array.isArray(topics) ? topics : [];
+    if (!allowed.length) return null;
+    for (var ti = 0; ti < TOPIC_ORDER.length; ti++) {
+      var topic = TOPIC_ORDER[ti];
+      if (allowed.indexOf(topic) === -1) continue;
+      var list = TOPIC_TEMPLATES[topic] || [];
+      for (var j = 0; j < list.length; j++) {
+        var tpl = TEMPLATE_BY_ID[list[j]];
+        if (!tpl) continue;
+        var lv = clampInt(tpl.levels ? tpl.levels[0] : 1, 1, 5);
+        for (var attempt = 0; attempt < 4; attempt++) {
+          var built = null;
+          try { built = tpl._build(rng, { level: lv, topic: topic }); } catch (err) { built = null; }
+          if (!built || !isMathValid(built.instance, built.info)) continue;
+          var info = built.info || {};
+          info.templateId = tpl.id;
+          info.topic = topic;
+          info.level = lv;
+          info.relaxed = 6;
+          info.attempts = attempt + 1;
+          info.fallback = true;
+          if (!info.signature) info.signature = "fallback|" + tpl.id + "|" + lv;
+          return { instance: built.instance, meta: info };
+        }
+      }
     }
-    var T = 5, pp = randInt(rng, 1, T - 1), a5 = T - pp;
-    var inst2 = buildNumericChoice(rng, {
-      prompt: T + " − " + pp + " = ?",
-      skin: "choice",
-      hint: makeHint("Состав числа " + T + ".", [
-        T + " — это " + pp + " и " + a5 + ".",
-        T + " − " + pp + " = " + a5 + ".",
-        "Ответ: " + a5 + "."
-      ]),
-      visual: w4(T, pp)
-    }, a5, [a5 + 1, a5 - 1, T + pp, a5 + 2], 3, 1, 10);
-    return {
-      instance: inst2,
-      info: { templateId: "f-02", topic: "b", level: 1, answer: a5, signature: "fallback|2|" + T + "|" + pp + "=>" + a5, optionKey: computeOptionKey(inst2), relaxed: 6, attempts: 1, fallback: true }
-    };
+    return null;
   }
 
   function next(rng, opts) {
     rng = ensureRng(rng);
     opts = opts || {};
+    var topics = allowedTopicsOf(opts);
+    if (!topics.length) return null;
     var level = clampInt(opts.level === undefined || opts.level === null ? 3 : opts.level, 1, 5);
     var rawHistory = Array.isArray(opts.history) ? opts.history : [];
     var history = rawHistory.slice(-20);
@@ -3687,14 +4026,18 @@
         }
       }
     }
-    return fallbackBuild(rng);
+    return fallbackBuild(rng, topics);
   }
 
   C.mixedTemplates = mixedTemplates;
+  C.mixedExtraTemplates = mixedExtraTemplates;
   C.mixedGenerator = {
     TOPIC_WEIGHTS: TOPIC_WEIGHTS,
     TOPIC_ORDER: TOPIC_ORDER,
     TOPIC_TEMPLATES: TOPIC_TEMPLATES,
+    resolveAvailableTopics: resolveAvailableTopics,
+    allowedTopics: allowedTopicsOf,
+    fallback: function (rng, topics) { return fallbackBuild(ensureRng(rng), topics); },
     SIGNATURE_WINDOW: 20,
     ANSWER_WINDOW: 4,
     OPTION_WINDOW: 10,

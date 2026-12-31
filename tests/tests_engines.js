@@ -632,6 +632,10 @@
 
   test("pairs: неверная пара мягко сбрасывается, верная блокируется", function () {
     var host = makeHost();
+    var origST = window.setTimeout, origCT = window.clearTimeout;
+    var timers = [], nextId = 1;
+    window.setTimeout = function (cb, ms) { var id = nextId++; timers.push({ id: id, cb: cb, ms: ms }); return id; };
+    window.clearTimeout = function (id) { for (var i = 0; i < timers.length; i++) if (timers[i].id === id) { timers.splice(i, 1); return; } };
     try {
       var root = document.createElement("div");
       host.appendChild(root);
@@ -649,10 +653,20 @@
       assertEq(answers.length, 1, "неверная пара сообщила об ошибке");
       assertEq(answers[0].correct, false, "пара неверная");
       assert(!q(root, '.fg-pair-left[data-id="l1"]').classList.contains("fg-selected"), "выделение снято");
+      assert(q(root, '.fg-pair-left[data-id="l1"]').classList.contains("fg-wrong"), "M11-B: красная подсветка видна");
+      assert(q(root, '.fg-pair-right[data-id="r2"]').classList.contains("fg-wrong"), "M11-B: правая тоже подсвечена");
       assert(!q(root, '.fg-pair-left[data-id="l1"]').classList.contains("fg-paired"), "неверная пара не заблокирована");
       assert(!q(root, '.fg-pair-right[data-id="r2"]').classList.contains("fg-paired"), "правая не заблокирована");
+      click(q(root, '.fg-pair-left[data-id="l1"]'));
+      assert(!q(root, '.fg-pair-left[data-id="l1"]').classList.contains("fg-selected"), "клик по тем же карточкам во время подсветки игнорируется");
       api.applyWrong();
-      assert(!q(root, '.fg-pair-left[data-id="l1"]').classList.contains("fg-wrong"), "applyWrong убрал мягкую метку");
+      assert(q(root, '.fg-pair-left[data-id="l1"]').classList.contains("fg-wrong"), "applyWrong не снимает подсветку синхронно");
+      var hold = timers.filter(function (t) { return t.ms >= 600 && t.ms <= 800; })[0];
+      assert(hold, "таймер снятия подсветки 600–800 мс");
+      timers.splice(timers.indexOf(hold), 1);
+      hold.cb();
+      assert(!q(root, '.fg-pair-left[data-id="l1"]').classList.contains("fg-wrong"), "подсветка снята по таймеру");
+      assert(!q(root, '.fg-pair-right[data-id="r2"]').classList.contains("fg-wrong"), "правая подсветка снята");
 
       click(q(root, '.fg-pair-left[data-id="l1"]'));
       click(q(root, '.fg-pair-right[data-id="r1"]'));
@@ -668,7 +682,10 @@
 
       api.destroy();
       assertEq(root.children.length, 0, "destroy очистил root");
+      assertEq(timers.length, 0, "destroy очистил таймер подсветки");
     } finally {
+      window.setTimeout = origST;
+      window.clearTimeout = origCT;
       removeHost(host);
     }
   });
@@ -688,7 +705,7 @@
       assertEq(rec.complete.length, 1, "onComplete ровно один раз");
       assertEq(rec.complete[0].firstTry, true, "firstTry:true");
       assertEq(rec.complete[0].attempts, 1, "attempts:1");
-      assertEq(Object.keys(rec.complete[0]).sort().join(","), "attempts,firstTry", "поля результата");
+      assertEq(Object.keys(rec.complete[0]).sort().join(","), "attempts,errors,firstTry", "поля результата");
 
       var cel = q(rec.root, ".fg-celebrate");
       assert(cel && !cel.hidden, "праздник показан");
@@ -919,6 +936,10 @@
   });
 
   test("ExerciseUI: пара «неверная → верная» для pairs", function () {
+    var origST = window.setTimeout, origCT = window.clearTimeout;
+    var timers = [], nextId = 1;
+    window.setTimeout = function (cb, ms) { var id = nextId++; timers.push({ id: id, cb: cb, ms: ms }); return id; };
+    window.clearTimeout = function (id) { for (var i = 0; i < timers.length; i++) if (timers[i].id === id) { timers.splice(i, 1); return; } };
     var rec = mountUI(pairsData());
     try {
       assertEq(qa(rec.root, ".fg-pair-card").length, 4, "четыре карточки");
@@ -929,6 +950,12 @@
       assert(q(rec.root, ".fg-feedback").textContent.indexOf("Попробуем ещё раз") !== -1, "мягкая фраза после ошибки");
       assert(!q(rec.root, '.fg-pair-left[data-id="l1"]').classList.contains("fg-paired"), "неверная пара не заблокирована");
       assert(!q(rec.root, '.fg-pair-left[data-id="l1"]').classList.contains("fg-selected"), "выделение снято");
+      assert(q(rec.root, '.fg-pair-left[data-id="l1"]').classList.contains("fg-wrong"), "M11-B: подсветка ошибки видна");
+      var holdT = timers.filter(function (t) { return t.ms >= 600 && t.ms <= 800; })[0];
+      assert(holdT, "таймер подсветки 600–800 мс");
+      timers.splice(timers.indexOf(holdT), 1);
+      holdT.cb();
+      assert(!q(rec.root, '.fg-pair-left[data-id="l1"]').classList.contains("fg-wrong"), "подсветка снята по таймеру");
 
       click(q(rec.root, '.fg-pair-left[data-id="l1"]'));
       click(q(rec.root, '.fg-pair-right[data-id="r1"]'));
@@ -942,6 +969,8 @@
       assertEq(rec.complete[0].attempts, 2, "attempts:2");
       assert(q(rec.root, ".fg-celebrate") && !q(rec.root, ".fg-celebrate").hidden, "праздник показан");
     } finally {
+      window.setTimeout = origST;
+      window.clearTimeout = origCT;
       removeHost(rec.host);
     }
   });
@@ -1246,7 +1275,7 @@
         assertEq(rec.complete.length, 1, "onComplete ровно один раз");
         assertEq(rec.complete[0].firstTry, true, "firstTry:true");
         assertEq(rec.complete[0].attempts, 1, "attempts:1");
-        assertEq(Object.keys(rec.complete[0]).sort().join(","), "attempts,firstTry", "поля результата");
+        assertEq(Object.keys(rec.complete[0]).sort().join(","), "attempts,errors,firstTry", "поля результата");
         assert(!q(rec.root, ".fg-celebrate").hidden, "праздник показан");
         assert(q(rec.root, ".fg-stage").classList.contains("fg-locked"), "ввод заблокирован");
         assert(mopt(rec.root, "o1").classList.contains("fg-correct"), "верный o1 подсвечен");

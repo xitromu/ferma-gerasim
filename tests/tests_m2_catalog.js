@@ -56,47 +56,47 @@
     { id: "home", c0: 0, r0: 9, c1: 3, r1: 12, opensAfter: null, startsOpen: true },
     { id: "pen", c0: 7, r0: 10, c1: 11, r1: 13, opensAfter: null, startsOpen: true },
     { id: "well", c0: 4, r0: 10, c1: 6, r1: 12, opensAfter: null, startsOpen: true },
-    { id: "coop", c0: 0, r0: 3, c1: 2, r1: 5, opensAfter: "a", startsOpen: false },
-    { id: "field", c0: 3, r0: 3, c1: 6, r1: 6, opensAfter: "a", startsOpen: false },
-    { id: "pond", c0: 7, r0: 3, c1: 11, r1: 6, opensAfter: "b", startsOpen: false },
-    { id: "ambarn", c0: 7, r0: 0, c1: 11, r1: 2, opensAfter: "b", startsOpen: false },
-    { id: "cowshed", c0: 0, r0: 6, c1: 2, r1: 8, opensAfter: "c", startsOpen: false },
-    { id: "tractor", c0: 4, r0: 7, c1: 6, r1: 9, opensAfter: "c", startsOpen: false },
-    { id: "stable", c0: 8, r0: 7, c1: 11, r1: 9, opensAfter: "d", startsOpen: false },
-    { id: "doghouse", c0: 1, r0: 13, c1: 3, r1: 15, opensAfter: "d", startsOpen: false },
-    { id: "garden", c0: 0, r0: 0, c1: 2, r1: 2, opensAfter: "e", startsOpen: false },
-    { id: "apiary", c0: 3, r0: 0, c1: 5, r1: 2, opensAfter: "e", startsOpen: false }
+    { id: "coop", c0: 0, r0: 3, c1: 2, r1: 5, opensAfter: "n1", startsOpen: false },
+    { id: "field", c0: 3, r0: 3, c1: 6, r1: 6, opensAfter: "n1", startsOpen: false },
+    { id: "pond", c0: 7, r0: 3, c1: 11, r1: 6, opensAfter: "n2", startsOpen: false },
+    { id: "ambarn", c0: 7, r0: 0, c1: 11, r1: 2, opensAfter: "n3", startsOpen: false },
+    { id: "cowshed", c0: 0, r0: 6, c1: 2, r1: 8, opensAfter: "n3", startsOpen: false },
+    { id: "tractor", c0: 4, r0: 7, c1: 6, r1: 9, opensAfter: "b", startsOpen: false },
+    { id: "stable", c0: 8, r0: 7, c1: 11, r1: 9, opensAfter: "a", startsOpen: false },
+    { id: "doghouse", c0: 1, r0: 13, c1: 3, r1: 15, opensAfter: "a", startsOpen: false },
+    { id: "garden", c0: 0, r0: 0, c1: 2, r1: 2, opensAfter: "c", startsOpen: false },
+    { id: "apiary", c0: 3, r0: 0, c1: 5, r1: 2, opensAfter: "d", startsOpen: false }
   ];
 
   var ANIMALS_EXPECT = [
-    ["sheep_romashka", "Овечка Ромашка", 7, 6, "pen", "start", "тёплая", "pen/romashka"],
-    ["sheep_ram", "Барашек Бублик", 9, 2, "pen", "start", "тёплая", "pen/ram"],
-    ["goat", "Козочка Мила", 8, 4, "pen", "start", "тёплая", "pen/goat"],
-    ["chick", "Цыплёнок Пискун", 4, 3, "coop", "a", "обычная", null],
-    ["hen", "Курочка Пеструшка", 6, 5, "coop", "a", "обычная", null],
-    ["rooster", "Петушок Голосистый", 8, 2, "coop", "a", "тёплая", null],
-    ["goldfish", "Золотая рыбка", 3, 6, "pond", "b", "обычная", null],
-    ["carp", "Карп-полосатик", 4, 4, "pond", "b", "обычная", null],
-    ["duck", "Уточка Кряква", 7, 3, "pond", "b", "тёплая", null],
-    ["goose", "Гусь Гоша", 10, 3, "pond", "b", "тёплая", null],
-    ["hamster", "Хомяк Федя", 5, 1, "ambarn", "b", "обычная", null],
-    ["calf", "Телёнок Рыжик", 12, 2, "cowshed", "c", "тёплая", null],
-    ["cow_zorka", "Корова Зорька", 18, 2, "cowshed", "c", "золотая", null],
-    ["cow_nochka", "Корова Ночка", 18, 1, "cowshed", "c", "золотая", null],
-    ["pony", "Пони Пряник", 15, 2, "stable", "d", "золотая", null],
-    ["horse_raduga", "Лошадка Радуга", 20, 1, "stable", "d", "золотая", null],
-    ["rabbit", "Кролик Пушок", 8, 3, "garden", "e", "тёплая", null]
+    ["sheep_romashka", "Овечка Ромашка", 70, 6, "pen", "start", "тёплая", "pen/romashka"],
+    ["sheep_ram", "Барашек Бублик", 90, 2, "pen", "start", "тёплая", "pen/ram"],
+    ["goat", "Козочка Мила", 80, 4, "pen", "start", "тёплая", "pen/goat"],
+    ["chick", "Цыплёнок Пискун", 40, 3, "coop", "n1", "обычная", null],
+    ["hen", "Курочка Пеструшка", 60, 5, "coop", "n1", "обычная", null],
+    ["rooster", "Петушок Голосистый", 80, 2, "coop", "n1", "тёплая", null],
+    ["goldfish", "Золотая рыбка", 30, 6, "pond", "n2", "обычная", null],
+    ["carp", "Карп-полосатик", 40, 4, "pond", "n2", "обычная", null],
+    ["duck", "Уточка Кряква", 70, 3, "pond", "n2", "тёплая", null],
+    ["goose", "Гусь Гоша", 100, 3, "pond", "n2", "тёплая", null],
+    ["hamster", "Хомяк Федя", 50, 1, "ambarn", "n3", "обычная", null],
+    ["calf", "Телёнок Рыжик", 120, 2, "cowshed", "n3", "тёплая", null],
+    ["cow_zorka", "Корова Зорька", 180, 2, "cowshed", "n3", "золотая", null],
+    ["cow_nochka", "Корова Ночка", 180, 1, "cowshed", "n3", "золотая", null],
+    ["pony", "Пони Пряник", 150, 2, "stable", "a", "золотая", null],
+    ["horse_raduga", "Лошадка Радуга", 200, 1, "stable", "a", "золотая", null],
+    ["rabbit", "Кролик Пушок", 80, 3, "garden", "c", "тёплая", null]
   ];
 
   var UPGRADE_ZONE_EXPECT = {
-    home: [5, 32], pen: [6, 44], well: [5, 32], coop: [5, 34], field: [5, 28],
-    pond: [6, 51], ambarn: [5, 30], cowshed: [5, 36], tractor: [6, 47],
-    stable: [6, 47], doghouse: [5, 37], garden: [6, 49], apiary: [5, 42]
+    home: [5, 320], pen: [6, 440], well: [5, 320], coop: [5, 340], field: [5, 280],
+    pond: [6, 510], ambarn: [5, 300], cowshed: [5, 360], tractor: [6, 470],
+    stable: [6, 470], doghouse: [5, 370], garden: [6, 490], apiary: [5, 420]
   };
 
   /* ---------- Каталог: суммы и количества ---------- */
 
-  reg("M2-D: каталог сходится — 116 позиций, 1058 монет, 50 голов, категории 385/509/35/61/68", function () {
+  reg("M2-D: каталог сходится — 116 позиций, 10580 монет, 50 голов, категории 3850/5090/350/610/680", function () {
     var C = F.Content;
     var cat = C.catalog;
     assert(cat && Array.isArray(cat.items), "F.Content.catalog.items");
@@ -104,7 +104,7 @@
     assert(Array.isArray(cat.prizes), "F.Content.catalog.prizes");
     eq(cat.items.length, 116, "платных позиций");
     eq(cat.zones.length, 13, "зон");
-    eq(cat.prizes.length, 6, "призов в витрине");
+    eq(cat.prizes.length, 9, "призов в витрине");
 
     var totals = {
       animal: { count: 0, sum: 0, heads: 0, purchasable: 0 },
@@ -126,46 +126,46 @@
       box.purchasable += purchasable;
       totalSum += cost;
     }
-    eq(totalSum, 1058, "сумма всего каталога");
+    eq(totalSum, 10580, "сумма всего каталога");
     deepEq(
       [totals.animal.count, totals.animal.sum, totals.animal.heads, totals.animal.purchasable],
-      [17, 385, 50, 49],
-      "животные: 17 позиций / 385 монет / 50 голов (49 покупных + Ромашка)"
+      [17, 3850, 50, 49],
+      "животные: 17 позиций / 3850 монет / 50 голов (49 покупных + Ромашка)"
     );
     eq(totals.upgrade.count, 70, "улучшений");
-    eq(totals.upgrade.sum, 509, "сумма улучшений");
+    eq(totals.upgrade.sum, 5090, "сумма улучшений");
     eq(totals.treat.count, 8, "лакомств");
-    eq(totals.treat.sum, 35, "сумма лакомств");
+    eq(totals.treat.sum, 350, "сумма лакомств");
     eq(totals.decor.count, 9, "декора");
-    eq(totals.decor.sum, 61, "сумма декора");
+    eq(totals.decor.sum, 610, "сумма декора");
     eq(totals.animal_upgrade.count, 12, "улучшений животных");
-    eq(totals.animal_upgrade.sum, 68, "сумма улучшений животных");
-    eq(385 + 509 + 35 + 61 + 68, 1058, "385+509+35+61+68");
+    eq(totals.animal_upgrade.sum, 680, "сумма улучшений животных");
+    eq(3850 + 5090 + 350 + 610 + 680, 10580, "3850+5090+350+610+680");
 
     var romashka = C.getCatalogById("sheep_romashka");
     eq(romashka.gifted, 1, "Ромашка подарена");
-    eq(romashka.price * (romashka.limit - romashka.gifted), 35, "покупных овечек 5×7=35");
+    eq(romashka.price * (romashka.limit - romashka.gifted), 350, "покупных овечек 5×7=350");
 
     var summary = C.getCatalogSummary();
     eq(summary.totalCount, 116);
-    eq(summary.totalSum, 1058);
+    eq(summary.totalSum, 10580);
     eq(summary.totalHeads, 50);
     eq(summary.purchasableHeads, 49);
-    eq(summary.byKind.animal.sum, 385);
-    eq(summary.byKind.upgrade.sum, 509);
-    eq(summary.byKind.treat.sum, 35);
-    eq(summary.byKind.decor.sum, 61);
+    eq(summary.byKind.animal.sum, 3850);
+    eq(summary.byKind.upgrade.sum, 5090);
+    eq(summary.byKind.treat.sum, 350);
+    eq(summary.byKind.decor.sum, 610);
     eq(summary.byKind.animal_upgrade.count, 12);
-    eq(summary.byKind.animal_upgrade.sum, 68);
-    eq(summary.prizes, 6);
+    eq(summary.byKind.animal_upgrade.sum, 680);
+    eq(summary.prizes, 9);
   });
 
   reg("M2-D: поля товаров, уники id, цены, лимиты, редкость, спрайты", function () {
     var C = F.Content;
     var cat = C.catalog;
     var seen = {};
-    var allowedOpens = { start: 1, first_animal: 1, a: 1, b: 1, c: 1, d: 1, e: 1 };
-    var rarityBands = { "обычная": [3, 6], "тёплая": [7, 12], "золотая": [13, 25] };
+    var allowedOpens = { start: 1, first_animal: 1, n1: 1, n2: 1, n3: 1, a: 1, b: 1, c: 1, d: 1, e: 1 };
+    var rarityBands = { "обычная": [30, 60], "тёплая": [70, 120], "золотая": [130, 250] };
     for (var i = 0; i < cat.items.length; i++) {
       var it = cat.items[i];
       assert(typeof it.id === "string" && /^[a-z][a-z0-9_]*$/.test(it.id), "id латиницей: " + it.id);
@@ -240,15 +240,15 @@
       sum += a.price * (a.limit - (a.gifted || 0));
       heads += a.limit;
     }
-    eq(sum, 385, "385 монет за всех животных");
+    eq(sum, 3850, "3850 монет за всех животных");
     eq(heads, 50, "50 голов с Ромашкой");
     eq(byId.sheep_romashka.gifted, 1, "1 Ромашка подарена");
     // животных из закрытых разделов e нет в открытых зонах без раздела e: кролик в саду
     eq(byId.rabbit.zoneId, "garden");
-    eq(byId.rabbit.opensAfter, "e");
+    eq(byId.rabbit.opensAfter, "c");
   });
 
-  reg("M2-D: улучшения по 13 зонам — 70 позиций / 509 монет, актуальные названия R5 FIX", function () {
+  reg("M2-D: улучшения по 13 зонам — 70 позиций / 5090 монет, актуальные названия R5 FIX", function () {
     var C = F.Content;
     var items = C.getCatalogList();
     var upgrades = items.filter(function (it) { return it.kind === "upgrade"; });
@@ -269,7 +269,7 @@
       eq(zoneSums[z] || 0, exp[1], "сумма улучшений в зоне " + z);
       total += zoneSums[z] || 0;
     }
-    eq(total, 509, "сумма 70 улучшений");
+    eq(total, 5090, "сумма 70 улучшений");
     eq(Object.keys(zoneCounts).length, 13, "улучшения во всех 13 зонах");
 
     // Названия после FIX_R5
@@ -290,16 +290,16 @@
     assert(allNames.indexOf("Раскраска «Радуга»") === -1, "старое название «Раскраска «Радуга»»");
     assert(allNames.indexOf("Лодочка-плоскодонка") === -1, "старое название «Лодочка-плоскодонка»");
     eq(names["Лодка-плоскодонка"].zoneId, "pond");
-    eq(names["Лодка-плоскодонка"].price, 10);
+    eq(names["Лодка-плоскодонка"].price, 100);
     eq(names["Раскраска «Солнышко»"].zoneId, "tractor");
-    eq(names["Раскраска «Солнышко»"].price, 10);
+    eq(names["Раскраска «Солнышко»"].price, 100);
     eq(names["Яблоня «Антоновка»"].zoneId, "garden");
-    eq(names["Яблоня «Антоновка»"].price, 8);
-    eq(names["Праздничная арка"].price, 10);
-    eq(names["Новое пугало в шляпе (замена старого)"].price, 5);
+    eq(names["Яблоня «Антоновка»"].price, 80);
+    eq(names["Праздничная арка"].price, 100);
+    eq(names["Новое пугало в шляпе (замена старого)"].price, 50);
   });
 
-  reg("M2-D: лакомства (8/35) и декор (9/61) — лимиты и открытие", function () {
+  reg("M2-D: лакомства (8/350) и декор (9/610) — лимиты и открытие", function () {
     var C = F.Content;
     var items = C.getCatalogList();
     var treats = items.filter(function (it) { return it.kind === "treat"; });
@@ -313,10 +313,10 @@
       eq(t.zoneId, "farm", "лакомство в farm");
       if (t.opensAfter === "first_animal") firstAnimal++;
     }
-    eq(tSum, 35, "35 монет за лакомства");
+    eq(tSum, 350, "350 монет за лакомства");
     eq(firstAnimal, 7, "7 лакомств после первого животного");
-    eq(C.getCatalogById("treat_gingerbread").opensAfter, "e", "медовые пряники после раздела e");
-    eq(C.getCatalogById("treat_gingerbread").price, 5);
+    eq(C.getCatalogById("treat_gingerbread").opensAfter, "d", "медовые пряники после раздела d");
+    eq(C.getCatalogById("treat_gingerbread").price, 50);
     eq(C.getCatalogByZone("farm").length, 20, "getCatalogByZone(farm) — 8 лакомств + 12 улучшений животных");
 
     var decor = items.filter(function (it) { return it.kind === "decor"; });
@@ -328,8 +328,8 @@
       eq(decor[d].limit, 1, "лимит 1 у " + decor[d].id);
       dOpens[decor[d].opensAfter] = (dOpens[decor[d].opensAfter] || 0) + 1;
     }
-    eq(dSum, 61, "61 монета за декор");
-    deepEq(dOpens, { a: 3, b: 2, c: 1, d: 2, e: 1 }, "открытие декора по разделам");
+    eq(dSum, 610, "610 монета за декор");
+    deepEq(dOpens, { n1: 3, n2: 3, n3: 1, b: 1, a: 1 }, "открытие декора по разделам");
   });
 
   /* ---------- Зоны ---------- */
@@ -376,17 +376,20 @@
 
   /* ---------- Разделы ---------- */
 
-  reg("M2-D: разделы a–f — все доступны, призы и зоны по M2_CONTRACTS §2", function () {
+  reg("M2-D: разделы n1–f — все доступны, призы и зоны по новому порядку", function () {
     var C = F.Content;
     var sections = C.sections;
-    eq(sections.length, 6, "6 разделов");
+    eq(sections.length, 9, "9 разделов");
     var expected = [
-      { id: "a", available: true, prizeId: "prize_veterok", prizeName: "Петушок-флюгер «Ветерок»", zone: "coop", zones: ["coop", "field"] },
-      { id: "b", available: true, prizeId: "prize_svetlyachok", prizeName: "Лодочка-фонарщик «Светлячок»", zone: "pond", zones: ["pond", "ambarn"] },
-      { id: "c", available: true, prizeId: "prize_garmon", prizeName: "Гармонь-трёхрядка", zone: "home", zones: ["cowshed", "tractor"] },
-      { id: "d", available: true, prizeId: "prize_podkova", prizeName: "Золотая подкова «Умница»", zone: "stable", zones: ["stable", "doghouse"] },
-      { id: "e", available: true, prizeId: "prize_yablonya", prizeName: "Яблоня-сотня", zone: "garden", zones: ["garden", "apiary"] },
-      { id: "f", available: true, prizeId: "prize_shar", prizeName: "Воздушный шар «Герасим и Пират»", zone: "home", zones: [] }
+      { id: "n1", available: true, prizeId: "prize_veterok", prizeName: "Петушок-флюгер «Ветерок»", zone: "coop", zones: ["coop", "field"] },
+      { id: "n2", available: true, prizeId: "prize_samovar", prizeName: "Самовар с баранками", zone: "home", zones: ["pond"] },
+      { id: "n3", available: true, prizeId: "prize_skvorechnik", prizeName: "Скворечник-теремок", zone: "field", zones: ["ambarn", "cowshed"] },
+      { id: "b", available: true, prizeId: "prize_svetlyachok", prizeName: "Лодочка-фонарщик «Светлячок»", zone: "pond", zones: ["tractor"] },
+      { id: "a", available: true, prizeId: "prize_podkova", prizeName: "Золотая подкова «Умница»", zone: "stable", zones: ["stable", "doghouse"] },
+      { id: "c", available: true, prizeId: "prize_garmon", prizeName: "Гармонь-трёхрядка", zone: "home", zones: ["garden"] },
+      { id: "d", available: true, prizeId: "prize_yablonya", prizeName: "Яблоня-сотня", zone: "garden", zones: ["apiary"] },
+      { id: "e", available: true, prizeId: "prize_shar", prizeName: "Воздушный шар «Герасим и Пират»", zone: "home", zones: [] },
+      { id: "f", available: true, prizeId: "prize_pryanik", prizeName: "Пряничный домик", zone: "home", zones: [] }
     ];
     for (var i = 0; i < expected.length; i++) {
       var exp = expected[i];
@@ -399,13 +402,11 @@
       eq(sec.prize.zone, exp.zone, "зона приза раздела " + exp.id);
       deepEq(sec.opensZones, exp.zones, "зоны раздела " + exp.id);
       eq(sec.levelsCount, 25, "25 уровней в " + exp.id);
-      // Приз есть в витрине каталога
       var prizeInCatalog = C.getPrizeById(sec.prize.id);
       assert(prizeInCatalog, "приз " + sec.prize.id + " в витрине каталога");
       eq(prizeInCatalog.name, exp.prizeName, "имя приза в витрине " + exp.id);
       eq(prizeInCatalog.sectionId, exp.id, "sectionId приза " + exp.id);
     }
-    // Открытие 10 зон разделами + 3 стартовые = 13 без дублей
     var opened = { home: 1, pen: 1, well: 1 };
     sections.forEach(function (s) {
       s.opensZones.forEach(function (z) {
@@ -416,146 +417,142 @@
     var openedIds = Object.keys(opened).sort();
     var zoneIds = C.catalog.zones.map(function (z) { return z.id; }).sort();
     deepEq(openedIds, zoneIds, "разделы открывают ровно 10 зон, всего 13");
-    // Зоны разделов совпадают с зонами каталога
     sections.forEach(function (s) {
       s.opensZones.forEach(function (z) {
         assert(C.getZone(z), "зона раздела " + s.id + " есть в каталоге: " + z);
       });
       assert(C.getZone(s.prize.zone), "зона приза " + s.id + " есть в каталоге");
     });
-    // Никаких старых разнобойных id
+    assert(C.catalog.prizes.length === 9, "9 призов в витрине");
+    assert(C.getPrizeById("prize_pryanik").sectionId === "f", "Пряничный домик — f");
+    assert(C.getPrizeById("prize_pryanik").zoneId === "home", "Пряничный домик — home");
     var text = JSON.stringify(sections) + JSON.stringify(C.catalog);
     assert(text.indexOf("korovnik") === -1, "нет старого id korovnik");
     assert(text.indexOf("saray") === -1, "нет старого id saray");
     assert(text.indexOf("dogyard") === -1, "нет старого id dogyard");
   });
 
-  /* ---------- Прогресс: открытие b → c → d, призы и зоны один раз ---------- */
-
-  reg("M2-D: открытие b→c→d после 25/25, призы c/d и зоны один раз, e открывается после d, f ждёт e", function () {
+  reg("M2-D: цепочка n1→n2→n3→b→a, призы и зоны один раз; f доступен всегда", function () {
     var s = fresh();
     var now = day(2026, 12, 30);
-    assert(F.Progress.isSectionUnlocked(s, "a"), "a открыт сразу");
-    assert(!F.Progress.isSectionUnlocked(s, "b"), "b закрыт на старте");
-    assert(!F.Progress.isSectionUnlocked(s, "c"), "c закрыт на старте");
-    assert(!F.Progress.isSectionUnlocked(s, "d"), "d закрыт на старте");
-    eq(F.Progress.isSectionUnlocked(s, "e"), false, "e закрыт (available:true, до 25/25 d)");
-    eq(F.Progress.isSectionUnlocked(s, "f"), false, "f закрыт (available:true, до 25/25 e)");
+    assert(F.Progress.isSectionUnlocked(s, "n1"), "n1 открыт сразу");
+    assert(F.Progress.isSectionUnlocked(s, "f"), "f открыт всегда");
+    assert(!F.Progress.isSectionUnlocked(s, "n2"), "n2 закрыт на старте");
+    assert(!F.Progress.isSectionUnlocked(s, "n3") && !F.Progress.isSectionUnlocked(s, "b") && !F.Progress.isSectionUnlocked(s, "a"), "n3/b/a закрыты");
+    assert(!F.Progress.isSectionUnlocked(s, "c") && !F.Progress.isSectionUnlocked(s, "d") && !F.Progress.isSectionUnlocked(s, "e"), "c/d/e закрыты");
 
-    var lastA = completeSection(s, "a", now);
-    eq(lastA.sectionCompleted, true, "a завершён");
-    assert(lastA.prize && lastA.prize.id === "prize_veterok", "приз a — Ветерок");
-    deepEq(lastA.unlockedZones, ["coop", "field"], "зоны a");
-    assert(F.Progress.isSectionUnlocked(s, "b"), "b открылся после a");
-    assert(!F.Progress.isSectionUnlocked(s, "c"), "c ещё закрыт");
-    var repA = F.Progress.completeExercise(s, "a-25", false, now + 1);
-    eq(repA.prize, null, "повтор a-25 не выдаёт приз");
-    deepEq(repA.unlockedZones, [], "повтор a-25 не открывает зоны");
-    eq(repA.sectionCompleted, false, "повтор a-25 не завершает раздел заново");
-    eq(s.prizes.length, 1, "призов после a — 1");
+    var lastN1 = completeSection(s, "n1", now);
+    eq(lastN1.sectionCompleted, true, "n1 завершён");
+    assert(lastN1.prize && lastN1.prize.id === "prize_veterok", "приз n1 — Ветерок");
+    deepEq(lastN1.unlockedZones, ["coop", "field"], "зоны n1");
+    assert(F.Progress.isSectionUnlocked(s, "n2"), "n2 открылся после n1");
+    assert(!F.Progress.isSectionUnlocked(s, "n3"), "n3 ещё закрыт");
+    var repN1 = F.Progress.completeExercise(s, "n1-25", false, now + 1);
+    eq(repN1.prize, null, "повтор n1-25 не выдаёт приз");
+    deepEq(repN1.unlockedZones, [], "повтор n1-25 не открывает зоны");
+    eq(s.prizes.length, 1, "призов после n1 — 1");
 
-    var lastB = completeSection(s, "b", now + 2);
+    var lastN2 = completeSection(s, "n2", now + 2);
+    assert(lastN2.prize && lastN2.prize.id === "prize_samovar", "приз n2 — Самовар");
+    deepEq(lastN2.unlockedZones, ["pond"], "зоны n2");
+    assert(F.Progress.isSectionUnlocked(s, "n3"), "n3 открылся после n2");
+    eq(F.Progress.isSectionUnlocked(s, "b"), false, "b закрыт");
+    eq(s.prizes.length, 2, "призов после n2 — 2");
+
+    var lastN3 = completeSection(s, "n3", now + 3);
+    assert(lastN3.prize && lastN3.prize.id === "prize_skvorechnik", "приз n3 — Скворечник");
+    deepEq(lastN3.unlockedZones, ["ambarn", "cowshed"], "зоны n3");
+    assert(F.Progress.isSectionUnlocked(s, "b"), "b открылся после n3");
+    eq(s.prizes.length, 3, "призов после n3 — 3");
+
+    eq(F.Progress.completeExercise(s, "c-26", true, now + 4).reason, "unknown", "c-26 не из каталога");
+    eq(F.Progress.completeExercise(s, "c-00", true, now + 5).reason, "unknown", "c-00 отклонено");
+
+    var lastB = completeSection(s, "b", now + 6);
     assert(lastB.prize && lastB.prize.id === "prize_svetlyachok", "приз b — Светлячок");
-    deepEq(lastB.unlockedZones, ["pond", "ambarn"], "зоны b");
-    assert(F.Progress.isSectionUnlocked(s, "c"), "c открылся после 25/25 b");
-    assert(!F.Progress.isSectionUnlocked(s, "d"), "d закрыт до 25/25 c");
-    eq(F.Progress.isSectionUnlocked(s, "e"), false, "e закрыт");
-    eq(F.Progress.isSectionUnlocked(s, "f"), false, "f закрыт");
-    eq(s.prizes.length, 2, "призов после b — 2");
+    deepEq(lastB.unlockedZones, ["tractor"], "зоны b");
+    assert(F.Progress.isSectionUnlocked(s, "a"), "a открылся после b");
+    var repB = F.Progress.completeExercise(s, "b-25", false, now + 7);
+    eq(repB.prize, null, "повтор b-25 не выдаёт приз");
+    deepEq(repB.unlockedZones, [], "повтор b-25 не открывает зоны");
+    eq(repB.sectionCompleted, false, "повтор b-25 не завершает раздел");
+    eq(s.prizes.length, 4, "призов после b — 4");
 
-    eq(F.Progress.completeExercise(s, "c-26", true, now + 3).reason, "unknown", "c-26 не из каталога");
-    eq(F.Progress.completeExercise(s, "c-00", true, now + 4).reason, "unknown", "c-00 отклонено");
-
-    var lastC = completeSection(s, "c", now + 5);
-    eq(lastC.sectionCompleted, true, "c завершён");
-    assert(lastC.prize && lastC.prize.id === "prize_garmon", "приз c — Гармонь");
-    eq(lastC.prize.name, "Гармонь-трёхрядка", "название приза c");
-    deepEq(lastC.unlockedZones, ["cowshed", "tractor"], "открылись коровник и сарай с трактором");
-    assert(s.unlockedZones.indexOf("cowshed") !== -1 && s.unlockedZones.indexOf("tractor") !== -1, "зоны c в состоянии");
-    assert(F.Progress.isSectionUnlocked(s, "d"), "d открылся после 25/25 c");
-    eq(F.Progress.isSectionUnlocked(s, "e"), false, "e по-прежнему закрыт");
-    eq(F.Progress.isSectionUnlocked(s, "f"), false, "f по-прежнему закрыт");
-    var repC = F.Progress.completeExercise(s, "c-25", false, now + 6);
-    eq(repC.prize, null, "повтор c-25 не выдаёт приз");
-    deepEq(repC.unlockedZones, [], "повтор c-25 не открывает зоны");
-    eq(repC.sectionCompleted, false, "повтор c-25 не закрывает раздел заново");
-    eq(s.prizes.length, 3, "призов после c — 3");
-    eq(s.unlockedZones.filter(function (z) { return z === "cowshed"; }).length, 1, "cowshed без дублей");
-    eq(s.unlockedZones.filter(function (z) { return z === "tractor"; }).length, 1, "tractor без дублей");
-
-    var lastD = completeSection(s, "d", now + 7);
-    eq(lastD.sectionCompleted, true, "d завершён");
-    assert(lastD.prize && lastD.prize.id === "prize_podkova", "приз d — Золотая подкова");
-    eq(lastD.prize.name, "Золотая подкова «Умница»", "название приза d");
-    deepEq(lastD.unlockedZones, ["stable", "doghouse"], "открылись конюшня и будка Пирата");
-    eq(s.prizes.length, 4, "призов после d — 4");
-    deepEq(s.prizes, ["prize_veterok", "prize_svetlyachok", "prize_garmon", "prize_podkova"], "призы a–d");
+    var lastA = completeSection(s, "a", now + 8);
+    assert(lastA.prize && lastA.prize.id === "prize_podkova", "приз a — Золотая подкова");
+    deepEq(lastA.unlockedZones, ["stable", "doghouse"], "зоны a");
+    assert(F.Progress.isSectionUnlocked(s, "c"), "c открылся после a");
+    eq(s.prizes.length, 5, "призов после a — 5");
+    deepEq(s.prizes, ["prize_veterok", "prize_samovar", "prize_skvorechnik", "prize_svetlyachok", "prize_podkova"], "призы n1..a");
     deepEq(s.unlockedZones, [
       "home", "pen", "well", "coop", "field", "pond", "ambarn",
       "cowshed", "tractor", "stable", "doghouse"
-    ], "11 открытых зон после a–d (garden/apiary ждут M3)");
-    eq(F.Progress.isSectionUnlocked(s, "e"), true, "e открылся после d (M3)");
-    eq(F.Progress.isSectionUnlocked(s, "f"), false, "f закрыт до 25/25 e");
-    var repD = F.Progress.completeExercise(s, "d-25", false, now + 8);
-    eq(repD.prize, null, "повтор d-25 не выдаёт приз");
-    deepEq(repD.unlockedZones, [], "повтор d-25 не открывает зоны");
-    eq(s.prizes.length, 4, "призов по-прежнему 4");
-    eq(s.unlockedZones.filter(function (z) { return z === "stable"; }).length, 1, "stable без дублей");
-    eq(s.unlockedZones.filter(function (z) { return z === "doghouse"; }).length, 1, "doghouse без дублей");
-    eq(F.Economy.balance(s), 200, "4 раздела по 50 = 200 монет без повторов с первой попытки");
+    ], "11 открытых зон после n1..a");
+    var repA = F.Progress.completeExercise(s, "a-25", false, now + 9);
+    eq(repA.prize, null, "повтор a-25 не выдаёт приз");
+    deepEq(repA.unlockedZones, [], "повтор a-25 не открывает зоны");
+    eq(s.prizes.length, 5, "призов по-прежнему 5");
+    eq(F.Economy.balance(s), 2500, "5 разделов по 500 = 2500 монет");
     var v = F.Economy.verify(s);
-    assert(v.ok, "verify после a–d: " + v.errors.join("; "));
-    // Призы и зоны в прогрессе видны через getPrize/getSectionMeta
+    assert(v.ok, "verify после n1..a: " + v.errors.join("; "));
     eq(F.Progress.getPrize("c").id, "prize_garmon", "getPrize(c)");
-    eq(F.Progress.getPrize("d").id, "prize_podkova", "getPrize(d)");
+    eq(F.Progress.getPrize("d").id, "prize_yablonya", "getPrize(d)");
   });
 
-  reg("M2-D: доступность товаров — зоны, разделы, первое животное; e закрыт", function () {
+  reg("M2-D: доступность товаров — зоны, разделы, первое животное", function () {
     var C = F.Content;
     var s = fresh();
     var now = day(2026, 12, 30);
     assert(C.isItemAvailable(s, "feeder"), "кормушка в открытом загоне");
     assert(C.isItemAvailable(s, "sheep_ram"), "барашек в открытом загоне");
-    assert(!C.isItemAvailable(s, "chick"), "цыплёнок закрыт до раздела a");
+    assert(!C.isItemAvailable(s, "chick"), "цыплёнок закрыт до раздела n1");
     assert(C.isItemAvailable(s, "treat_carrots"), "лакомство после первого животного (Ромашка есть)");
-    assert(!C.isItemAvailable(s, "treat_gingerbread"), "медовые пряники закрыты до пасеки (раздел e)");
-    assert(!C.isItemAvailable(s, "decor_flags"), "флажки закрыты до раздела a");
-    assert(!C.isItemAvailable(s, "calf"), "телёнок закрыт до раздела c");
+    assert(!C.isItemAvailable(s, "treat_gingerbread"), "медовые пряники закрыты до пасеки (раздел d)");
+    assert(!C.isItemAvailable(s, "decor_flags"), "флажки закрыты до раздела n1");
+    assert(!C.isItemAvailable(s, "calf"), "телёнок закрыт до раздела n3");
     assert(!C.isItemAvailable("sheep_ram"), "без состояния недоступно");
     assert(!C.isItemAvailable(s, "нет-такого"), "неизвестный товар недоступен");
 
-    completeSection(s, "a", now);
-    assert(C.isItemAvailable(s, "chick"), "цыплёнок открылся после a");
-    assert(C.isItemAvailable(s, "decor_flags"), "флажки открылись после a");
-    assert(C.isItemAvailable(s, "decor_meadow"), "ромашковая поляна открылась после a");
-    assert(!C.isItemAvailable(s, "decor_flowercart"), "телега с цветами ждёт b");
-    assert(!C.isItemAvailable(s, "duck"), "уточка ждёт b");
-    assert(!C.isItemAvailable(s, "calf"), "телёнок ждёт c");
+    completeSection(s, "n1", now);
+    assert(C.isItemAvailable(s, "chick"), "цыплёнок открылся после n1");
+    assert(C.isItemAvailable(s, "decor_flags"), "флажки открылись после n1");
+    assert(C.isItemAvailable(s, "decor_meadow"), "ромашковая поляна открылась после n1");
+    assert(!C.isItemAvailable(s, "decor_flowercart"), "телега с цветами ждёт n2");
+    assert(!C.isItemAvailable(s, "duck"), "уточка ждёт n2");
+    assert(!C.isItemAvailable(s, "calf"), "телёнок ждёт n3");
 
-    completeSection(s, "b", now + 1);
-    assert(C.isItemAvailable(s, "duck"), "уточка открылась после b");
-    assert(C.isItemAvailable(s, "hamster"), "хомяк открылся после b");
-    assert(C.isItemAvailable(s, "decor_flowercart"), "телега с цветами открылась после b");
-    assert(!C.isItemAvailable(s, "calf"), "телёнок всё ещё ждёт c");
-    assert(!C.isItemAvailable(s, "pony"), "пони ждёт d");
+    completeSection(s, "n2", now + 1);
+    assert(C.isItemAvailable(s, "duck"), "уточка открылась после n2");
+    assert(C.isItemAvailable(s, "decor_flowercart"), "телега с цветами открылась после n2");
+    assert(C.isItemAvailable(s, "decor_fireflies"), "светлячки открылись вместе с прудом (n2)");
+    assert(!C.isItemAvailable(s, "hamster"), "хомяк ждёт n3");
+    assert(!C.isItemAvailable(s, "calf"), "телёнок всё ещё ждёт n3");
+    assert(!C.isItemAvailable(s, "pony"), "пони ждёт a");
 
-    completeSection(s, "c", now + 2);
-    assert(C.isItemAvailable(s, "calf"), "телёнок открылся после c");
-    assert(C.isItemAvailable(s, "cow_zorka"), "Зорька открылась после c");
-    assert(C.isItemAvailable(s, "tractor_trailer"), "прицеп открылся после c");
-    assert(C.isItemAvailable(s, "decor_sundial"), "солнечные часы открылись после c");
-    assert(!C.isItemAvailable(s, "pony"), "пони ждёт d");
-    assert(!C.isItemAvailable(s, "decor_fireflies"), "светлячки ждут d");
+    completeSection(s, "n3", now + 2);
+    assert(C.isItemAvailable(s, "hamster"), "хомяк открылся после n3");
+    assert(C.isItemAvailable(s, "calf"), "телёнок открылся после n3");
+    assert(C.isItemAvailable(s, "cow_zorka"), "Зорька открылась после n3");
+    assert(C.isItemAvailable(s, "decor_sundial"), "солнечные часы открылись после n3");
+    assert(!C.isItemAvailable(s, "tractor_trailer"), "прицеп ждёт b");
+    assert(!C.isItemAvailable(s, "pony"), "пони ждёт a");
 
-    completeSection(s, "d", now + 3);
-    assert(C.isItemAvailable(s, "pony"), "пони открылся после d");
-    assert(C.isItemAvailable(s, "stable_saddle"), "седло открылось после d");
-    assert(C.isItemAvailable(s, "doghouse_teremok"), "будка-теремок открылась после d");
-    assert(C.isItemAvailable(s, "decor_fireflies"), "светлячки открылись после d");
-    assert(!C.isItemAvailable(s, "rabbit"), "кролик ждёт раздел e (M3)");
-    assert(!C.isItemAvailable(s, "garden_apple"), "сад ждёт раздел e (M3)");
-    assert(!C.isItemAvailable(s, "decor_arch"), "праздничная арка ждёт раздел e (M3)");
-    assert(!C.isItemAvailable(s, "treat_gingerbread"), "медовые пряники ждут раздел e (M3)");
+    completeSection(s, "b", now + 3);
+    assert(C.isItemAvailable(s, "tractor_trailer"), "прицеп открылся после b");
+    assert(!C.isItemAvailable(s, "pony"), "пони всё ещё ждёт a");
+    assert(!C.isItemAvailable(s, "rabbit"), "кролик ждёт раздел c");
+    assert(!C.isItemAvailable(s, "garden_apple"), "сад ждёт раздел c");
+    assert(!C.isItemAvailable(s, "decor_arch"), "праздничная арка ждёт раздел a");
+    assert(!C.isItemAvailable(s, "treat_gingerbread"), "медовые пряники ждут раздел d");
+
+    completeSection(s, "a", now + 4);
+    assert(C.isItemAvailable(s, "pony"), "пони открылся после a");
+    assert(C.isItemAvailable(s, "stable_saddle"), "седло открылось после a");
+    assert(C.isItemAvailable(s, "doghouse_teremok"), "будка-теремок открылась после a");
+    assert(C.isItemAvailable(s, "decor_arch"), "праздничная арка открылась после a");
+    assert(!C.isItemAvailable(s, "rabbit"), "кролик ждёт раздел c");
+    assert(!C.isItemAvailable(s, "garden_apple"), "сад ждёт раздел c");
+    assert(!C.isItemAvailable(s, "treat_gingerbread"), "медовые пряники ждут раздел d");
     assert(F.Economy.verify(s).ok, "verify");
   });
 
@@ -564,10 +561,20 @@
   reg("M2-D: покупка товаров из новых зон после открытия — лимиты, нехватка, атомарность", function () {
     var s = fresh();
     var now = day(2026, 12, 30);
-    completeSection(s, "a", now);
-    completeSection(s, "b", now + 1);
-    completeSection(s, "c", now + 2);
-    eq(F.Economy.balance(s), 150, "a+b+c по 50 = 150 монет");
+    completeSection(s, "n1", now);
+    completeSection(s, "n2", now + 1);
+    completeSection(s, "n3", now + 2);
+    completeSection(s, "b", now + 3);
+    eq(F.Economy.balance(s), 2000, "n1+n2+n3+b по 500 = 2000 монет");
+    // тратим 500 монет на дом и пруд, чтобы дальше проверить нехватку на велосипед
+    buyOk(s, "home_swing", now);
+    buyOk(s, "home_birdhouse", now);
+    buyOk(s, "home_porch", now);
+    buyOk(s, "home_lantern", now);
+    buyOk(s, "home_geranium", now);
+    buyOk(s, "pond_bridge", now);
+    buyOk(s, "pond_fountain", now);
+    eq(F.Economy.balance(s), 1500, "2000 − 500 = 1500 монет");
     var ledgerLengthBefore = s.ledger.length;
 
     // Покупки в новых зонах c (коровник, сарай)
@@ -576,64 +583,64 @@
     buyOk(s, "cowshed_stall", now);
     buyOk(s, "cowshed_propeller", now);
     buyOk(s, "cowshed_milk", now);
-    eq(F.Economy.balance(s), 114, "улучшения коровника 36 монет");
+    eq(F.Economy.balance(s), 1140, "улучшения коровника 360 монет");
     buyOk(s, "cow_zorka", now);
     buyOk(s, "cow_zorka", now);
-    eq(F.Economy.balance(s), 78, "две Зорьки 36 монет");
+    eq(F.Economy.balance(s), 780, "две Зорьки 360 монет");
     var zorka3 = F.Economy.canBuy(s, F.Content.getCatalogById("cow_zorka"));
     assert(!zorka3.ok && zorka3.reason === "limit", "Зорька сверх лимита 2 — limit");
     var zorka3b = F.Economy.buy(s, F.Content.getCatalogById("cow_zorka"), now);
     assert(!zorka3b.ok && zorka3b.reason === "limit", "buy Зорька сверх лимита — limit");
     eq(F.Economy.ownedCount(s, "cow_zorka"), 2, "Зорёк ровно 2");
     buyOk(s, "cow_nochka", now);
-    eq(F.Economy.balance(s), 60, "Ночка 18 монет");
+    eq(F.Economy.balance(s), 600, "Ночка 180 монет");
     buyOk(s, "calf", now);
     buyOk(s, "calf", now);
-    eq(F.Economy.balance(s), 36, "два телёнка 24 монеты");
+    eq(F.Economy.balance(s), 360, "два телёнка 240 монет");
     var calfLedger = s.ledger.length;
     var calf3 = F.Economy.buy(s, F.Content.getCatalogById("calf"), now);
     assert(!calf3.ok && calf3.reason === "limit", "телёнок сверх лимита 2 — limit");
     eq(F.Economy.ownedCount(s, "calf"), 2, "телят ровно 2");
     eq(s.ledger.length, calfLedger, "журнал не вырос при лимите");
 
-    // Трактор: 4 покупки оставляют 7 монет
+    // Трактор: 4 покупки оставляют 70 монет
     buyOk(s, "tractor_trailer", now);
     buyOk(s, "tractor_headlights", now);
     buyOk(s, "tractor_wash", now);
     buyOk(s, "tractor_toolbox", now);
-    eq(F.Economy.balance(s), 7, "после покупок в сарае осталось 7 монет");
+    eq(F.Economy.balance(s), 70, "после покупок в сарае осталось 70 монет");
     var bike = F.Content.getCatalogById("tractor_bike");
-    eq(bike.price, 8, "велосипед стоит 8");
+    eq(bike.price, 80, "велосипед стоит 80");
     var canBike = F.Economy.canBuy(s, bike);
     assert(!canBike.ok && canBike.reason === "coins", "нехватка на велосипед — coins");
-    eq(canBike.missing, 1, "не хватает 1 монетки");
+    eq(canBike.missing, 10, "не хватает 10 монеток");
     var ledgerBeforeFail = s.ledger.length;
     var bikeRes = F.Economy.buy(s, bike, now);
-    assert(!bikeRes.ok && bikeRes.reason === "coins" && bikeRes.missing === 1, "buy возвращает нехватку 1");
+    assert(!bikeRes.ok && bikeRes.reason === "coins" && bikeRes.missing === 10, "buy возвращает нехватку 10");
     eq(s.owned.tractor_bike, undefined, "товар не добавлен при нехватке");
     eq(s.ledger.length, ledgerBeforeFail, "журнал не изменился при нехватке");
-    eq(F.Economy.balance(s), 7, "баланс не изменился при нехватке");
+    eq(F.Economy.balance(s), 70, "баланс не изменился при нехватке");
     assert(F.Economy.verify(s).ok, "verify после покупок и нехватки: " + F.Economy.verify(s).errors.join("; "));
 
     // Лакомство на полочку: лимит 1
     var treatCard = F.Content.getCatalogById("treat_carrots");
     assert(F.Content.isItemAvailable(s, treatCard), "лакомство доступно");
     buyOk(s, "treat_carrots", now);
-    eq(F.Economy.balance(s), 3, "связка морковок 4 монеты");
+    eq(F.Economy.balance(s), 30, "связка морковок 40 монет");
     var treat2 = F.Economy.buy(s, treatCard, now);
     assert(!treat2.ok && treat2.reason === "limit", "второе лакомство — limit");
     eq(F.Economy.ownedCount(s, "treat_carrots"), 1, "лакомство куплено один раз");
 
-    // После раздела d открывается конюшня — пони покупаются до лимита 2
-    completeSection(s, "d", now + 10);
-    assert(F.Content.isItemAvailable(s, "pony"), "пони доступен после d");
-    eq(F.Economy.balance(s), 53, "3 + 50 за d = 53");
+    // После раздела a открывается конюшня — пони покупаются до лимита 2
+    completeSection(s, "a", now + 10);
+    assert(F.Content.isItemAvailable(s, "pony"), "пони доступен после a");
+    eq(F.Economy.balance(s), 530, "30 + 500 за a = 530");
     buyOk(s, "pony", now + 11);
     buyOk(s, "pony", now + 11);
     eq(F.Economy.ownedCount(s, "pony"), 2, "пони ровно 2");
     var pony3 = F.Economy.buy(s, F.Content.getCatalogById("pony"), now + 11);
     assert(!pony3.ok && pony3.reason === "limit", "пони сверх лимита 2 — limit");
-    eq(F.Economy.balance(s), 23, "53 − 30 = 23");
+    eq(F.Economy.balance(s), 230, "530 − 300 = 230");
     assert(F.Economy.verify(s).ok, "итоговый verify: " + F.Economy.verify(s).errors.join("; "));
     assert(ledgerLengthBefore < s.ledger.length, "покупки в журнале");
   });
@@ -644,11 +651,12 @@
     F.Storage.reset();
     var s = fresh();
     var now = day(2026, 12, 30);
-    completeSection(s, "a", now);
-    completeSection(s, "b", now + 1);
-    completeSection(s, "c", now + 2);
-    completeSection(s, "d", now + 3);
-    eq(F.Economy.balance(s), 200, "200 монет за a–d");
+    completeSection(s, "n1", now);
+    completeSection(s, "n2", now + 1);
+    completeSection(s, "n3", now + 2);
+    completeSection(s, "b", now + 3);
+    completeSection(s, "a", now + 4);
+    eq(F.Economy.balance(s), 2500, "2500 монет за n1..a");
     buyOk(s, "calf", now + 4);
     buyOk(s, "cow_zorka", now + 4);
     buyOk(s, "pony", now + 4);
@@ -656,20 +664,20 @@
     buyOk(s, "tractor_trailer", now + 4);
     buyOk(s, "treat_carrots", now + 4);
     buyOk(s, "decor_flags", now + 4);
-    eq(F.Economy.balance(s), 125, "200 − 75 = 125");
+    eq(F.Economy.balance(s), 1750, "2500 − 750 = 1750");
     s.placement.cowshed = { "calf#1": { itemId: "calf", x: 0.4, y: 0.5, slotId: "calf_1" } };
     s.placement.stable = { "pony#1": { itemId: "pony", x: 0.6, y: 0.4, slotId: null } };
 
     var text = F.Storage.exportJSON(s);
     var imported = F.Storage.importJSON(text);
     assert(imported !== s && imported.ledger !== s.ledger, "импорт создаёт независимую копию");
-    eq(Object.keys(imported.completed).length, 100, "100 упражнений a–d");
-    deepEq(imported.prizes, ["prize_veterok", "prize_svetlyachok", "prize_garmon", "prize_podkova"], "4 приза импортированы");
+    eq(Object.keys(imported.completed).length, 125, "125 упражнений n1..a");
+    deepEq(imported.prizes, ["prize_veterok", "prize_samovar", "prize_skvorechnik", "prize_svetlyachok", "prize_podkova"], "5 призов импортированы");
     deepEq(imported.unlockedZones, [
       "home", "pen", "well", "coop", "field", "pond", "ambarn",
       "cowshed", "tractor", "stable", "doghouse"
     ], "11 зон импортированы");
-    eq(imported.coins, 125, "баланс импортирован");
+    eq(imported.coins, 1750, "баланс импортирован");
     eq(imported.owned.sheep_romashka, 1, "Ромашка на месте");
     eq(imported.owned.calf, 1, "телёнок импортирован");
     eq(imported.owned.cow_zorka, 1, "Зорька импортирована");
@@ -680,8 +688,8 @@
     eq(imported.owned.decor_flags, 1, "декор импортирован");
     assert(imported.placement.cowshed && imported.placement.cowshed["calf#1"], "расстановка cowshed импортирована");
     assert(imported.placement.stable && imported.placement.stable["pony#1"], "расстановка stable импортирована");
-    eq(imported.completed["c-01"].firstTry, true, "c-01 в импорте");
-    eq(imported.completed["d-25"].firstTry, true, "d-25 в импорте");
+    eq(imported.completed["b-01"].firstTry, true, "b-01 в импорте");
+    eq(imported.completed["a-25"].firstTry, true, "a-25 в импорте");
     var v = F.Economy.verify(imported);
     assert(v.ok, "verify импорта: " + v.errors.join("; "));
 
@@ -690,7 +698,7 @@
     deepEq(clean.prizes, imported.prizes, "sanitize сохраняет призы");
     deepEq(clean.unlockedZones, imported.unlockedZones, "sanitize сохраняет зоны");
     eq(clean.owned.pony, 1, "sanitize сохраняет товар новой зоны");
-    eq(clean.completed["c-01"].firstTry, true, "sanitize сохраняет c-01");
+    eq(clean.completed["b-01"].firstTry, true, "sanitize сохраняет b-01");
 
     // Старые запреты живы: чужая зона/приз/упражнение отклоняются импортом
     var badZone = JSON.parse(text);
@@ -706,10 +714,10 @@
     assert(caughtPrize, "чужой приз отклоняется");
 
     var badEx = JSON.parse(text);
-    badEx.completed["d-26"] = { firstTry: true, attempts: 1, completedAt: now };
+    badEx.completed["a-26"] = { firstTry: true, attempts: 1, completedAt: now };
     var caughtEx = false;
     try { F.Storage.importJSON(JSON.stringify(badEx)); } catch (e) { caughtEx = /неизвестное упражнение/i.test(e.message); }
-    assert(caughtEx, "d-26 отклоняется");
+    assert(caughtEx, "a-26 отклоняется");
     F.Storage.reset();
   });
 
@@ -723,7 +731,7 @@
     eq(typeof C.getZone, "function", "getZone");
     eq(typeof C.getCatalogByZone, "function", "getCatalogByZone");
     eq(C.getCatalogList().length, 116, "getCatalogList отдаёт 116 позиций");
-    eq(C.getCatalogById("cow_zorka").price, 18, "getCatalogById(cow_zorka)");
+    eq(C.getCatalogById("cow_zorka").price, 180, "getCatalogById(cow_zorka)");
     eq(C.getCatalogById("tractor_coloring").name, "Раскраска «Солнышко»", "getCatalogById(tractor_coloring)");
     deepEq(C.getCatalogById("нет-такого"), {}, "неизвестный товар — пустой объект");
     eq(C.getCatalogByZone("cowshed").length, 8, "коровник: 3 животных + 5 улучшений");

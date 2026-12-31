@@ -209,6 +209,18 @@
         checkInt(d.columns, ex.id + ": W6.columns");
         assert(d.columns >= 1, ex.id + ": W6.columns < 1");
       }
+    } else if (ex.widget === "W7" || (visual && visual.widget === "W7")) {
+      assert(Array.isArray(d.items) && d.items.length >= 1, ex.id + ": W7.items пуст");
+      for (i = 0; i < d.items.length; i++) {
+        var it = d.items[i];
+        assert(it && typeof it === "object", ex.id + ": W7 item");
+        assert(typeof it.text === "string" && it.text.length > 0, ex.id + ": W7 item.text");
+        if (it.kind === "op") continue;
+        assert(it.kind === "chip" || it.kind === undefined, ex.id + ": W7 kind");
+        if (it.icon !== undefined && it.icon !== null) {
+          assert(["chick", "grain", "egg", "apple", "carrot", "coin", "duckling", "plate", "hare", "hare_hat"].indexOf(it.icon) !== -1, ex.id + ": W7.icon=" + it.icon);
+        }
+      }
     } else {
       throw new Error(ex.id + ": неизвестный виджет " + ex.widget);
     }
@@ -414,7 +426,7 @@
   }
 
   function verifyA25Arith(inst) {
-    var m = inst.prompt.match(/Качели у сотни! Какое число пропущено\?/);
+    var m = inst.prompt.match(/Качели у сотни! Какие числа пропущены\?/);
     ck(m, "формат prompt: " + inst.prompt);
     var vals = slotValues(inst);
     var len = vals.length;
@@ -423,8 +435,8 @@
     for (var i = 0; i < len; i++) {
       if (inst.slots[i].expected !== null && inst.slots[i].expected !== undefined) emptyIdx.push(i);
     }
-    ckEq(emptyIdx.length, 1, "ровно один пропуск");
-    ck(emptyIdx[0] >= 1 && emptyIdx[0] <= len - 2, "пропуск не внутренний: индекс " + emptyIdx[0]);
+    ckEq(emptyIdx.length, 2, "ровно два пропуска");
+    emptyIdx.forEach(function (idx) { ck(idx >= 1 && idx <= len - 2, "пропуск не внутренний: индекс " + idx); });
     var seen = {};
     vals.forEach(function (v) {
       ck(v >= 90 && v <= 100, "значение вне 90..100: " + v);
@@ -441,8 +453,10 @@
       ck(vals[len - 1] === 96 || vals[len - 1] === 97, "конец «вниз» должен быть 96 или 97");
       for (i = 1; i < len; i++) ckEq(vals[i], vals[i - 1] - 1, "шаг −1");
     }
-    ckEq(inst.cards.length, 1, "ровно одна карточка");
-    ckEq(inst.cards[0].value, expectedList(inst)[0], "карточка равна пропуску");
+    ckEq(inst.cards.length, 2, "ровно две карточки");
+    var cardVals25 = cardList(inst);
+    var exp25 = expectedList(inst);
+    ck(sameSorted(cardVals25, exp25), "карточки равны пропускам");
   }
 
   function parseChainPrompt(prompt) {
@@ -569,14 +583,15 @@
     },
     "a-10": function (ex, inst) { rowArithmetic(inst, 100, -10, 10, 2, 1, 8); },
     "a-11": function (ex, inst) {
-      var m = inst.prompt.match(/^(\d+), (\d+), … Что перед (\d+)\?$/);
+      var m = inst.prompt.match(/^(\d+), (\d+), … Какие числа пропущены\?$/);
       ck(m, "формат prompt: " + inst.prompt);
       var s = Number(m[1]);
       ckEq(Number(m[2]), s - 1, "s − 1");
-      ckEq(Number(m[3]), s - 3, "s − 3");
       ck(s >= 12 && s <= 92 && s % 10 === 2, "s вне {12..92}: " + s);
-      rowArithmetic(inst, s, -1, 5, 1, 2, 2);
-      ckEq(expectedList(inst)[0], s - 2, "пропуск s − 2");
+      rowArithmetic(inst, s, -1, 5, 2, 2, 3);
+      var exp11 = expectedList(inst);
+      ckEq(exp11[0], s - 2, "пропуск s − 2");
+      ckEq(exp11[1], s - 3, "пропуск s − 3");
       ck((s - 2) % 10 === 0, "пропуск не круглый");
     },
     "a-12": function (ex, inst) {
@@ -587,10 +602,10 @@
       for (var i = 0; i < 6; i++) ckEq(vals[i], 100 - i, "шаг −1");
       var exp = expectedList(inst);
       ckEq(exp.length, 2, "2 пропуска");
-      exp.forEach(function (v) { ck(v === 96 || v === 97 || v === 98, "пропуск не из {96,97,98}: " + v); });
+      exp.forEach(function (v) { ck(v === 96 || v === 97 || v === 98 || v === 99, "пропуск не из {96..99}: " + v); });
       ck(exp[0] !== exp[1], "пропуски совпали");
       for (i = 0; i < 6; i++) {
-        if (inst.slots[i].expected !== null && inst.slots[i].expected !== undefined) ck(i >= 2 && i <= 4, "пропуск вне {98,97,96}");
+        if (inst.slots[i].expected !== null && inst.slots[i].expected !== undefined) ck(i >= 1 && i <= 4, "пропуск вне {99..96}");
       }
     },
     "a-13": function (ex, inst) {
@@ -716,14 +731,16 @@
       ckEq(slotValues(inst)[2], n + 1, "справа");
     },
     "a-21": function (ex, inst) {
-      var m = inst.prompt.match(/^(\d+), (\d+), … (\d+)\. Какое число в серединке\?$/);
+      var m = inst.prompt.match(/^(\d+), (\d+), … (\d+)\. Какие числа пропущены\?$/);
       ck(m, "формат prompt: " + inst.prompt);
       var s = Number(m[1]);
       ckEq(Number(m[2]), s + 1, "s + 1");
-      ckEq(Number(m[3]), s + 3, "s + 3");
+      ckEq(Number(m[3]), s + 4, "s + 4");
       ck(s >= 8 && s <= 88 && s % 10 === 8, "s вне {8..88}: " + s);
-      rowArithmetic(inst, s, 1, 5, 1, 2, 2);
-      ckEq(expectedList(inst)[0], s + 2, "пропуск s + 2");
+      rowArithmetic(inst, s, 1, 5, 2, 2, 3);
+      var exp21 = expectedList(inst);
+      ckEq(exp21[0], s + 2, "пропуск s + 2");
+      ckEq(exp21[1], s + 3, "пропуск s + 3");
       ck((s + 2) % 10 === 0, "пропуск не круглый");
     },
     "a-22": function (ex, inst) {
@@ -933,7 +950,11 @@
       var table = [
         { le: "6 + 7", re: "8 + 5", lv: 13, rv: 13 },
         { le: "13 − 4", re: "12 − 3", lv: 9, rv: 9 },
-        { le: "9 + 4", re: "7 + 7", lv: 13, rv: 14 }
+        { le: "9 + 4", re: "7 + 7", lv: 13, rv: 14 },
+        { le: "5 + 6", re: "12 − 1", lv: 11, rv: 11 },
+        { le: "8 + 9", re: "9 + 9", lv: 17, rv: 18 },
+        { le: "15 − 6", re: "7 + 2", lv: 9, rv: 9 },
+        { le: "6 + 6", re: "9 + 4", lv: 12, rv: 13 }
       ];
       var pair = null;
       table.forEach(function (p) { if (p.le === le && p.re === re) pair = p; });
@@ -1022,7 +1043,10 @@
       var table = [
         { le: "7 + 5", re: "14 − 3", lv: 12, rv: 11 },
         { le: "6 + 8", re: "9 + 5", lv: 14, rv: 14 },
-        { le: "8 + 6", re: "15 − 8", lv: 14, rv: 7 }
+        { le: "8 + 6", re: "15 − 8", lv: 14, rv: 7 },
+        { le: "9 + 6", re: "13 − 2", lv: 15, rv: 11 },
+        { le: "7 + 8", re: "9 + 7", lv: 15, rv: 16 },
+        { le: "6 + 7", re: "14 − 1", lv: 13, rv: 13 }
       ];
       var pair = null;
       table.forEach(function (p) { if (p.le === le && p.re === re) pair = p; });
@@ -1044,17 +1068,20 @@
   // ============================================================
   // 1. Разделы
   // ============================================================
-  reg("Контент: 6 разделов — id, буквы, призы, зоны, доступность, getSection", function () {
+  reg("Контент: 9 разделов — id, буквы, призы, зоны, доступность, getSection", function () {
     var sections = C.sections;
     assert(Array.isArray(sections), "F.Content.sections не массив");
-    eq(sections.length, 6, "число разделов");
+    eq(sections.length, 9, "число разделов");
     var expected = [
-      { id: "a", letter: "а", prizeName: "Петушок-флюгер «Ветерок»", zone: "coop", zones: ["coop", "field"], available: true },
-      { id: "b", letter: "б", prizeName: "Лодочка-фонарщик «Светлячок»", zone: "pond", zones: ["pond", "ambarn"], available: true },
-      { id: "c", letter: "в", prizeName: "Гармонь-трёхрядка", zone: "home", zones: ["cowshed", "tractor"], available: true },
-      { id: "d", letter: "г", prizeName: "Золотая подкова «Умница»", zone: "stable", zones: ["stable", "doghouse"], available: true },
-      { id: "e", letter: "д", prizeName: "Яблоня-сотня", zone: "garden", zones: ["garden", "apiary"], available: true },
-      { id: "f", letter: "е", prizeName: "Воздушный шар «Герасим и Пират»", zone: "home", zones: [], available: true }
+      { id: "n1", letter: "а", prizeName: "Петушок-флюгер «Ветерок»", zone: "coop", zones: ["coop", "field"], available: true },
+      { id: "n2", letter: "б", prizeName: "Самовар с баранками", zone: "home", zones: ["pond"], available: true },
+      { id: "n3", letter: "в", prizeName: "Скворечник-теремок", zone: "field", zones: ["ambarn", "cowshed"], available: true },
+      { id: "b", letter: "г", prizeName: "Лодочка-фонарщик «Светлячок»", zone: "pond", zones: ["tractor"], available: true },
+      { id: "a", letter: "д", prizeName: "Золотая подкова «Умница»", zone: "stable", zones: ["stable", "doghouse"], available: true },
+      { id: "c", letter: "е", prizeName: "Гармонь-трёхрядка", zone: "home", zones: ["garden"], available: true },
+      { id: "d", letter: "ж", prizeName: "Яблоня-сотня", zone: "garden", zones: ["apiary"], available: true },
+      { id: "e", letter: "з", prizeName: "Воздушный шар «Герасим и Пират»", zone: "home", zones: [], available: true },
+      { id: "f", letter: "и", prizeName: "Пряничный домик", zone: "home", zones: [], available: true }
     ];
     var prizeIds = {};
     for (var i = 0; i < expected.length; i++) {
@@ -1066,6 +1093,8 @@
       checkStr(sec.subtitle, "subtitle раздела " + exp.id);
       eq(sec.levelsCount, 25, "levelsCount раздела " + exp.id);
       eq(sec.available, exp.available, "available раздела " + exp.id);
+      if (exp.id === "f") { eq(sec.alwaysAvailable, true, "f.alwaysAvailable"); assert(sec.subtitle.indexOf("открытых разделов") !== -1, "подзаголовок f"); }
+      else assert(!sec.alwaysAvailable, "alwaysAvailable только у f: " + exp.id);
       assert(Array.isArray(sec.opensZones), "opensZones раздела " + exp.id);
       eq(JSON.stringify(sec.opensZones), JSON.stringify(exp.zones), "opensZones раздела " + exp.id);
       assert(sec.prize && typeof sec.prize === "object", "prize раздела " + exp.id);
@@ -1368,7 +1397,7 @@
   // ============================================================
   // 8. a-25
   // ============================================================
-  reg("Контент: a-25 — один пропуск на ряд, числа без дублей, качели у сотни", function () {
+  reg("Контент: a-25 — два пропуска на ряд, числа без дублей, качели у сотни", function () {
     var ex = (C.abById || {})["a-25"];
     assert(ex, "нет a-25");
     eq(ex.mode, "sequence", "a-25.mode");
@@ -1669,4 +1698,231 @@
       }
     }
   });
+
+  // ============================================================
+  // 18. Новые ранние разделы n1/n2/n3 — 75 упражнений
+  // ============================================================
+  reg("Контент: ранние разделы n1/n2/n3 — 75 упражнений, id, регистрация, поля", function () {
+    var exs = C.earlyExercises || [];
+    eq(exs.length, 75, "всего ранних упражнений");
+    var byId = C.earlyById || {};
+    var maxBy = { n1: 20, n2: 10, n3: 40 };
+    var expectedIds = [];
+    ["n1", "n2", "n3"].forEach(function (sec) {
+      for (var n = 1; n <= 25; n++) expectedIds.push(sec + "-" + (n < 10 ? "0" + n : String(n)));
+    });
+    var seen = {};
+    for (var i = 0; i < exs.length; i++) {
+      var ex = exs[i];
+      eq(ex.id, expectedIds[i], "порядок/уникальность id " + ex.id);
+      assert(!seen[ex.id], "повтор id " + ex.id);
+      seen[ex.id] = true;
+      assert(byId[ex.id] === ex, "earlyById ссылается на " + ex.id);
+      var parts = ex.id.split("-");
+      eq(ex.section, parts[0], ex.id + ": section");
+      eq(ex.number, parseInt(parts[1], 10), ex.id + ": number");
+      assert(ex.number >= 1 && ex.number <= 25, ex.id + ": number вне 1..25");
+      checkInt(ex.level, ex.id + ": level");
+      assert(ex.level >= 1 && ex.level <= 5, ex.id + ": level вне 1..5");
+      checkStr(ex.title, ex.id + ": title");
+      checkStr(ex.subtopic, ex.id + ": subtopic");
+      assert(["choice", "sequence"].indexOf(ex.mode) !== -1, ex.id + ": mode " + ex.mode);
+      assert(["A", "B", "C", "D"].indexOf(ex.engine) !== -1, ex.id + ": engine");
+      assert(ex.widget === null || ["W1", "W2", "W3", "W4", "W5", "W6"].indexOf(ex.widget) !== -1, ex.id + ": widget");
+      eq(typeof ex.generate, "function", ex.id + ": generate");
+      if (ex.mode === "choice") {
+        assert(["choice", "bubbles", "road", "garden", "feeding"].indexOf(ex.skin) !== -1, ex.id + ": skin choice");
+        assert(["A", "B", "D"].indexOf(ex.engine) !== -1, ex.id + ": engine choice");
+      } else {
+        assert(["train", "road", "bridge"].indexOf(ex.skin) !== -1, ex.id + ": skin sequence");
+        eq(ex.engine, "C", ex.id + ": engine sequence");
+      }
+      if (typeof C.getExercise === "function") {
+        eq(C.getExercise(ex.id), ex, "getExercise(" + ex.id + ")");
+      }
+      if (typeof C.getExercisesBySection === "function") {
+        // проверяем один раз на раздел ниже
+      }
+    }
+    eq(Object.keys(byId).length, 75, "earlyById: 75 ключей");
+    eq(C.getExercisesBySection("n1").length, 25, "регистрация n1");
+    eq(C.getExercisesBySection("n2").length, 25, "регистрация n2");
+    eq(C.getExercisesBySection("n3").length, 25, "регистрация n3");
+  });
+
+  reg("Контент: ранние n1/n2/n3 × 200 генераций — диапазоны, виджеты, дистракторы, подсказки, кодировка", function () {
+    var exs = C.earlyExercises || [];
+    var MAX = { n1: 20, n2: 10, n3: 40 };
+    var errors = [];
+    function note(id, seed, msg) { if (errors.length < 25) errors.push(id + " (" + seed + "): " + msg); }
+    var CJK = /[\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]/;
+    for (var ei = 0; ei < exs.length; ei++) {
+      var ex = exs[ei];
+      var max = MAX[ex.section];
+      var distinct = {};
+      for (var s2 = 1; s2 <= SEEDS; s2++) {
+        var inst;
+        try { inst = ex.generate(makeRng(seedFor(ei + 40, s2))); } catch (e) { note(ex.id, s2, "throw " + (e && e.message)); break; }
+        var txt = JSON.stringify(inst);
+        if (txt.indexOf("\ufffd") !== -1 || CJK.test(txt)) { note(ex.id, s2, "кодировка"); break; }
+        if (s2 <= 60) {
+          distinct[txt] = true;
+          try {
+            checkStr(inst.prompt, "prompt");
+            var wc = strictWordCount(inst.prompt);
+            if (wc > 12) throw new Error("prompt из " + wc + " слов: " + inst.prompt);
+            if (F.Util && F.Util.wordCount(inst.prompt) > 12) throw new Error("F.Util.wordCount > 12");
+            if (/[/÷]/.test(inst.prompt)) throw new Error("деление в prompt");
+            checkStr(inst.speech, "speech");
+            eq(inst.mode, ex.mode, "mode инстанса");
+            eq(inst.skin, ex.skin, "skin инстанса");
+            if (!inst.hint || typeof inst.hint.after2 !== "string" || !inst.hint.after2) throw new Error("hint.after2");
+            if (!Array.isArray(inst.hint.steps) || !inst.hint.steps.length) throw new Error("hint.steps");
+            for (var hs = 0; hs < inst.hint.steps.length; hs++) checkStr(inst.hint.steps[hs], "шаг подсказки");
+            var v = inst.visual;
+            if (ex.widget === null) {
+              if (v !== null && v !== undefined) throw new Error("visual должен быть null");
+            } else {
+              if (!v || v.widget !== ex.widget) throw new Error("виджет не совпал");
+              var d = v.data;
+              if (v.widget === "W1") {
+                var cnt = (d.windowEnd - d.windowStart) / d.step + 1;
+                if (!(d.windowStart >= d.min && d.windowEnd <= d.max && d.windowStart <= d.windowEnd && cnt >= 10 && cnt <= 12 && (d.windowEnd - d.windowStart) % d.step === 0 && (d.windowStart - d.min) % d.step === 0)) throw new Error("W1 окно " + JSON.stringify(d));
+                var all = d.markers.concat(d.highlight);
+                for (var q = 0; q < all.length; q++) {
+                  if (all[q] < d.windowStart || all[q] > d.windowEnd || (all[q] - d.windowStart) % d.step !== 0) throw new Error("W1 метка " + all[q] + " вне окна " + JSON.stringify(d));
+                }
+                if (v.widget === "W1" && ex.mode === "choice") {
+                  var ansVal = answerNum(inst);
+                  if (d.highlight.indexOf(ansVal) !== -1) throw new Error("W1 highlight раскрывает ответ " + ansVal);
+                }
+              } else if (v.widget === "W2") {
+                checkInt(d.left, "W2.left"); checkInt(d.right, "W2.right");
+                if (!(d.left >= 0 && d.left <= 10 && d.right >= 0 && d.right <= 10)) throw new Error("W2 вне 0..10");
+                if (["chick", "duckling", "grain", "egg", "apple", "carrot", "coin"].indexOf(d.item) === -1) throw new Error("W2.item " + d.item);
+              } else if (v.widget === "W3") {
+                checkInt(d.count, "W3.count");
+                if (!(d.count >= 0 && d.count <= 20)) throw new Error("W3.count");
+                for (var w3i = 0; w3i < d.highlight.length; w3i++) if (!(d.highlight[w3i] >= 1 && d.highlight[w3i] <= 20)) throw new Error("W3.highlight");
+                for (var w3j = 0; w3j < d.crossed.length; w3j++) if (!(d.crossed[w3j] >= 1 && d.crossed[w3j] <= 20)) throw new Error("W3.crossed");
+              } else if (v.widget === "W4") {
+                checkInt(d.whole, "W4.whole"); checkInt(d.known, "W4.known");
+                if (!(d.unknown === true && d.whole > d.known && d.known >= 1 && d.whole <= max)) throw new Error("W4 " + JSON.stringify(d));
+              } else if (v.widget === "W6") {
+                if (!Array.isArray(d.groups) || !d.groups.length) throw new Error("W6.groups");
+                for (var gi = 0; gi < d.groups.length; gi++) {
+                  if (!(d.groups[gi].count >= 0 && d.groups[gi].count <= 20)) throw new Error("W6.count");
+                }
+              }
+            }
+            if (inst.mode === "choice") {
+              if (!Array.isArray(inst.options) || (inst.options.length !== 3 && inst.options.length !== 4)) throw new Error("вариантов " + (inst.options && inst.options.length));
+              var ids = {}, labels = {}, correctCount = 0;
+              for (var oi = 0; oi < inst.options.length; oi++) {
+                var o = inst.options[oi];
+                if (!o || typeof o.id !== "string" || ids[o.id]) throw new Error("id варианта");
+                ids[o.id] = true;
+                if (typeof o.label !== "string" || !/^\d+$/.test(o.label)) throw new Error("label не число: " + o.label);
+                var val = parseInt(o.label, 10);
+                if (val < 1 || val > max) throw new Error("вариант " + val + " вне 1.." + max);
+                if (labels[o.label]) throw new Error("повтор варианта " + o.label);
+                labels[o.label] = true;
+                if (o.id === inst.answerId) correctCount++;
+              }
+              if (correctCount !== 1) throw new Error("answerId найден " + correctCount + " раз");
+            } else if (inst.mode === "sequence") {
+              if (!Array.isArray(inst.slots) || inst.slots.length < 2) throw new Error("слотов мало");
+              if (!Array.isArray(inst.cards)) throw new Error("нет cards");
+              var slotIds = {}, expected = [];
+              for (var si = 0; si < inst.slots.length; si++) {
+                var sl = inst.slots[si];
+                if (!sl || typeof sl.id !== "string" || slotIds[sl.id]) throw new Error("id слота");
+                slotIds[sl.id] = true;
+                var hasF = sl.fixed !== null && sl.fixed !== undefined;
+                var hasE = sl.expected !== null && sl.expected !== undefined;
+                if (hasF === hasE) throw new Error("слот должен иметь fixed или expected");
+                var sv = hasF ? sl.fixed : sl.expected;
+                checkInt(sv, "значение слота");
+                if (sv < 1 || sv > max) throw new Error("слот " + sv + " вне 1.." + max);
+                if (hasE) expected.push(sv);
+              }
+              if (inst.cards.length !== expected.length) throw new Error("карточек " + inst.cards.length + ", пустых слотов " + expected.length);
+              var cardIds = {}, cardVals = [];
+              for (var ci = 0; ci < inst.cards.length; ci++) {
+                var c = inst.cards[ci];
+                if (!c || typeof c.id !== "string" || cardIds[c.id]) throw new Error("id карточки");
+                cardIds[c.id] = true;
+                checkInt(c.value, "value карточки");
+                if (c.label !== String(c.value)) throw new Error("label карточки");
+                if (c.value < 1 || c.value > max) throw new Error("карточка " + c.value + " вне 1.." + max);
+                cardVals.push(c.value);
+              }
+              if (!sameSorted(cardVals, expected)) throw new Error("карточки не равны ожидаемым");
+            } else {
+              throw new Error("неизвестный режим " + inst.mode);
+            }
+          } catch (e2) { note(ex.id, s2, e2 && e2.message ? e2.message : String(e2)); break; }
+        }
+        if (errors.length && errors[errors.length - 1].indexOf(ex.id + " ") === 0) break;
+      }
+      var nd = Object.keys(distinct).length;
+      if (!errors.length || errors[errors.length - 1].indexOf(ex.id + " ") !== 0) {
+        if (nd < 3) note(ex.id, 0, "за 60 seed только " + nd + " различных вопросов");
+      }
+    }
+    if (errors.length) throw new Error("Нарушений: " + errors.join(" | "));
+  });
+
+  reg("Контент: ранние n1/n2/n3 — детерминизм генераторов от seed", function () {
+    var exs = C.earlyExercises || [];
+    for (var ei = 0; ei < exs.length; ei++) {
+      var ex = exs[ei];
+      for (var s = 1; s <= 20; s++) {
+        var r1 = makeRng(seedFor(ei + 700, s));
+        var r2 = makeRng(seedFor(ei + 700, s));
+        var a = ex.generate(r1);
+        var b = ex.generate(r2);
+        eq(JSON.stringify(a), JSON.stringify(b), ex.id + ": seed " + s + " дал разные вопросы");
+        eq(r1(), r2(), ex.id + ": generate потребил разное число чисел rng");
+      }
+    }
+  });
+
+  reg("Контент: ранние n1/n2/n3 — в выборках есть ответы-края и разные типы", function () {
+    var exs = C.earlyExercises || {};
+    var byId = C.earlyById || {};
+    // n1: край 1 и 20 в «число после/перед»
+    var seen = {};
+    for (var s = 1; s <= 400; s++) {
+      var i1 = byId["n1-07"].generate(makeRng(seedFor(801, s)));
+      seen[answerNum(i1)] = true;
+    }
+    assert(seen[20], "n1-07: не встретился ответ 20");
+    seen = {};
+    for (s = 1; s <= 400; s++) {
+      var i2 = byId["n1-08"].generate(makeRng(seedFor(802, s)));
+      seen[answerNum(i2)] = true;
+    }
+    assert(seen[1], "n1-08: не встретился ответ 1");
+    // n3: край 40
+    seen = {};
+    for (s = 1; s <= 500; s++) {
+      var i3 = byId["n3-01"].generate(makeRng(seedFor(803, s)));
+      var vals = slotValues(i3);
+      for (var k = 0; k < vals.length; k++) seen[vals[k]] = true;
+    }
+    assert(seen[40], "n3-01: не встретилось число 40");
+    // n2: все ответы в 1..10
+    for (var t = 1; t <= 25; t++) {
+      var ex = byId["n2-" + (t < 10 ? "0" + t : String(t))];
+      for (s = 1; s <= 30; s++) {
+        var in2 = ex.generate(makeRng(seedFor(810 + t, s)));
+        if (in2.mode === "choice") {
+          var an = answerNum(in2);
+          assert(an >= 1 && an <= 10, ex.id + ": ответ " + an + " вне 1..10");
+        }
+      }
+    }
+  });
+
 })();

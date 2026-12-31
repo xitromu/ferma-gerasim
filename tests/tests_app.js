@@ -73,11 +73,46 @@
     if (opts.claimGift) {
       F.Economy.applyDailyGift(st, now);
       st.daily.giftDate = F.Util.localDate(now);
-      st.daily.giftAmount = 5;
+      st.daily.giftAmount = 50;
     }
     if (Array.isArray(opts.completed)) {
-      for (var i = 0; i < opts.completed.length; i++) {
-        F.Progress.completeExercise(st, opts.completed[i], true, now);
+      var bySec = {};
+      for (var i0 = 0; i0 < opts.completed.length; i0++) {
+        var cid = opts.completed[i0];
+        var sec0 = String(cid).split("-")[0];
+        if (!bySec[sec0]) bySec[sec0] = [];
+        bySec[sec0].push(cid);
+      }
+      var chain = ["n1", "n2", "n3", "b", "a", "c", "d", "e", "f"];
+      var seeded = {};
+      function seedRaw(sec) {
+        if (seeded[sec]) return;
+        seeded[sec] = true;
+        var meta = F.Progress.getSectionMeta(sec);
+        for (var k = 1; k <= 25; k++) {
+          var idk = sec + "-" + pad2(k);
+          if (!F.Progress.isCompleted(st, idk)) st.completed[idk] = { firstTry: true, attempts: 1, completedAt: now };
+        }
+        if (meta) {
+          if (meta.prize && st.prizes.indexOf(meta.prize.id) === -1) st.prizes.push(meta.prize.id);
+          if (Array.isArray(meta.opensZones)) {
+            for (var zi = 0; zi < meta.opensZones.length; zi++) {
+              if (st.unlockedZones.indexOf(meta.opensZones[zi]) === -1) st.unlockedZones.push(meta.opensZones[zi]);
+            }
+          }
+        }
+      }
+      for (var ci = 0; ci < chain.length; ci++) {
+        var sec = chain[ci];
+        if (!bySec[sec]) continue;
+        if (sec !== "f") {
+          for (var pi = 0; pi < ci; pi++) {
+            if (!bySec[chain[pi]]) seedRaw(chain[pi]);
+          }
+        }
+        for (var qi = 0; qi < bySec[sec].length; qi++) {
+          F.Progress.completeExercise(st, bySec[sec][qi], true, now);
+        }
       }
       if (F.Economy && typeof F.Economy.collectAllPending === "function") F.Economy.collectAllPending(st, now);
     }
@@ -98,6 +133,14 @@
   }
 
   function answerCorrect(host, instance) {
+    answerCorrectRaw(host, instance);
+    // M10: награда сначала падает одной монетой-суммой — в тестах доводим разлёт сразу
+    if (F.App && typeof F.App._debugFinishCoinDrop === "function") {
+      try { F.App._debugFinishCoinDrop(); } catch (eDrop) {}
+    }
+  }
+
+  function answerCorrectRaw(host, instance) {
     var mode = instance.mode;
     if (mode === "choice") {
       var btn = q(host, '.fg-option[data-option-id="' + instance.answerId + '"]');
@@ -151,11 +194,13 @@
   }
 
   function countFirstEvents(state, id) {
-    var n = 0;
+    var seen = {};
     (state.ledger || []).forEach(function (ev) {
-      if (ev && ev.type === "first" && ev.exerciseId === id) n++;
+      if (ev && ev.type === "first" && ev.exerciseId === id) {
+        seen[String(ev.id).replace(/#\d+$/, "")] = true;
+      }
     });
-    return n;
+    return Object.keys(seen).length;
   }
 
   function completedIds(n) {
@@ -229,9 +274,9 @@
     zoneIds.forEach(function (id) { assert(haveZones[id], "зона " + id); });
     eq(F.Content.getCatalogList().length, 116, "116 товаров M3");
     eq(F.Content.getCatalogList().length, cat.items.length, "getCatalogList = 116");
-    eq(F.Content.getCatalogSummary().totalSum, 1058, "сумма каталога 1058 монет");
+    eq(F.Content.getCatalogSummary().totalSum, 10580, "сумма каталога 10580 монет");
     assert(F.Content.getCatalogById("animal_bell") && F.Content.getCatalogById("animal_bell").kind === "animal_upgrade", "animal_bell — улучшение животного");
-    assert(F.Content.getCatalogById("animal_cookie") && F.Content.getCatalogById("animal_cookie").price === 4, "animal_cookie 4 монеты");
+    assert(F.Content.getCatalogById("animal_cookie") && F.Content.getCatalogById("animal_cookie").price === 40, "animal_cookie 40 монет");
     assert(typeof F.Content.getZoneLevel === "function", "F.Content.getZoneLevel");
     assert(F.Content.getZoneLevel(st0(), "pen").level === 1, "уровень зоны стартует с 1");
     assert(F.Content.lines && F.Content.lines.length === 25, "25 реплик Герасима");
@@ -242,8 +287,8 @@
     assert(F.Care && F.Care.CATALOG && F.Care.CATALOG.length === 12, "F.Care 12 механик");
     assert(F.Farm.ZONES && F.Farm.ZONES.length === 13, "13 зон в F.Farm.ZONES");
     var expected = {
-      sheep_romashka: [7, 6], sheep_ram: [9, 2], goat: [8, 4],
-      feeder: [6, 1], drinker: [6, 1], shelter: [10, 1], fence: [8, 1], hayloft: [10, 1], bell: [4, 1]
+      sheep_romashka: [70, 6], sheep_ram: [90, 2], goat: [80, 4],
+      feeder: [60, 1], drinker: [60, 1], shelter: [100, 1], fence: [80, 1], hayloft: [100, 1], bell: [40, 1]
     };
     Object.keys(expected).forEach(function (id) {
       var it = F.Content.getCatalogById(id);
@@ -259,12 +304,12 @@
     assert(F.Content.getCatalogById("sheep_ram").sprite === "pen/ram", "спрайт барашка");
     assert(F.Content.getCatalogById("goat").sprite === "pen/goat", "спрайт козочки");
     eq(F.Content.getCatalogByZone("pen").length, 9, "загон: 9 товаров");
-    assert(cat.prizes && cat.prizes.length === 6, "6 призов в каталоге");
+    assert(cat.prizes && cat.prizes.length === 9, "9 призов в каталоге");
     assert(F.Content.getExercise("c-01") && typeof F.Content.getExercise("c-01").generate === "function", "c-01 зарегистрировано");
     assert(F.Content.getExercise("d-25") && typeof F.Content.getExercise("d-25").generate === "function", "d-25 зарегистрировано");
   });
 
-  test("App.init: меню рендерится на подставном root, подарок +5 начислен", function () {
+  test("App.init: меню рендерится на подставном root, подарок +50 начислен", function () {
     var st = F.Storage.defaultState();
     withApp({ state: st }, function (host) {
       assert(tid(host, "screen-menu"), "экран меню");
@@ -277,16 +322,16 @@
       assert(tid(host, "menu-adults"), "кнопка Взрослым");
       eq(F.App.getState(), st, "состояние то же");
       eq(F.App.getCurrent().screen, "menu", "текущий экран");
-      eq(st.coins, 5, "ежедневный подарок 5");
-      assert(st.ledger.some(function (ev) { return ev && ev.type === "gift" && ev.amount === 5; }), "событие подарка");
+      eq(st.coins, 50, "ежедневный подарок 50");
+      assert(st.ledger.some(function (ev) { return ev && ev.type === "gift" && ev.amount === 50; }), "событие подарка");
       click(tid(host, "menu-continue"), "Продолжить/Начать");
       assert(tid(host, "screen-farm"), "экран фермы");
       var gift = tid(host, "farm-daily-gift");
-      assert(gift && gift.textContent.indexOf("+5") !== -1, "мягкое сообщение о подарке");
+      assert(gift && gift.textContent.indexOf("+50") !== -1, "мягкое сообщение о подарке");
     });
   });
 
-  test("App: плашка «Подарок: +5» сама скрывается через ~4 с (fade) и убирается с карты", function () {
+  test("App: плашка «Подарок: +50» сама скрывается через ~4 с (fade) и убирается с карты", function () {
     var st = F.Storage.defaultState();
     var origST = window.setTimeout, origCT = window.clearTimeout;
     var timers = [], nextId = 1;
@@ -303,7 +348,7 @@
       F.App.init({ root: host, state: st });
       click(tid(host, "menu-continue"), "Продолжить/Начать");
       var gift = tid(host, "farm-daily-gift");
-      assert(gift && gift.textContent.indexOf("+5") !== -1, "плашка подарка при входе на ферму");
+      assert(gift && gift.textContent.indexOf("+50") !== -1, "плашка подарка при входе на ферму");
       var giftTimer = timers.filter(function (t) { return t.ms >= 4000 && t.ms <= 5000; })[0];
       assert(giftTimer, "поставлен таймер автоскрытия 4–5 с");
       timers.splice(timers.indexOf(giftTimer), 1);
@@ -333,7 +378,7 @@
       assert(tid(host, "farm-pen-btn"), "кнопка Загон");
       assert(tid(host, "farm-sections-btn"), "кнопка Задания");
       assert(tid(host, "farm-shop-btn"), "кнопка Магазин");
-      eq(tid(host, "farm-coins-num").textContent, "5", "счётчик монет на ферме");
+      eq(tid(host, "farm-coins-num").textContent, "50", "счётчик монет на ферме");
 
       click(tid(host, "farm-pen-btn"), "Загон");
       assert(tid(host, "screen-pen"), "экран загона");
@@ -369,52 +414,41 @@
     });
   });
 
-  test("App: задания — a открыт, b–f закрыты по цепочке при пустом state; 6 разделов", function () {
+  test("App: задания — n1 открыт, n2..e закрыты по цепочке, f открыт всегда; 9 разделов", function () {
     var st = baseState({ claimGift: true });
     withApp({ state: st }, function (host) {
       click(tid(host, "menu-sections"), "Задания");
       assert(tid(host, "screen-sections"), "экран заданий");
-      var a = tid(host, "section-a");
-      assert(a && a.getAttribute("data-unlocked") === "true", "раздел a открыт");
-      assert(!tid(host, "section-start-a").disabled, "кнопка старта a активна");
-      assert(tid(host, "section-progress-a").textContent.indexOf("0 из 25") !== -1, "прогресс a 0 из 25");
-      assert(a.textContent.indexOf("Ветерок") !== -1, "приз раздела a");
-
-      var b = tid(host, "section-b");
-      assert(b && b.getAttribute("data-unlocked") === "false", "раздел b закрыт");
-      assert(tid(host, "section-start-b").disabled, "кнопка старта b выключена");
-      assert(tid(host, "section-lock-b").textContent.indexOf("Закрыт") !== -1, "подпись «Закрыто» у b");
-      assert(tid(host, "section-lock-b").textContent.indexOf("«а»") !== -1, "b закрыт до 25/25 раздела «а»");
-
-      // c и d доступны (M2), но закрыты по цепочке: c — после b, d — после c
-      var c = tid(host, "section-c");
-      assert(c && c.getAttribute("data-unlocked") === "false", "раздел c закрыт до 25/25 b");
-      assert(tid(host, "section-start-c").disabled, "кнопка старта c выключена");
-      assert(tid(host, "section-lock-c").textContent.indexOf("Скоро") === -1, "у c не «Скоро», а «Закрыто»");
-      assert(tid(host, "section-lock-c").textContent.indexOf("«б»") !== -1, "c закрыт до 25/25 раздела «б»");
-      var d = tid(host, "section-d");
-      assert(d && d.getAttribute("data-unlocked") === "false", "раздел d закрыт до 25/25 c");
-      assert(tid(host, "section-lock-d").textContent.indexOf("«в»") !== -1, "d закрыт до 25/25 раздела «в»");
-      assert(c.textContent.indexOf("Гармонь") !== -1, "приз раздела c");
-
-      eq(host.querySelectorAll(".section-card").length, 6, "6 разделов курса");
-      var e = tid(host, "section-e");
-      assert(e && e.getAttribute("data-unlocked") === "false", "раздел e (д) закрыт до 25/25 d");
-      assert(tid(host, "section-start-e").disabled, "кнопка e выключена");
-      assert(tid(host, "section-lock-e").textContent.indexOf("Скоро") === -1, "у e не «Скоро», а «Закрыто»");
-      assert(tid(host, "section-lock-e").textContent.indexOf("«г»") !== -1, "e закрыт до 25/25 раздела «г»");
-      assert(e.textContent.indexOf("Яблоня-сотня") !== -1, "приз раздела e");
+      var n1 = tid(host, "section-n1");
+      assert(n1 && n1.getAttribute("data-unlocked") === "true", "раздел n1 открыт");
+      assert(!tid(host, "section-start-n1").disabled, "кнопка старта n1 активна");
+      assert(tid(host, "section-progress-n1").textContent.indexOf("0 из 25") !== -1, "прогресс n1 0 из 25");
+      assert(n1.textContent.indexOf("Ветерок") !== -1, "приз раздела n1");
+      var n2 = tid(host, "section-n2");
+      assert(n2 && n2.getAttribute("data-unlocked") === "false", "раздел n2 закрыт");
+      assert(tid(host, "section-start-n2").disabled, "кнопка старта n2 выключена");
+      assert(tid(host, "section-lock-n2").textContent.indexOf("Закрыт") !== -1, "подпись «Закрыто» у n2");
+      assert(tid(host, "section-lock-n2").textContent.indexOf("«а»") !== -1, "n2 закрыт до 25/25 раздела «а»");
+      eq(host.querySelectorAll(".section-card").length, 9, "9 разделов курса");
+      var locks = [["n3", "«б»"], ["b", "«в»"], ["a", "«г»"], ["c", "«д»"], ["d", "«е»"], ["e", "«ж»"]];
+      locks.forEach(function (pr) {
+        var card = tid(host, "section-" + pr[0]);
+        assert(card && card.getAttribute("data-unlocked") === "false", "раздел " + pr[0] + " закрыт");
+        assert(tid(host, "section-start-" + pr[0]).disabled, "кнопка " + pr[0] + " выключена");
+        var lock = tid(host, "section-lock-" + pr[0]);
+        assert(lock && lock.textContent.indexOf("Закрыт") !== -1 && lock.textContent.indexOf(pr[1]) !== -1, pr[0] + ": " + (lock && lock.textContent));
+      });
+      assert(n2.textContent.indexOf("Самовар") !== -1, "приз раздела n2");
+      assert(tid(host, "section-c").textContent.indexOf("Гармонь") !== -1, "приз раздела c");
+      assert(tid(host, "section-e").textContent.indexOf("Воздушный шар") !== -1, "приз раздела e");
       var f = tid(host, "section-f");
-      assert(f && f.getAttribute("data-unlocked") === "false", "раздел f (е) закрыт до 25/25 e");
-      assert(tid(host, "section-start-f").disabled, "кнопка f выключена");
-      assert(tid(host, "section-lock-f").textContent.indexOf("Скоро") === -1, "у f не «Скоро»");
-      assert(tid(host, "section-lock-f").textContent.indexOf("«д»") !== -1, "f закрыт до 25/25 раздела «д»");
-      assert(f.textContent.indexOf("Воздушный шар") !== -1, "приз раздела f");
-      eq(F.App.startSection("b"), false, "старт закрытого раздела b отклонён");
+      assert(f && f.getAttribute("data-unlocked") === "true", "раздел f открыт всегда");
+      assert(!tid(host, "section-start-f").disabled, "кнопка f активна");
+      assert(f.textContent.indexOf("Пряничный домик") !== -1, "приз раздела f");
+      assert(f.textContent.indexOf("открытых разделов") !== -1, "подзаголовок f");
+      eq(F.App.startSection("n2"), false, "старт закрытого раздела n2 отклонён");
+      eq(F.App.startSection("n3"), false, "старт закрытого раздела n3 отклонён");
       eq(F.App.startSection("c"), false, "старт закрытого раздела c отклонён");
-      eq(F.App.startSection("d"), false, "старт закрытого раздела d отклонён");
-      eq(F.App.startSection("e"), false, "старт закрытого раздела e отклонён");
-      eq(F.App.startSection("f"), false, "старт закрытого раздела f отклонён");
       assert(tid(host, "screen-sections"), "остались на экране заданий");
     });
   });
@@ -454,12 +488,12 @@
     });
   });
 
-  test("App: верный ответ через UI не начисляет сразу — монетка ждёт сбора; клик даёт +2; дубля нет", function () {
+  test("App: верный ответ не начисляет сразу — кусочки монеток ждут сбора; сбор даёт +20; дубля нет", function () {
     var st = baseState({ claimGift: true });
     var id = null;
     withApp({ state: st }, function (host) {
       F.App.showScreen("sections");
-      click(tid(host, "section-start-a"), "Начать раздел a");
+      click(tid(host, "section-start-n1"), "Начать раздел n1");
       var cur = F.App.getCurrent();
       id = cur.exerciseId;
       var coinsBefore = F.Economy.balance(st);
@@ -469,46 +503,57 @@
       eq(F.Economy.balance(st), coinsBefore, "баланс не изменился до сбора");
       eq(st.coins, coinsBefore, "копилка без pending");
       eq(countFirstEvents(st, id), 0, "first-событие ещё не в журнале");
-      eq(st.pendingCoins.length, 1, "pending-запись создана");
+      assert(st.pendingCoins.length >= 2, "pending-кусочки созданы");
+      eq(F.Economy.pendingTotal(st), 20, "сумма pending 20");
+      var pieces = st.pendingCoins.map(function (c) { return c.amount; });
+      eq(pieces.reduce(function (a, b) { return a + b; }, 0), 20, "номиналы кусочков в сумме 20");
+      pieces.forEach(function (n) { assert([1, 2, 5, 10].indexOf(n) !== -1, "номинал кусочка из {1,2,5,10}: " + n); });
       var pc = st.pendingCoins[0];
-      eq(pc.id, "pc:" + id + ":first", "id pending-записи");
-      eq(pc.amount, 2, "сумма pending 2");
+      eq(pc.id, "pc:" + id + ":first:1", "id первого кусочка");
       eq(pc.firstTry, true, "pending.firstTry");
       eq(pc.isRepeat, false, "pending.isRepeat");
       var reward = tid(host, "exercise-reward-text");
-      assert(reward && reward.textContent.indexOf("+2") !== -1, "показана награда +2: " + (reward && reward.textContent));
+      assert(reward && reward.textContent.indexOf("+20 монеток") !== -1, "показана награда +20 монеток: " + (reward && reward.textContent));
       assert(reward.textContent.indexOf("монетку") !== -1, "подсказка нажать на монетку: " + reward.textContent);
       assert(tid(host, "exercise-reward-balance").textContent.indexOf(String(coinsBefore)) !== -1, "копилка в награде не выросла");
+      var domCoins = host.querySelectorAll('[data-testid="pending-coin"]');
+      eq(domCoins.length, st.pendingCoins.length, "все кусочки плавают в DOM");
       var coin = q(host, '[data-testid="pending-coin"]');
       assert(coin, "монетка плавает в DOM");
-      eq(coin.getAttribute("aria-label"), "Монетка +2", "aria-label монетки с номиналом 2");
+      var firstNominal = Number(coin.getAttribute("data-coin-nominal"));
+      assert([1, 2, 5, 10].indexOf(firstNominal) !== -1, "номинал на монетке из {1,2,5,10}: " + firstNominal);
+      eq(coin.getAttribute("aria-label"), "Монетка " + firstNominal, "aria-label монетки-номинала");
       eq(coin.getAttribute("data-coin-id"), pc.id, "data-coin-id совпадает с pending");
-      eq(coin.getAttribute("data-coin-nominal"), "2", "номинал 2");
-      eq(coin.querySelector(".app-coin-face").textContent, "2", "на монетке написано 2");
-      eq(tid(host, "exercise-coins-pending").textContent, "+2", "бейдж +2 у счётчика");
+      eq(coin.querySelector(".app-coin-face").textContent, String(firstNominal), "на монетке написано число-номинал");
+      eq(tid(host, "exercise-coins-pending").textContent, "+20", "бейдж +20 у счётчика");
       assert(q(host, ".fg-next") && !q(host, ".fg-next").disabled, "Дальше доступна сразу");
       assert(F.Economy.verify(st).ok, "verify с pending ok: " + F.Economy.verify(st).errors.join("; "));
       var loaded1 = F.Storage.load();
-      eq(loaded1.pendingCoins.length, 1, "pending сохранён до сбора");
+      eq(loaded1.pendingCoins.length, st.pendingCoins.length, "pending сохранён до сбора");
       eq(loaded1.coins, coinsBefore, "баланс в сохранении без pending");
 
+      // клик по одной монетке даёт только её номинал, остальные остаются
       coin.click();
-      eq(F.Economy.balance(st), coinsBefore + 2, "клик по монетке начислил +2");
+      eq(F.Economy.balance(st), coinsBefore + firstNominal, "клик по кусочку начислил ровно его номинал");
+      eq(st.pendingCoins.length, domCoins.length - 1, "остальные кусочки остались");
+      collectAllCoins(host);
+      eq(F.Economy.balance(st), coinsBefore + 20, "после сбора всех кусочков — +20");
       eq(st.pendingCoins.length, 0, "pending пуст");
-      eq(countFirstEvents(st, id), 1, "одно первопроходное событие");
-      var ev = st.ledger.filter(function (e) { return e && e.exerciseId === id && e.type === "first"; })[0];
-      eq(ev.id, "first:" + id, "id события first:<id>");
-      eq(ev.amount, 2, "в журнале +2");
-      eq(tid(host, "exercise-coins-num").textContent, String(coinsBefore + 2), "счётчик обновился");
+      eq(countFirstEvents(st, id), 1, "одно первопроходное событие-группа");
+      var firstEvs = st.ledger.filter(function (e) { return e && e.exerciseId === id && e.type === "first"; });
+      eq(firstEvs.length, pieces.length, "по событию на кусочек");
+      eq(firstEvs.reduce(function (a, e) { return a + e.amount; }, 0), 20, "сумма событий 20");
+      firstEvs.forEach(function (e) { assert(/^first:/.test(e.id) && /#\d+$/.test(e.id), "id события-кусочка: " + e.id); });
+      eq(tid(host, "exercise-coins-num").textContent, String(coinsBefore + 20), "счётчик обновился");
       eq(tid(host, "exercise-coins-pending").hidden, true, "бейдж скрыт после сбора");
-      var ghost = F.Economy.collectPending(st, "pc:" + id + ":first", Date.now());
+      var ghost = F.Economy.collectPending(st, "pc:" + id + ":first:1", Date.now());
       eq(ghost.amount || 0, 0, "повторный сбор не даёт монет");
       eq(countFirstEvents(st, id), 1, "дубля в журнале нет");
-      eq(F.Economy.balance(st), coinsBefore + 2, "баланс не вырос повторно");
+      eq(F.Economy.balance(st), coinsBefore + 20, "баланс не вырос повторно");
       assert(F.Economy.verify(st).ok, "verify после сбора: " + F.Economy.verify(st).errors.join("; "));
       var loaded = F.Storage.load();
       assert(loaded.completed[id], "сохранение записано");
-      eq(loaded.coins, coinsBefore + 2, "баланс в сохранении");
+      eq(loaded.coins, coinsBefore + 20, "баланс в сохранении");
       eq(loaded.pendingCoins.length, 0, "pending сохранён пустым");
 
       // повтор уже оплаченной позиции серии — без второй выплаты
@@ -529,7 +574,7 @@
     assert(id, "id упражнения определён");
   });
 
-  test("App: 25/25 раздела a выдаёт приз и открывает зоны, раздел b становится доступен", function () {
+  test("App: 25/25 раздела a выдаёт приз и открывает зоны, раздел c становится доступен", function () {
     var st = baseState({ claimGift: true, completed: completedIds(24) });
     eq(F.Progress.countCompleted(st, "a"), 24, "24 из 25 до теста");
     withApp({ state: st }, function (host) {
@@ -540,27 +585,27 @@
       eq(cur.exerciseId, "a-25", "осталось a-25");
       answerCorrect(host, cur.instance);
       eq(F.Progress.countCompleted(st, "a"), 25, "25 из 25");
-      assert(st.prizes.indexOf("prize_veterok") !== -1, "приз раздела a выдан");
-      assert(st.unlockedZones.indexOf("coop") !== -1, "зона coop открыта");
-      assert(st.unlockedZones.indexOf("field") !== -1, "зона field открыта");
+      assert(st.prizes.indexOf("prize_podkova") !== -1, "приз раздела a выдан");
+      assert(st.unlockedZones.indexOf("stable") !== -1, "зона stable открыта");
+      assert(st.unlockedZones.indexOf("doghouse") !== -1, "зона doghouse открыта");
       var note = tid(host, "exercise-prize-note");
-      assert(note && note.textContent.indexOf("Ветерок") !== -1, "сообщение о призе в упражнении");
+      assert(note && note.textContent.indexOf("Умница") !== -1, "сообщение о призе в упражнении");
       click(q(host, ".fg-next"), "Дальше");
       assert(tid(host, "screen-prize"), "экран приза");
-      assert(tid(host, "prize-name").textContent.indexOf("Ветерок") !== -1, "название приза");
+      assert(tid(host, "prize-name").textContent.indexOf("Умница") !== -1, "название приза");
       var zonesText = tid(host, "prize-zones");
-      assert(zonesText && zonesText.textContent.indexOf("Курятник") !== -1 && zonesText.textContent.indexOf("Поле") !== -1, "перечислены открытые зоны");
+      assert(zonesText && zonesText.textContent.indexOf("Конюшня") !== -1 && zonesText.textContent.indexOf("Будка") !== -1, "перечислены открытые зоны");
       click(tid(host, "prize-sections-btn"), "К заданиям");
-      assert(tid(host, "section-b").getAttribute("data-unlocked") === "true", "раздел b открылся");
-      assert(!tid(host, "section-start-b").disabled, "кнопка b активна");
+      assert(tid(host, "section-c").getAttribute("data-unlocked") === "true", "раздел c открылся");
+      assert(!tid(host, "section-start-c").disabled, "кнопка c активна");
       assert(tid(host, "section-done-a"), "отметка о пройденном разделе a");
-      eq(F.Progress.isSectionUnlocked(st, "b"), true, "Progress: b открыт");
+      eq(F.Progress.isSectionUnlocked(st, "c"), true, "Progress: c открыт");
     });
   });
 
-  test("App: покупка кормушки списывает 6, синхронизирует загон; при нехватке — «Ещё N монеток»", function () {
+  test("App: покупка кормушки списывает 60, синхронизирует загон; при нехватке — «Ещё N монеток»", function () {
     var st = baseState({ claimGift: true, completed: ["a-01", "a-02"] });
-    eq(F.Economy.balance(st), 9, "старт с 9 монетами");
+    eq(F.Economy.balance(st), 90, "старт с 90 монетами");
     withApp({ state: st }, function (host) {
       F.App.showScreen("shop", { from: "pen" });
       assert(tid(host, "screen-shop"), "экран магазина");
@@ -573,12 +618,12 @@
       eq(host.querySelectorAll(".shop-card").length, 6, "6 улучшений загона");
       var feederCard = tid(host, "shop-item-feeder");
       assert(feederCard && feederCard.textContent.indexOf("Ясли-кормушка") !== -1, "название R5 FIX «Ясли-кормушка»");
-      assert(tid(host, "shop-price-feeder").textContent.indexOf("6") !== -1, "цена кормушки на монетке");
+      assert(tid(host, "shop-price-feeder").textContent.indexOf("60") !== -1, "цена кормушки на монетке");
       eq(feederCard.getAttribute("data-rarity"), "обычная", "редкость кормушки");
       click(tid(host, "shop-buy-feeder"), "Купить кормушку");
       eq(F.Economy.ownedCount(st, "feeder"), 1, "кормушка в собственности");
-      eq(F.Economy.balance(st), 3, "списано 6 монет");
-      assert(st.ledger.some(function (ev) { return ev && ev.type === "buy" && ev.itemId === "feeder" && ev.amount === -6; }), "покупка в журнале");
+      eq(F.Economy.balance(st), 30, "списано 60 монет");
+      assert(st.ledger.some(function (ev) { return ev && ev.type === "buy" && ev.itemId === "feeder" && ev.amount === -60; }), "покупка в журнале");
       var insts = F.Farm.Placement.getInstances(st);
       var feederInst = insts.filter(function (it) { return it.itemId === "feeder"; })[0];
       assert(feederInst, "кормушка добавлена в загон");
@@ -594,11 +639,11 @@
       assert(buyAgain && buyAgain.disabled, "после покупки лимит 1 — кнопка выключена");
       assert(buyAgain.textContent.indexOf("Уже есть") !== -1, "подпись «Уже есть»");
 
-      // нехватка на Ромашку (7 > 3)
+      // нехватка на Ромашку (70 > 30)
       click(tid(host, "shop-cat-animal"), "Животные");
       assert(!tid(host, "shop-buy-sheep_romashka"), "кнопки Купить нет при нехватке");
       var miss = tid(host, "shop-missing-sheep_romashka");
-      assert(miss && miss.textContent.indexOf("Ещё 4 монеток") !== -1, "Ещё 4 монеток: " + (miss && miss.textContent));
+      assert(miss && miss.textContent.indexOf("Ещё 40 монеток") !== -1, "Ещё 40 монеток: " + (miss && miss.textContent));
       var romCard = tid(host, "shop-item-sheep_romashka");
       ["shop-missing-sections-sheep_romashka", "shop-missing-repeat-sheep_romashka", "shop-missing-back-sheep_romashka"].forEach(function (bid) {
         var mb = tid(host, bid);
@@ -610,7 +655,7 @@
       assert(tid(host, "shop-to-sections"), "кнопка К заданиям");
       assert(tid(host, "shop-repeat-helper"), "кнопка Повтор (прогулка)");
       assert(tid(host, "shop-back-helper"), "кнопка Назад в подсказке");
-      eq(F.Economy.buy(st, F.Content.getCatalogById("sheep_romashka"), Date.now()).missing, 4, "canBuy: не хватает 4");
+      eq(F.Economy.buy(st, F.Content.getCatalogById("sheep_romashka"), Date.now()).missing, 40, "canBuy: не хватает 40");
 
       click(tid(host, "shop-place-now"), "Расставить сейчас");
       assert(tid(host, "screen-pen"), "переход в загон");
@@ -701,15 +746,15 @@
     try {
       F.App.init({ root: host1 });
       var st1 = F.App.getState();
-      eq(F.Economy.balance(st1), 5, "подарок при первом запуске");
+      eq(F.Economy.balance(st1), 50, "подарок при первом запуске");
       F.App.showScreen("sections");
-      click(tid(host1, "section-start-a"), "Начать раздел a");
+      click(tid(host1, "section-start-n1"), "Начать раздел n1");
       var cur = F.App.getCurrent();
       id = cur.exerciseId;
       answerCorrect(host1, cur.instance);
-      eq(F.Economy.balance(st1), 5, "до сбора — только подарок");
-      click(q(host1, '[data-testid="pending-coin"]'), "Собрать монетку ответа");
-      eq(F.Economy.balance(st1), 7, "подарок 5 + ответ 2");
+      eq(F.Economy.balance(st1), 50, "до сбора — только подарок");
+      collectAllCoins(host1);
+      eq(F.Economy.balance(st1), 70, "подарок 50 + ответ 20");
       click(q(host1, ".fg-next"), "Дальше");
       assert(tid(host1, "screen-exercise"), "следующее задание серии");
       F.App.exitExercise();
@@ -718,7 +763,7 @@
       F.App.showScreen("shop", { from: "pen" });
       click(tid(host1, "shop-cat-upgrade"), "Постройки и улучшения");
       click(tid(host1, "shop-buy-feeder"), "Купить кормушку");
-      eq(F.Economy.balance(F.App.getState()), 1, "7 − 6 = 1 монетка");
+      eq(F.Economy.balance(F.App.getState()), 10, "70 − 60 = 10 монет");
       eq(F.Economy.ownedCount(F.App.getState(), "feeder"), 1, "кормушка куплена");
       F.App.destroy();
       removeHost(host1);
@@ -728,14 +773,14 @@
       F.App.init({ root: host2 });
       var st2 = F.App.getState();
       assert(st2.completed[id], "завершение сохранилось после перезапуска");
-      eq(F.Economy.balance(st2), 1, "баланс сохранился");
+      eq(F.Economy.balance(st2), 10, "баланс сохранился");
       eq(F.Economy.ownedCount(st2, "feeder"), 1, "собственность сохранилась");
       var insts = F.Farm.Placement.getInstances(st2);
       assert(insts.some(function (it) { return it.itemId === "feeder"; }), "кормушка стоит в загоне после перезапуска");
       eq(F.App.getCurrent().screen, "menu", "старт с меню");
       assert(tid(host2, "menu-continue").textContent === "Продолжить", "кнопка Продолжить при сохранённом прогрессе");
-      assert(tid(host2, "menu-note").textContent.indexOf("Монетки: 1") !== -1, "монеты на меню");
-      eq(F.Economy.balance(st2), 1, "повторный запуск в тот же день не даёт второй подарок");
+      assert(tid(host2, "menu-note").textContent.indexOf("Монетки: 10") !== -1, "монеты на меню");
+      eq(F.Economy.balance(st2), 10, "повторный запуск в тот же день не даёт второй подарок");
     } finally {
       try { F.App.destroy(); } catch (e) {}
       if (host1) removeHost(host1);
@@ -744,7 +789,7 @@
     }
   });
 
-  test("App: «Повторить» после 25/25 запускает серию завершённых id, +1 за первую попытку, first не дублируется", function () {
+  test("App: «Повторить» после 25/25 запускает серию завершённых id, +10 за первую попытку, first не дублируется", function () {
     var st = baseState({ claimGift: true, completed: completedIds(25) });
     eq(F.Progress.countCompleted(st, "a"), 25, "25 из 25 до повтора");
     var coinsBefore = F.Economy.balance(st);
@@ -773,22 +818,24 @@
       eq(firstBefore, 1, "первое событие уже было");
       answerCorrect(host, cur.instance);
       eq(F.Economy.balance(st), coinsBefore, "до сбора баланс не изменился");
-      eq(st.pendingCoins.length, 1, "pending повтора создан");
-      eq(st.pendingCoins[0].id, "pc:" + id + ":walk:" + st.pendingCoins[0].createdAt, "id pending повтора");
-      eq(st.pendingCoins[0].amount, 1, "pending повтора +1");
+      assert(st.pendingCoins.length >= 2, "pending повтора создан кусочками");
+      eq(st.pendingCoins[0].id, "pc:" + id + ":walk:" + st.pendingCoins[0].createdAt + ":1", "id первого кусочка повтора");
+      eq(F.Economy.pendingTotal(st), 10, "pending повтора +10");
       var walkCoin = q(host, '[data-testid="pending-coin"]');
       assert(walkCoin, "монетка повтора в DOM");
-      eq(walkCoin.getAttribute("aria-label"), "Монетка +1", "номинал 1");
-      walkCoin.click();
-      eq(F.Economy.balance(st), coinsBefore + 1, "повтор с первой попытки даёт +1");
+      var walkNominal = Number(walkCoin.getAttribute("data-coin-nominal"));
+      eq(walkCoin.getAttribute("aria-label"), "Монетка " + walkNominal, "номинал кусочка повтора");
+      var walkPieces = st.pendingCoins.length;
+      collectAllCoins(host);
+      eq(F.Economy.balance(st), coinsBefore + 10, "повтор с первой попытки даёт +10");
       eq(countFirstEvents(st, id), firstBefore, "first:<id> не дублируется");
       eq(countFirstEvents(st, id), 1, "first-событие одно");
       var walk = st.ledger.filter(function (ev) { return ev && ev.type === "walk" && ev.exerciseId === id; });
-      eq(walk.length, 1, "walk-событие повтора");
-      eq(walk[0].amount, 1, "walk +1");
+      eq(walk.length, walkPieces, "walk-события повтора по числу кусочков");
+      eq(walk.reduce(function (a, e) { return a + e.amount; }, 0), 10, "walk в сумме 10");
       eq(st.completed[id].attempts, 2, "число попыток увеличено");
       eq(st.completed[id].firstTry, true, "firstTry записи не перезаписан");
-      assert(tid(host, "exercise-reward-text").textContent.indexOf("+1") !== -1, "показана награда +1");
+      assert(tid(host, "exercise-reward-text").textContent.indexOf("+10") !== -1, "показана награда +10");
       assert(!tid(host, "exercise-prize-note"), "сообщения о призе нет");
       click(q(host, ".fg-next"), "Дальше");
       assert(tid(host, "screen-exercise"), "следующее задание повтора");
@@ -803,7 +850,7 @@
     });
   });
 
-  test("App: повтор при частичном прогрессе и дневной лимит 10 монет на повторы", function () {
+  test("App: повтор при частичном прогрессе и дневной лимит 100 монет на повторы", function () {
     var st = baseState({ claimGift: true, completed: ["a-01", "a-02", "a-03"] });
     withApp({ state: st }, function (host) {
       F.App.showScreen("sections");
@@ -820,18 +867,18 @@
       });
       var coins1 = F.Economy.balance(st);
       answerCorrect(host, cur.instance);
-      eq(F.Economy.pendingTotal(st), 1, "повтор ждёт сбора");
-      click(q(host, '[data-testid="pending-coin"]'), "Собрать монетку повтора");
-      eq(F.Economy.balance(st), coins1 + 1, "первый повтор в день даёт +1");
+      eq(F.Economy.pendingTotal(st), 10, "повтор ждёт сбора (10)");
+      collectAllCoins(host);
+      eq(F.Economy.balance(st), coins1 + 10, "первый повтор в день даёт +10");
 
       var base = Date.now() + 1000;
       var added = 0;
-      for (var i = 0; i < 20 && added < 9; i++) {
+      for (var i = 0; i < 20 && added < 90; i++) {
         var r = F.Economy.rewardExercise(st, { exerciseId: "a-01", section: "a", firstTry: true, isRepeat: true, now: base + i * 1000 });
         added += r.amount;
-        if (r.pendingCoin) F.Economy.collectPending(st, r.pendingCoin.id, base + i * 1000);
+        if (r.pendingCoins.length) F.Economy.collectAllPending(st, base + i * 1000);
       }
-      eq(added, 9, "добрали дневной лимит повторов до 10");
+      eq(added, 90, "добрали дневной лимит повторов до 100");
       assert(F.Economy.verify(st).ok, "verify после повторов: " + F.Economy.verify(st).errors.join("; "));
       var coins2 = F.Economy.balance(st);
       click(q(host, ".fg-next"), "Дальше");
@@ -851,7 +898,7 @@
     var st = baseState({ claimGift: true });
     withApp({ state: st }, function (host) {
       F.App.showScreen("sections");
-      click(tid(host, "section-start-a"), "Начать раздел a");
+      click(tid(host, "section-start-n1"), "Начать раздел n1");
       var cur = F.App.getCurrent();
       var innerBack = q(host, ".fg-exercise .fg-back");
       assert(innerBack, "внутренняя кнопка движка есть в DOM");
@@ -864,7 +911,7 @@
       assert(coinEl, "плашка праздника на месте");
       assert(!/Награда|монет/i.test(coinEl.textContent), "в плашке движка нет суммы награды: " + coinEl.textContent);
       var rewardText = tid(host, "exercise-reward-text");
-      assert(rewardText && rewardText.textContent.indexOf("+2") !== -1, "фактическую награду показывает оболочка");
+      assert(rewardText && rewardText.textContent.indexOf("+20") !== -1, "фактическую награду показывает оболочка");
     });
   });
 
@@ -936,7 +983,9 @@
           var actRect = actions.getBoundingClientRect();
           assert(tbRect.height <= 58, "верхняя панель не выше ~56 px: " + tbRect.height);
           assert(sceneRect.top >= tbRect.bottom - 1, "карта под шапкой");
-          assert(sceneRect.bottom <= actRect.top + 1, "карта над кнопками");
+          assert(share >= 0.85, "карта ≥ 0.85 площади (M9-2): " + share.toFixed(3));
+          assert(actRect.top >= sceneRect.top + sceneRect.height * 0.8, "кнопки — плавающая панель у нижнего края карты: " + actRect.top + " vs " + sceneRect.top);
+          assert(sceneRect.bottom >= actRect.bottom - 1, "карта уходит под плавающие кнопки до края экрана");
           assert(actRect.bottom <= sRect.bottom + 1, "кнопки внизу в пределах экрана");
 
           ["farm-pen-btn", "farm-sections-btn", "farm-shop-btn"].forEach(function (id) {
@@ -949,9 +998,10 @@
             assert(r.right <= sRect.right + 1 && r.left >= sRect.left - 1, id + " не вылезает по горизонтали");
           });
 
-          // тап по загону в новой геометрии (загон c7..11, r10..13; сетка 12×16 на весь canvas)
-          var px = cRect.left + (9.5 / 12) * cRect.width;
-          var py = cRect.top + (12.5 / 16) * cRect.height;
+          // тап по загону в новой геометрии (загон c7..11, r10..13; сетка 12×16 с безопасным отступом)
+          var OL = F.App.getView().getDebugState().overview;
+          var px = cRect.left + 9.5 * OL.cellW;
+          var py = cRect.top + 12.5 * OL.cellH;
           firePointerOn(canvas, "pointerdown", px, py, 101);
           firePointerOn(canvas, "pointerup", px, py, 101);
           eq(F.App.getCurrent().screen, "pen", "тап по загону открывает загон (" + W + "×" + H + ")");
@@ -999,20 +1049,21 @@
       assert(st.completed[id], "упражнение c отмечено завершённым");
       eq(st.completed[id].firstTry, true, "firstTry true");
       eq(F.Economy.balance(st), coinsBefore, "до сбора баланс не изменился");
-      eq(st.pendingCoins.length, 1, "монетка ждёт сбора");
-      click(q(host, '[data-testid="pending-coin"]'), "Собрать монетку");
-      eq(F.Economy.balance(st), coinsBefore + 2, "награда +2 за первое прохождение");
+      assert(st.pendingCoins.length >= 2, "кусочки ждут сбора");
+      eq(F.Economy.pendingTotal(st), 20, "награда 20 ждёт сбора");
+      collectAllCoins(host);
+      eq(F.Economy.balance(st), coinsBefore + 20, "награда +20 за первое прохождение");
       eq(countFirstEvents(st, id), 1, "одно first-событие");
       var reward = tid(host, "exercise-reward-text");
-      assert(reward && reward.textContent.indexOf("+2") !== -1, "награда +2 показана");
+      assert(reward && reward.textContent.indexOf("+20") !== -1, "награда +20 показана");
       var loaded = F.Storage.load();
       assert(loaded.completed[id], "завершение c сохранено");
       click(q(host, ".fg-next"), "Дальше");
-      assert(tid(host, "screen-exercise") || tid(host, "screen-series-result"), "переход к следующему заданию");
+      assert(tid(host, "screen-exercise"), "переход к следующему заданию");
     });
   });
 
-  test("App: упражнение multi (в-25) — отметить несколько, «Проверить», +2 с первой попытки", function () {
+  test("App: упражнение multi (в-25) — отметить несколько, «Проверить», +20 с первой попытки", function () {
     var st = baseState({ claimGift: true, completed: sectionsCompleted([["a", 25], ["b", 25]]) });
     withApp({ state: st }, function (host) {
       openExercise(st, "c", "c-25");
@@ -1035,21 +1086,22 @@
         click(q(host, '.fg-multi-option[data-option-id="' + id + '"]'), "верный вариант " + id);
       });
       click(check, "Проверить");
+      if (F.App && typeof F.App._debugFinishCoinDrop === "function") F.App._debugFinishCoinDrop();
       assert(st.completed["c-25"], "c-25 завершено");
       eq(st.completed["c-25"].firstTry, true, "firstTry true при 0 ошибок");
       eq(F.Economy.balance(st), coinsBefore, "до сбора без изменений");
-      eq(st.pendingCoins.length, 1, "pending создан");
-      click(q(host, '[data-testid="pending-coin"]'), "Собрать монетку");
-      eq(F.Economy.balance(st), coinsBefore + 2, "+2 за 0 ошибок");
+      assert(st.pendingCoins.length >= 2, "pending создан кусочками");
+      collectAllCoins(host);
+      eq(F.Economy.balance(st), coinsBefore + 20, "+20 за 0 ошибок");
       eq(countFirstEvents(st, "c-25"), 1, "одно first-событие");
-      assert(tid(host, "exercise-reward-text").textContent.indexOf("+2") !== -1, "показано +2");
+      assert(tid(host, "exercise-reward-text").textContent.indexOf("+20") !== -1, "показано +20");
       check.click();
-      eq(F.Economy.balance(st), coinsBefore + 2, "повторный клик не начисляет");
+      eq(F.Economy.balance(st), coinsBefore + 20, "повторный клик не начисляет");
       eq(countFirstEvents(st, "c-25"), 1, "событие по-прежнему одно");
     });
   });
 
-  test("App: multi после ошибки даёт +1; d-23 с таблицей Пифагора W5", function () {
+  test("App: multi после ошибки даёт +10; d-23 с таблицей Пифагора W5", function () {
     var st = baseState({ claimGift: true, completed: sectionsCompleted([["a", 25], ["b", 25], ["c", 25]]) });
     withApp({ state: st }, function (host) {
       openExercise(st, "d", "d-23");
@@ -1075,14 +1127,15 @@
       assert(st.completed["d-23"], "d-23 завершено после ошибки");
       eq(st.completed["d-23"].firstTry, false, "firstTry false после ошибки");
       eq(F.Economy.balance(st), coinsBefore, "до сбора +0");
-      eq(st.pendingCoins.length, 1, "pending после ошибки создан");
-      eq(st.pendingCoins[0].amount, 1, "pending +1");
+      assert(st.pendingCoins.length >= 2, "pending после ошибки создан кусочками");
+      eq(F.Economy.pendingTotal(st), 10, "pending +10");
       var afterErrCoin = q(host, '[data-testid="pending-coin"]');
       assert(afterErrCoin, "монетка после ошибки в DOM");
-      eq(afterErrCoin.getAttribute("aria-label"), "Монетка +1", "номинал 1 после ошибки");
-      afterErrCoin.click();
-      eq(F.Economy.balance(st), coinsBefore + 1, "после ошибки награда +1");
-      assert(tid(host, "exercise-reward-text").textContent.indexOf("+1") !== -1, "показано +1");
+      var errNominal = Number(afterErrCoin.getAttribute("data-coin-nominal"));
+      eq(afterErrCoin.getAttribute("aria-label"), "Монетка " + errNominal, "номинал кусочка после ошибки");
+      collectAllCoins(host);
+      eq(F.Economy.balance(st), coinsBefore + 10, "после ошибки награда +10");
+      assert(tid(host, "exercise-reward-text").textContent.indexOf("+10") !== -1, "показано +10");
       eq(countFirstEvents(st, "d-23"), 1, "одно first-событие");
     });
   });
@@ -1106,8 +1159,8 @@
       answerCorrect(host, inst);
       assert(st.completed["d-17"], "d-17 завершено");
       eq(F.Economy.balance(st), coinsBefore, "до сбора +0");
-      click(q(host, '[data-testid="pending-coin"]'), "Собрать монетку d-17");
-      eq(F.Economy.balance(st), coinsBefore + 2, "+2 за d-17");
+      collectAllCoins(host);
+      eq(F.Economy.balance(st), coinsBefore + 20, "+20 за d-17");
 
       openExercise(st, "d", "d-19");
       var cur2 = F.App.getCurrent();
@@ -1119,12 +1172,12 @@
       answerCorrect(host, cur2.instance);
       assert(st.completed["d-19"], "d-19 завершено");
       eq(F.Economy.balance(st), coins2, "до сбора d-19 +0");
-      click(q(host, '[data-testid="pending-coin"]'), "Собрать монетку d-19");
-      eq(F.Economy.balance(st), coins2 + 2, "+2 за d-19");
+      collectAllCoins(host);
+      eq(F.Economy.balance(st), coins2 + 20, "+20 за d-19");
     });
   });
 
-  test("App: 25/25 раздела «в» — приз «Гармонь-трёхрядка», зоны cowshed/tractor, открытие «г»", function () {
+  test("App: 25/25 раздела «в» — приз «Гармонь-трёхрядка», сад, открытие «г»", function () {
     var st = baseState({ claimGift: true, completed: sectionsCompleted([["a", 25], ["b", 25], ["c", 24]]) });
     eq(F.Progress.countCompleted(st, "c"), 24, "24 из 25 до теста");
     withApp({ state: st }, function (host) {
@@ -1137,28 +1190,27 @@
       answerCorrect(host, cur.instance);
       eq(F.Progress.countCompleted(st, "c"), 25, "25 из 25 c");
       assert(st.prizes.indexOf("prize_garmon") !== -1, "приз c выдан");
-      assert(st.unlockedZones.indexOf("cowshed") !== -1, "зона cowshed открыта");
-      assert(st.unlockedZones.indexOf("tractor") !== -1, "зона tractor открыта");
+      assert(st.unlockedZones.indexOf("garden") !== -1, "зона garden открыта (приз c)");
       var note = tid(host, "exercise-prize-note");
       assert(note && note.textContent.indexOf("Гармонь") !== -1, "сообщение о призе в упражнении");
       click(q(host, ".fg-next"), "Дальше");
       assert(tid(host, "screen-prize"), "экран приза");
       assert(tid(host, "prize-name").textContent.indexOf("Гармонь-трёхрядка") !== -1, "название приза c");
       var zonesText = tid(host, "prize-zones");
-      assert(zonesText && zonesText.textContent.indexOf("Коровник") !== -1 && zonesText.textContent.indexOf("Сарай с трактором") !== -1, "открытые зоны c перечислены");
+      assert(zonesText && zonesText.textContent.indexOf("Сад") !== -1, "открытые зоны c перечислены");
       assert(tid(host, "prize-album-btn"), "кнопка В альбом на экране приза");
       assert(tid(host, "prize-farm-btn"), "кнопка На ферму");
       click(tid(host, "prize-sections-btn"), "К заданиям");
       assert(tid(host, "section-d").getAttribute("data-unlocked") === "true", "раздел d открылся после 25/25 c");
       assert(!tid(host, "section-start-d").disabled, "кнопка d активна");
       assert(tid(host, "section-done-c"), "отметка о пройденном разделе c");
-      eq(tid(host, "section-lock-e").textContent.indexOf("«г»") !== -1, true, "e закрыт до 25/25 «г»");
-      eq(tid(host, "section-lock-f").textContent.indexOf("«д»") !== -1, true, "f закрыт до 25/25 «д»");
+      eq(tid(host, "section-lock-e").textContent.indexOf("«ж»") !== -1, true, "e закрыт до 25/25 «ж»");
+      assert(tid(host, "section-f").getAttribute("data-unlocked") === "true", "f открыт всегда");
       eq(F.App.startSection("e"), false, "e ещё закрыт до 25/25 d");
     });
   });
 
-  test("App: 25/25 раздела «г» — подкова «Умница», stable/doghouse; открывается «д», «е» ждёт «д»", function () {
+  test("App: 25/25 раздела «г» — Яблоня-сотня, пасека; открывается «д», f открыт всегда", function () {
     var st = baseState({ claimGift: true, completed: sectionsCompleted([["a", 25], ["b", 25], ["c", 25], ["d", 24]]) });
     withApp({ state: st }, function (host) {
       F.App.showScreen("sections");
@@ -1169,25 +1221,22 @@
       eq(cur.exerciseId, "d-25", "осталось d-25");
       answerCorrect(host, cur.instance);
       eq(F.Progress.countCompleted(st, "d"), 25, "25 из 25 d");
-      assert(st.prizes.indexOf("prize_podkova") !== -1, "приз d выдан");
-      assert(st.unlockedZones.indexOf("stable") !== -1, "зона stable открыта");
-      assert(st.unlockedZones.indexOf("doghouse") !== -1, "зона doghouse открыта");
-      assert(tid(host, "exercise-prize-note").textContent.indexOf("Умница") !== -1, "сообщение о призе d");
+      assert(st.prizes.indexOf("prize_yablonya") !== -1, "приз d выдан");
+      assert(st.unlockedZones.indexOf("apiary") !== -1, "зона apiary открыта");
+      assert(tid(host, "exercise-prize-note").textContent.indexOf("Яблоня-сотня") !== -1, "сообщение о призе d");
       click(q(host, ".fg-next"), "Дальше");
       assert(tid(host, "screen-prize"), "экран приза d");
-      assert(tid(host, "prize-name").textContent.indexOf("Золотая подкова «Умница»") !== -1, "название приза d");
+      assert(tid(host, "prize-name").textContent.indexOf("Яблоня-сотня") !== -1, "название приза d");
       var zonesText = tid(host, "prize-zones");
-      assert(zonesText && zonesText.textContent.indexOf("Конюшня") !== -1 && zonesText.textContent.indexOf("Будка Пирата") !== -1, "открытые зоны d перечислены");
+      assert(zonesText && zonesText.textContent.indexOf("Пасека") !== -1, "открытые зоны d перечислены");
       click(tid(host, "prize-sections-btn"), "К заданиям");
       var eCard = tid(host, "section-e");
       assert(eCard && eCard.getAttribute("data-unlocked") === "true", "раздел e (д) открылся после 25/25 d");
       assert(!tid(host, "section-start-e").disabled, "кнопка e активна");
       assert(tid(host, "section-start-e").textContent === "Начать", "кнопка e — Начать");
       var fCard = tid(host, "section-f");
-      assert(fCard && fCard.getAttribute("data-unlocked") === "false", "раздел f (е) ещё закрыт до 25/25 e");
-      assert(tid(host, "section-lock-f").textContent.indexOf("«д»") !== -1, "f закрыт до 25/25 раздела «д»");
-      assert(tid(host, "section-start-f").disabled, "кнопка f выключена");
-      eq(F.App.startSection("f"), false, "раздел f ещё закрыт");
+      assert(fCard && fCard.getAttribute("data-unlocked") === "true", "раздел f открыт всегда");
+      assert(!tid(host, "section-start-f").disabled, "кнопка f активна");
     });
   });
 
@@ -1195,7 +1244,7 @@
 
   test("App: магазин M3 — категории 116, «Для животных», витрина призов, фильтр зон, закрытые товары", function () {
     var st = baseState({ claimGift: true });
-    eq(F.Economy.balance(st), 5, "старт с 5 монетками");
+    eq(F.Economy.balance(st), 50, "старт с 50 монетками");
     withApp({ state: st }, function (host) {
       F.App.showScreen("shop", { from: "farm" });
       var labels = { animal: "Животные", upgrade: "Постройки и улучшения", treat: "Лакомства", decor: "Декор", animal_upgrade: "Для животных", prizes: "Призы" };
@@ -1213,16 +1262,16 @@
       assert(!tid(host, "shop-price-chick"), "у закрытого товара нет цены");
       assert(tid(host, "shop-lock-chick").textContent.indexOf("«а»") !== -1, "причина: раздел «а»");
       var rabbit = tid(host, "shop-item-rabbit");
-      assert(rabbit.getAttribute("data-available") === "false", "кролик закрыт до раздела д");
-      assert(tid(host, "shop-lock-rabbit").textContent.indexOf("«д»") !== -1, "кролик откроется после раздела «д»");
+      assert(rabbit.getAttribute("data-available") === "false", "кролик закрыт до раздела е");
+      assert(tid(host, "shop-lock-rabbit").textContent.indexOf("«е»") !== -1, "кролик откроется после раздела «е»");
       assert(tid(host, "shop-lock-rabbit").textContent.indexOf("Скоро") === -1, "без «Скоро»");
       // доступные товары загона
       var goat = tid(host, "shop-item-goat");
       assert(goat.getAttribute("data-available") === "true", "козочка доступна со старта");
-      assert(tid(host, "shop-price-goat").textContent.indexOf("8") !== -1, "цена козочки на монетке");
-      assert(tid(host, "shop-missing-goat").textContent.indexOf("Ещё 3 монеток") !== -1, "не хватает 3 на козочку");
+      assert(tid(host, "shop-price-goat").textContent.indexOf("80") !== -1, "цена козочки на монетке");
+      assert(tid(host, "shop-missing-goat").textContent.indexOf("Ещё 30 монеток") !== -1, "не хватает 30 на козочку");
       assert(!tid(host, "shop-buy-goat"), "при нехватке нет кнопки покупки");
-      assert(tid(host, "shop-missing-sheep_romashka").textContent.indexOf("Ещё 2 монеток") !== -1, "не хватает 2 на Ромашку");
+      assert(tid(host, "shop-missing-sheep_romashka").textContent.indexOf("Ещё 20 монеток") !== -1, "не хватает 20 на Ромашку");
       // фильтр зон
       click(tid(host, "shop-zone-pen"), "Зона pen");
       eq(host.querySelectorAll(".shop-card").length, 3, "в зоне pen 3 животных");
@@ -1239,12 +1288,12 @@
       assert(tid(host, "shop-zone-farm"), "фильтр лакомств — farm");
       assert(!tid(host, "shop-zone-pen"), "у лакомств нет зоны pen");
       var ginger = tid(host, "shop-item-treat_gingerbread");
-      assert(ginger.getAttribute("data-available") === "false", "Медовые пряники закрыты до раздела д");
-      assert(!tid(host, "shop-buy-treat_gingerbread"), "Медовые пряники нельзя купить до раздела д");
-      assert(tid(host, "shop-lock-treat_gingerbread").textContent.indexOf("«д»") !== -1, "причина: после раздела д");
+      assert(ginger.getAttribute("data-available") === "false", "Медовые пряники закрыты до раздела ж");
+      assert(!tid(host, "shop-buy-treat_gingerbread"), "Медовые пряники нельзя купить до раздела ж");
+      assert(tid(host, "shop-lock-treat_gingerbread").textContent.indexOf("«ж»") !== -1, "причина: после раздела ж");
       var carrots = tid(host, "shop-item-treat_carrots");
       assert(carrots.getAttribute("data-available") === "true", "морковки доступны (Ромашка есть)");
-      eq(tid(host, "shop-buy-treat_carrots").textContent, "Купить за 4", "кнопка покупки лакомства");
+      eq(tid(host, "shop-buy-treat_carrots").textContent, "Купить за 40", "кнопка покупки лакомства");
       // декор
       click(tid(host, "shop-cat-decor"), "Декор");
       eq(host.querySelectorAll(".shop-card").length, 9, "9 декора");
@@ -1255,11 +1304,11 @@
       assert(!tid(host, "shop-zone-pen"), "у «Для животных» нет зон");
       var bell = tid(host, "shop-item-animal_bell");
       assert(bell && bell.getAttribute("data-available") === "true", "колокольчик доступен (Ромашка есть)");
-      assert(tid(host, "shop-price-animal_bell").textContent.indexOf("6") !== -1, "цена колокольчика 6");
-      assert(tid(host, "shop-missing-animal_bell").textContent.indexOf("Ещё 1 монеток") !== -1, "на колокольчик не хватает 1 монетки");
+      assert(tid(host, "shop-price-animal_bell").textContent.indexOf("60") !== -1, "цена колокольчика 60");
+      assert(tid(host, "shop-missing-animal_bell").textContent.indexOf("Ещё 10 монеток") !== -1, "на колокольчик не хватает 10 монеток");
       // призы
       click(tid(host, "shop-cat-prizes"), "Призы");
-      eq(host.querySelectorAll(".shop-card-prize").length, 6, "витрина 6 призов");
+      eq(host.querySelectorAll(".shop-card-prize").length, 9, "витрина 9 призов");
       eq(host.querySelectorAll(".shop-buy").length, 0, "призы не продаются — кнопок покупки нет");
       eq(tid(host, "shop-prize-status-prize_veterok").textContent, "Не получен", "приз a не получен");
       var hasNotSale = false;
@@ -1273,7 +1322,7 @@
       // прямой вызов покупки закрытого товара отклоняется до списания
       var bal = F.Economy.balance(st);
       var r0 = F.App.buyItem("treat_gingerbread");
-      eq(r0.ok, false, "Медовые пряники нельзя купить до раздела д");
+      eq(r0.ok, false, "Медовые пряники нельзя купить до раздела ж");
       eq(r0.reason, "unavailable", "причина unavailable");
       var r1 = F.App.buyItem("cow_zorka");
       eq(r1.ok, false, "корова закрытой зоны не покупается");
@@ -1299,23 +1348,24 @@
 
   test("App: витрина призов отмечает полученный приз", function () {
     var st = baseState({ claimGift: true, completed: sectionIds("a", 25) });
-    assert(st.prizes.indexOf("prize_veterok") !== -1, "Ветерок получен за раздел a");
+    assert(st.prizes.indexOf("prize_veterok") !== -1, "Ветерок получен за раздел n1");
+    assert(st.prizes.indexOf("prize_podkova") !== -1, "Подкова получена за раздел a");
     withApp({ state: st }, function (host) {
       F.App.showScreen("shop", { from: "farm" });
       click(tid(host, "shop-cat-prizes"), "Призы");
       var pv = tid(host, "shop-prize-prize_veterok");
       eq(pv.getAttribute("data-received"), "true", "Ветерок отмечен полученным");
       eq(tid(host, "shop-prize-status-prize_veterok").textContent, "Получен", "статус Получен");
-      var ps = tid(host, "shop-prize-prize_svetlyachok");
-      eq(ps.getAttribute("data-received"), "false", "Светлячок не получен");
-      eq(tid(host, "shop-prize-status-prize_svetlyachok").textContent, "Не получен", "статус Не получен");
+      var ps = tid(host, "shop-prize-prize_garmon");
+      eq(ps.getAttribute("data-received"), "false", "Гармонь не получена");
+      eq(tid(host, "shop-prize-status-prize_garmon").textContent, "Не получен", "статус Не получен");
       assert(pv.classList.contains("is-received"), "класс полученного приза");
     });
   });
 
   test("App: покупка козочки и барашка — доставка 2,4/1,2 с, загон, двойной тап, сохранение", function () {
     var st = baseState({ claimGift: true, completed: sectionsCompleted([["a", 25], ["b", 25]]) });
-    eq(F.Economy.balance(st), 105, "105 монет (подарок + разделы a, b)");
+    eq(F.Economy.balance(st), 1050, "1050 монет (подарок 50 + разделы a, b по 500)");
     withApp({ state: st }, function (host) {
       F.App.showScreen("shop", { from: "pen" });
       eq(host.querySelectorAll(".shop-card").length, 3, "3 животных загона");
@@ -1326,7 +1376,7 @@
       var b0 = F.Economy.balance(st);
       click(goatBtn, "Купить козочку");
       eq(F.Economy.ownedCount(st, "goat"), 1, "козочка в собственности");
-      eq(F.Economy.balance(st), b0 - 8, "списано 8 монет");
+      eq(F.Economy.balance(st), b0 - 80, "списано 80 монет");
       eq(countBuyEvents(st, "goat"), 1, "одно событие покупки goat");
       eq(F.Storage.load().owned.goat, 1, "собственность записана ДО анимации");
       var delivery = tid(host, "shop-delivery");
@@ -1352,7 +1402,7 @@
       // вторая козочка — короткая сцена 1,2 с, различаемые копии #1/#2
       click(tid(host, "shop-buy-goat"), "Купить вторую козочку");
       eq(F.Economy.ownedCount(st, "goat"), 2, "две козочки");
-      eq(F.Economy.balance(st), b0 - 16, "списано ещё 8");
+      eq(F.Economy.balance(st), b0 - 160, "списано ещё 80");
       eq(tid(host, "shop-delivery").getAttribute("data-duration"), "1200", "повтор вида — 1,2 с");
       eq(tid(host, "shop-delivery").getAttribute("data-first"), "false", "не первая покупка вида");
       assert(!tid(host, "shop-delivery-new"), "бейджа Новинка нет при повторе");
@@ -1370,7 +1420,7 @@
       ramBtn.click();
       eq(F.Economy.ownedCount(st, "sheep_ram"), 1, "барашек куплен один раз (двойной тап)");
       eq(countBuyEvents(st, "sheep_ram"), 1, "одно событие покупки барашка");
-      eq(F.Economy.balance(st), bBeforeRam - 9, "списано 9 один раз");
+      eq(F.Economy.balance(st), bBeforeRam - 90, "списано 90 один раз");
       eq(F.Storage.load().owned.sheep_ram, 1, "барашек сохранён");
       eq(tid(host, "shop-delivery").getAttribute("data-duration"), "2400", "первый барашек — 2,4 с");
       assert(tid(host, "shop-delivery-title").textContent.indexOf("Барашек Бублик") !== -1, "название барашка");
@@ -1406,7 +1456,7 @@
       var st0 = baseState({ claimGift: true, completed: sectionsCompleted([["a", 25], ["b", 25]]) });
       F.Storage.save(st0);
       F.App.init({ root: host1 });
-      eq(F.Economy.balance(F.App.getState()), 105, "105 монет после загрузки");
+      eq(F.Economy.balance(F.App.getState()), 1050, "1050 монет после загрузки");
       F.App.showScreen("shop", { from: "pen" });
       click(tid(host1, "shop-buy-goat"), "Купить козочку");
       eq(F.App.getState().owned.goat, 1, "козочка куплена");
@@ -1422,7 +1472,7 @@
       eq(F.Economy.ownedCount(st2, "goat"), 1, "козочка сохранилась");
       assert(findInstance(st2, "goat#1"), "козочка в загоне после перезапуска");
       assert(st2.placement.pen["goat#1"], "позиция goat#1 в сохранении");
-      eq(F.Economy.balance(st2), 97, "баланс сохранился");
+      eq(F.Economy.balance(st2), 970, "баланс сохранился");
       F.App.showScreen("pen");
       assert(tid(host2, "pen-owned-panel").textContent.indexOf("Козочка Мила") !== -1, "панель загона показывает козочку");
       assert(tid(host2, "pen-chip-goat#1"), "чип козочки после перезапуска");
@@ -1444,7 +1494,7 @@
       eq(tid(host, "shop-item-chick").getAttribute("data-available"), "true", "курятник открыт после раздела a");
       click(tid(host, "shop-buy-chick"), "Купить цыплёнка");
       eq(F.Economy.ownedCount(st, "chick"), 1, "цыплёнок куплен");
-      eq(F.Economy.balance(st), 51, "списано 4 (55 − 4)");
+      eq(F.Economy.balance(st), 510, "списано 40 (550 − 40)");
       eq(tid(host, "shop-delivery").getAttribute("data-duration"), "2400", "первый новый вид животного — 2,4 с");
       eq(tid(host, "shop-place-now").textContent, "На ферму", "для не-загонного — На ферму");
       assert(!F.Farm.Placement.getInstances(st).some(function (it) { return it.itemId === "chick"; }), "цыплёнок не создаёт инстанс загона");
@@ -1467,20 +1517,20 @@
       assert(tid(host, "album-animal-sheep_romashka"), "Ромашка в альбоме");
       assert(tid(host, "album-animal-chick"), "цыплёнок в альбоме");
       assert(tid(host, "album-animal-count-chick").textContent.indexOf("3") !== -1, "количество цыплят 3");
-      eq(host.querySelectorAll(".album-prize").length, 6, "6 карточек призов");
+      eq(host.querySelectorAll(".album-prize").length, 9, "9 карточек призов");
       var prizeEls = host.querySelectorAll(".album-prize");
       if (window.matchMedia && window.matchMedia("(min-width: 1024px)").matches) {
         var rows = {};
         for (var pe = 0; pe < prizeEls.length; pe++) rows[Math.round(prizeEls[pe].getBoundingClientRect().top)] = true;
-        eq(Object.keys(rows).length, 1, "на десктопе все 6 призов в один ряд");
+        assert(Object.keys(rows).length <= 2, "на десктопе 9 призов умещаются в 1–2 ряда: " + Object.keys(rows).length);
         var albumRect = tid(host, "screen-album").getBoundingClientRect();
         var lastPrizeBottom = prizeEls[prizeEls.length - 1].getBoundingClientRect().bottom;
-        assert(lastPrizeBottom - albumRect.top <= 720, "альбом с 6 призами умещается в 720 px: " + (lastPrizeBottom - albumRect.top));
+        assert(lastPrizeBottom - albumRect.top <= 900, "альбом с 9 призами помещается: " + (lastPrizeBottom - albumRect.top));
       }
       eq(tid(host, "album-prize-prize_veterok").getAttribute("data-received"), "true", "Ветерок получен");
       assert(tid(host, "album-prize-status-prize_veterok").textContent.indexOf("Получен") !== -1, "статус Получен");
-      eq(tid(host, "album-prize-prize_svetlyachok").getAttribute("data-received"), "false", "Светлячок не получен");
-      assert(tid(host, "album-prize-status-prize_svetlyachok").textContent.indexOf("Не получен") !== -1, "статус Не получен");
+      eq(tid(host, "album-prize-prize_garmon").getAttribute("data-received"), "false", "Гармонь не получена");
+      assert(tid(host, "album-prize-status-prize_garmon").textContent.indexOf("Не получен") !== -1, "статус Не получен");
       assert(tid(host, "album-owned-feeder").textContent.indexOf("Ясли-кормушка") !== -1, "покупка в списке альбома");
       click(tid(host, "album-back-btn"), "Назад из альбома");
       assert(tid(host, "screen-farm"), "альбом возвращает на ферму");
@@ -1526,7 +1576,7 @@
 
   // ======================= M2-ревью №1, №2 =======================
 
-  test("App: ошибка позиции сохраняется в series.attempts и после перезагрузки даёт +1", function () {
+  test("App: ошибка позиции сохраняется в series.attempts и после перезагрузки даёт +10", function () {
     F.Storage.reset();
     var host1 = makeHost();
     var host2 = null;
@@ -1548,7 +1598,7 @@
       eq(saved1.series.attempts, 1, "series.attempts сохранён после ошибки");
       assert(!saved1.completed["c-25"], "c-25 ещё не завершено");
       var balAfterWrong = F.Economy.balance(F.App.getState());
-      eq(balAfterWrong, 105, "баланс не изменился после ошибки");
+      eq(balAfterWrong, 1050, "баланс не изменился после ошибки");
       // эмуляция перезагрузки: новое приложение читает то же сохранение
       F.App.destroy();
       removeHost(host1);
@@ -1566,15 +1616,16 @@
       assert(st2.completed["c-25"], "c-25 завершено после восстановления");
       eq(st2.completed["c-25"].firstTry, false, "firstTry=false: ошибка была до перезагрузки");
       eq(F.Economy.balance(st2), balAfterWrong, "до сбора +0");
-      eq(st2.pendingCoins.length, 1, "pending создан после восстановления");
-      eq(st2.pendingCoins[0].amount, 1, "pending +1");
-      click(q(host2, '[data-testid="pending-coin"]'), "Собрать монетку +1");
-      eq(F.Economy.balance(st2), balAfterWrong + 1, "награда +1, а не +2");
+      assert(st2.pendingCoins.length >= 2, "pending создан после восстановления кусочками");
+      eq(F.Economy.pendingTotal(st2), 10, "pending +10");
+      var c25Pieces = st2.pendingCoins.length;
+      collectAllCoins(host2);
+      eq(F.Economy.balance(st2), balAfterWrong + 10, "награда +10, а не +20");
       eq(countFirstEvents(st2, "c-25"), 1, "одно first-событие");
       var firstEv = st2.ledger.filter(function (ev) { return ev && ev.type === "first" && ev.exerciseId === "c-25"; });
-      eq(firstEv.length, 1, "first-событие одно");
-      eq(firstEv[0].amount, 1, "в журнале +1");
-      assert(tid(host2, "exercise-reward-text").textContent.indexOf("+1") !== -1, "показано +1");
+      eq(firstEv.length, c25Pieces, "first-события по числу кусочков");
+      eq(firstEv.reduce(function (a, e) { return a + e.amount; }, 0), 10, "в журнале +10 суммой");
+      assert(tid(host2, "exercise-reward-text").textContent.indexOf("+10") !== -1, "показано +10");
       eq(st2.series.index, 1, "серия продвинулась");
       eq(st2.series.attempts, 0, "attempts сброшен после завершения");
       assert(F.Economy.verify(st2).ok, "verify: " + F.Economy.verify(st2).errors.join("; "));
@@ -1652,9 +1703,10 @@
       answerCorrect(host, cur.instance);
       assert(st.completed["e-01"], "e-01 завершено через UI");
       eq(F.Economy.balance(st), bal, "до сбора +0");
-      click(q(host, '[data-testid="pending-coin"]'), "Собрать монетку e-01");
-      eq(F.Economy.balance(st), bal + 2, "+2 за e-01");
-      assert(tid(host, "hero-correct-line"), "реплика Герасима на верный ответ");
+      collectAllCoins(host);
+      eq(F.Economy.balance(st), bal + 20, "+20 за e-01");
+      var rewardHook = tid(host, "exercise-reward");
+      assert(rewardHook && rewardHook.getAttribute("data-hero-line"), "реплика Герасима на верный ответ (data-hero-line)");
 
       // раздел «е» (f): f-01 и f-25 (полный микс) решаются через UI
       var st2 = baseState({ claimGift: true, completed: sectionsCompleted([["a", 25], ["b", 25], ["c", 25], ["d", 25], ["e", 25]]) });
@@ -1683,8 +1735,9 @@
     });
   });
 
-  test("App M3: 25/25 раздела «д» — Яблоня-сотня, зоны garden/apiary, открытие «е»", function () {
+  test("App M3: 25/25 раздела e — шар «Герасим и Пират», новых зон нет", function () {
     var st = baseState({ claimGift: true, completed: sectionsCompleted([["a", 25], ["b", 25], ["c", 25], ["d", 25], ["e", 24]]) });
+    var zonesBefore = st.unlockedZones.length;
     withApp({ state: st }, function (host) {
       F.App.showScreen("sections");
       assert(tid(host, "section-progress-e").textContent.indexOf("24 из 25") !== -1, "e 24 из 25");
@@ -1694,30 +1747,27 @@
       eq(cur.exerciseId, "e-25", "осталось e-25");
       answerCorrect(host, cur.instance);
       eq(F.Progress.countCompleted(st, "e"), 25, "25 из 25 e");
-      assert(st.prizes.indexOf("prize_yablonya") !== -1, "приз e — Яблоня-сотня");
-      assert(st.unlockedZones.indexOf("garden") !== -1, "зона garden открыта");
-      assert(st.unlockedZones.indexOf("apiary") !== -1, "зона apiary открыта");
-      assert(tid(host, "exercise-prize-note").textContent.indexOf("Яблоня-сотня") !== -1, "сообщение о призе e");
+      assert(st.prizes.indexOf("prize_shar") !== -1, "приз e — Воздушный шар");
+      eq(st.unlockedZones.length, zonesBefore, "новых зон после e нет");
+      assert(tid(host, "exercise-prize-note").textContent.indexOf("Воздушный шар") !== -1, "сообщение о призе e");
       click(q(host, ".fg-next"), "Дальше");
       assert(tid(host, "screen-prize"), "экран приза e");
       assert(tid(host, "hero-scene-prize"), "сцена героя на призе");
       click(tid(host, "hero-scene-ok"), "Закрыть сцену приза");
       assert(!tid(host, "hero-scene-prize"), "сцена закрылась");
-      assert(tid(host, "prize-name").textContent.indexOf("Яблоня-сотня") !== -1, "название приза e");
-      var zonesText = tid(host, "prize-zones");
-      assert(zonesText && zonesText.textContent.indexOf("Сад") !== -1 && zonesText.textContent.indexOf("Пасека") !== -1, "открытые зоны e перечислены");
+      assert(tid(host, "prize-name").textContent.indexOf("Воздушный шар") !== -1, "название приза e");
+      assert(!tid(host, "prize-zones"), "новых зон у e нет");
       click(tid(host, "prize-sections-btn"), "К заданиям");
-      assert(tid(host, "section-f").getAttribute("data-unlocked") === "true", "раздел f открылся после 25/25 e");
+      assert(tid(host, "section-f").getAttribute("data-unlocked") === "true", "раздел f доступен");
       assert(tid(host, "section-done-e"), "отметка о пройденном разделе e");
-      // новые зоны открываются
       F.App.showScreen("zone", { zoneId: "garden" });
-      assert(tid(host, "screen-zone"), "экран зоны garden открывается после приза e");
+      assert(tid(host, "screen-zone"), "экран зоны garden открывается");
       F.App.showScreen("zone", { zoneId: "apiary" });
-      assert(tid(host, "screen-zone"), "экран зоны apiary открывается после приза e");
+      assert(tid(host, "screen-zone"), "экран зоны apiary открывается");
     });
   });
 
-  test("App M3: 25/25 раздела «е» — шар «Герасим и Пират», экран «Курс пройден!», новых зон нет", function () {
+  test("App M3: 25/25 раздела f — Пряничный домик, экран «Курс пройден!», новых зон нет", function () {
     var st = baseState({ claimGift: true, completed: sectionsCompleted([["a", 25], ["b", 25], ["c", 25], ["d", 25], ["e", 25], ["f", 24]]) });
     var zonesBefore = st.unlockedZones.length;
     withApp({ state: st }, function (host) {
@@ -1728,13 +1778,13 @@
       eq(cur.exerciseId, "f-25", "осталось f-25");
       answerCorrect(host, cur.instance);
       eq(F.Progress.countCompleted(st, "f"), 25, "25 из 25 f");
-      assert(st.prizes.indexOf("prize_shar") !== -1, "приз f — Воздушный шар");
+      assert(st.prizes.indexOf("prize_pryanik") !== -1, "приз f — Пряничный домик");
       eq(st.unlockedZones.length, zonesBefore, "новых зон после f нет");
       click(q(host, ".fg-next"), "Дальше");
       assert(tid(host, "screen-prize"), "экран приза f");
       assert(tid(host, "prize-title").textContent.indexOf("Курс пройден!") !== -1, "экран «Курс пройден!»");
       assert(tid(host, "prize-course-done"), "подпись о курсе пройдена");
-      assert(tid(host, "prize-name").textContent.indexOf("Воздушный шар") !== -1, "название приза f");
+      assert(tid(host, "prize-name").textContent.indexOf("Пряничный домик") !== -1, "название приза f");
       assert(!tid(host, "prize-zones"), "новых зон у f нет");
     });
   });
@@ -1819,12 +1869,12 @@
     var host2 = null;
     try {
       var st = baseState({ claimGift: true });
-      eq(F.Economy.balance(st), 5, "5 монет на старте");
+      eq(F.Economy.balance(st), 50, "50 монет на старте");
       F.Storage.save(st);
       F.App.init({ root: host1 });
       var live = F.App.getState();
       var coinsBefore = F.Economy.balance(live);
-      eq(coinsBefore, 5, "баланс 5");
+      eq(coinsBefore, 50, "баланс 50");
       F.App.showScreen("pen");
       assert(tid(host1, "pen-feed-btn"), "кнопка Покормить в загоне");
       click(tid(host1, "pen-feed-btn"), "Покормить");
@@ -1905,7 +1955,7 @@
     }
   });
 
-  test("App M3: мини-игры зерно/вода/шаги и предложение покормить после серии", function () {
+  test("App M3: мини-игры зерно/вода/шаги и предложение покормить на экране приза", function () {
     var st = baseState({ claimGift: true, completed: sectionIds("a", 25) });
     st.owned.chick = 1;
     st.owned.hen = 1;
@@ -1955,29 +2005,35 @@
       eq(st.care.rabbit.feedings, 1, "вода докормила кролика");
       click(tid(host, "care-later"), "Позже");
 
-      // предложение после серии: 3 задания — есть, «Позже» скрывает без долга
+      // предложение покормить — только на экране приза раздела (не между заданиями)
       st.care.sheep_romashka = { feedings: 0, stage: 0, cards: 0, accessory: null, lastFedAt: 0 };
-      F.App.showScreen("seriesResult", { summary: { sectionId: "a", ids: ["a-01", "a-02", "a-03"] }, earned: 3, sectionId: "a" });
-      assert(tid(host, "care-suggestion"), "предложение покормить после серии");
+      F.App.showScreen("prize", { sectionId: "a", fresh: true });
+      assert(tid(host, "screen-prize"), "экран приза");
+      assert(tid(host, "care-suggestion"), "предложение покормить на экране приза");
       assert(tid(host, "care-suggestion-text").textContent.indexOf("Покормим") !== -1, "текст предложения");
       click(tid(host, "care-suggestion-later"), "Позже в предложении");
       assert(tid(host, "care-suggestion").hidden, "предложение скрыто по Позже");
       eq(st.care.sheep_romashka.feedings, 0, "Позже не создаёт долг");
-      // новая серия — предложение снова доступно, кнопка открывает панель
-      F.App.showScreen("seriesResult", { summary: { sectionId: "a", ids: ["a-01", "a-02", "a-03", "a-04"] }, earned: 4, sectionId: "a" });
-      assert(tid(host, "care-suggestion"), "предложение после новой серии");
+      // новый приз — предложение снова доступно, кнопка открывает панель ухода
+      F.App.showScreen("prize", { sectionId: "n1", fresh: true });
+      assert(tid(host, "care-suggestion"), "предложение на следующем призе");
       click(tid(host, "care-suggestion-feed"), "Покормить из предложения");
-      assert(tid(host, "care-panel"), "панель открылась из итога серии");
+      assert(tid(host, "care-panel"), "панель открылась из предложения на призе");
       click(tid(host, "care-later"), "Позже");
-      // после 2 заданий предложения нет
-      F.App.showScreen("seriesResult", { summary: { sectionId: "a", ids: ["a-01", "a-02"] }, earned: 2, sectionId: "a" });
-      assert(!tid(host, "care-suggestion"), "после 2 заданий предложения нет");
+      // нет животных — предложения нет
+      var stNoAnimals = baseState({ claimGift: true });
+      stNoAnimals.owned = {};
+      withApp({ state: stNoAnimals }, function (hostNA) {
+        F.App.showScreen("prize", { sectionId: "a", fresh: true });
+        assert(tid(hostNA, "screen-prize"), "приз без животных");
+        assert(!tid(hostNA, "care-suggestion"), "без животных предложения нет");
+      });
     });
   });
 
   test("App M3: магазин «Для животных» — покупка, уровень зон не растёт, аксессуар в альбоме, лакомство", function () {
     var st = baseState({ claimGift: true, completed: sectionIds("a", 25) });
-    eq(F.Economy.balance(st), 55, "55 монет");
+    eq(F.Economy.balance(st), 550, "550 монет");
     withApp({ state: st }, function (host) {
       F.App.showScreen("shop", { from: "farm" });
       click(tid(host, "shop-cat-animal_upgrade"), "Для животных");
@@ -1986,7 +2042,7 @@
       var bal0 = F.Economy.balance(st);
       click(tid(host, "shop-buy-animal_bell"), "Купить колокольчик");
       eq(st.owned.animal_bell, 1, "колокольчик куплен");
-      eq(F.Economy.balance(st), bal0 - 6, "списано 6");
+      eq(F.Economy.balance(st), bal0 - 60, "списано 60");
       eq(F.Content.getZoneLevel(st, "pen").level, penLevelBefore, "покупка animal_bell не поднимает уровень зоны");
       assert(tid(host, "hero-scene-purchase"), "сцена покупки с героем");
       click(tid(host, "hero-scene-ok"), "Закрыть сцену покупки");
@@ -2019,11 +2075,11 @@
       assert(!tid(host, "album-accessory-sheep_romashka-animal_hat"), "кнопки некупленного аксессуара нет");
       // 6 призов в один ряд на 1280 (если десктоп)
       var prizeEls = host.querySelectorAll(".album-prize");
-      eq(prizeEls.length, 6, "6 призов в альбоме");
+      eq(prizeEls.length, 9, "9 призов в альбоме");
       if (window.matchMedia && window.matchMedia("(min-width: 1024px)").matches) {
         var tops = {};
         for (var pe = 0; pe < prizeEls.length; pe++) tops[Math.round(prizeEls[pe].getBoundingClientRect().top)] = true;
-        eq(Object.keys(tops).length, 1, "6 призов в один ряд на десктопе");
+        assert(Object.keys(tops).length <= 2, "9 призов в 1–2 ряда на десктопе: " + Object.keys(tops).length);
       }
 
       // кормление с лакомством: особая реакция, лакомство не расходуется, монеты 0
@@ -2056,7 +2112,8 @@
       var gs = tid(host, "hero-scene-greeting");
       assert(gs.getAttribute("data-situation") === "greeting_first", "первое приветствие");
       assert(tid(host, "hero-scene-text").textContent.length > 5, "текст приветствия");
-      assert(tid(host, "hero-scene-pirat").textContent.indexOf("Пират") !== -1, "строка Пирата");
+      assert((gs.getAttribute("data-pirat-line") || "").length > 3, "ремарка Пирата — в атрибуте data-pirat-line");
+      assert(gs.textContent.indexOf("прыгает, виляет") === -1 && gs.textContent.indexOf("Пират:") === -1, "ремарка Пирата не печатается текстом");
       click(tid(host, "hero-scene-ok"), "Закрыть приветствие");
       assert(!tid(host, "hero-scene-greeting"), "сцена закрыта");
 
@@ -2067,7 +2124,7 @@
       click(tid(host, "hero-scene-ok"), "Закрыть отдых");
 
       // ошибка: мягкая реплика без грусти + Пират спокоен
-      openExercise(st, "a", "a-01");
+      openExercise(st, "n1", "n1-01");
       var cur = F.App.getCurrent();
       var inst = cur.instance;
       var wrongId = null;
@@ -2078,7 +2135,8 @@
       var soft = tid(host, "exercise-hero-soft");
       assert(soft && !soft.hidden, "мягкая реплика на ошибку");
       assert(soft.textContent.indexOf("Герасим:") !== -1, "реплика Герасима на ошибку");
-      assert(soft.textContent.indexOf("Пират спокойно сопит") !== -1, "Пират не грустит");
+      assert(soft.textContent.indexOf("Пират") === -1, "ремарки Пирата нет в видимом тексте");
+      assert((soft.getAttribute("data-pirat-line") || "").length > 0, "ремарка Пирата — в атрибуте data-pirat-line");
       assert(!/груст|плохо|неправильно/i.test(soft.textContent), "без упрёков");
 
       // 3 верных подряд — серия 3
@@ -2089,12 +2147,16 @@
           var c = F.App.getCurrent();
           answerCorrect(h2, c.instance);
           if (idx === 0) {
-            var line = tid(h2, "hero-correct-line");
-            assert(line && line.textContent.indexOf("Герасим:") !== -1, "реплика на верный ответ");
+            var rewardBox0 = tid(h2, "exercise-reward");
+            var lineAttr = rewardBox0 ? rewardBox0.getAttribute("data-hero-line") : "";
+            assert(lineAttr && lineAttr.indexOf("Герасим:") !== -1, "реплика на верный ответ (data-hero-line): " + lineAttr);
+            assert(rewardBox0.textContent.indexOf("Пират") === -1, "ремарки Пирата нет в награде");
           }
           if (idx === 2) {
-            var streakLine = tid(h2, "hero-streak-line");
-            assert(streakLine && streakLine.textContent.indexOf("Три в ряд") !== -1, "реплика серии 3: " + (streakLine && streakLine.textContent));
+            var rewardBox2 = tid(h2, "exercise-reward");
+            var streakAttr = rewardBox2 ? rewardBox2.getAttribute("data-streak-line") : "";
+            assert(streakAttr && streakAttr.indexOf("Три в ряд") !== -1, "реплика серии 3 (data-streak-line): " + streakAttr);
+            assert(rewardBox2.textContent.indexOf("Пират") === -1, "ремарки Пирата нет в награде серии");
           }
         });
       });
@@ -2152,7 +2214,7 @@
 
   function collectAllCoins(host) {
     var guard = 0;
-    while (guard++ < 30) {
+    while (guard++ < 80) {
       var coin = q(host, '[data-testid="pending-coin"], [data-testid="pending-coin-stack"]');
       if (!coin) break;
       coin.click();
@@ -2169,27 +2231,34 @@
     return caught;
   }
 
-  test("M3-F: pending-монетки ядра — идемпотентность, лимиты 10/50/300 с pending, verify, sanitize, импорт", function () {
+  test("M3-F/M10: pending-монетки ядра — кусочки, идемпотентность, лимиты 100/500/4500 с pending, verify, sanitize, импорт", function () {
     function freshCore() { return F.Storage.defaultState(); }
     function day(y, m, d, h) { return new Date(y, m - 1, d, h == null ? 12 : h, 0, 0, 0).getTime(); }
     var s = freshCore();
     var now = day(2026, 12, 30, 10);
 
-    // награда идёт в pending, не в баланс
+    // награда идёт в pending кусочками, не в баланс
     var r1 = F.Economy.rewardExercise(s, { exerciseId: "a-01", section: "a", firstTry: true, isRepeat: false, now: now });
-    eq(r1.amount, 2, "первая награда 2");
-    eq(F.Economy.pendingTotal(s), 2, "pendingTotal 2");
+    eq(r1.amount, 20, "первая награда 20");
+    assert(r1.pieces.length >= 2, "награда разбита на 2+ кусочка");
+    eq(r1.pieces.reduce(function (a, b) { return a + b; }, 0), 20, "сумма номиналов 20");
+    eq(F.Economy.pendingTotal(s), 20, "pendingTotal 20");
     eq(F.Economy.balance(s), 0, "pending не входит в баланс");
     eq(s.ledger.length, 0, "журнал пуст до сбора");
     var c1 = F.Economy.collectPending(s, r1.pendingCoin.id, now + 1);
-    assert(c1.ok, "сбор прошёл");
-    eq(c1.amount, 2, "сбор +2");
+    assert(c1.ok, "сбор первого кусочка прошёл");
+    eq(c1.amount, r1.pieces[0], "первый клик дал ровно номинал кусочка");
+    eq(s.pendingCoins.length, r1.pieces.length - 1, "остальные кусочки плавают");
     var c1b = F.Economy.collectPending(s, r1.pendingCoin.id, now + 2);
-    eq(c1b.amount, 0, "повторный клик не дублирует");
-    eq(s.ledger.length, 1, "событие одно");
-    assert(F.Economy.verify(s).ok, "verify ok");
+    eq(c1b.amount, 0, "повторный клик по собранному кусочку не дублирует");
+    var rest = F.Economy.collectAllPending(s, now + 3);
+    eq(rest.amount, 20 - r1.pieces[0], "остаток собран");
+    eq(F.Economy.balance(s), 20, "в копилке ровно 20");
+    eq(s.pendingCoins.length, 0, "pending пуст");
+    eq(s.ledger.length, r1.pieces.length, "по событию на кусочек");
+    assert(F.Economy.verify(s).ok, "verify ok: " + F.Economy.verify(s).errors.join("; "));
 
-    // повтор 1/0: ошибка — 0 и без pending; с первой — pending walk и лимит 10 учитывает pending
+    // повтор 10/0: ошибка — 0 и без pending; с первой — pending walk и лимит 100 учитывает pending
     var zero = F.Economy.rewardExercise(s, { exerciseId: "a-01", section: "a", firstTry: false, isRepeat: true, now: now + 3 });
     eq(zero.amount, 0, "повтор с ошибкой — 0");
     eq(s.pendingCoins.length, 0, "нулевой повтор не создаёт pending");
@@ -2197,30 +2266,28 @@
     for (var i = 0; i < 12; i++) {
       var rr = F.Economy.rewardExercise(s, { exerciseId: "a-02", section: "a", firstTry: true, isRepeat: true, now: now + 100 + i * 1000 });
       if (rr.pendingCoin) pendMade++;
-      if (i < 10) eq(rr.amount, 1, "повтор " + (i + 1) + " ждёт в pending");
-      else eq(rr.amount, 0, "лимит 10/день считается с pending (№" + (i + 1) + ")");
+      if (i < 10) eq(rr.amount, 10, "повтор " + (i + 1) + " ждёт в pending (10)");
+      else eq(rr.amount, 0, "лимит 100/день считается с pending (№" + (i + 1) + ")");
     }
     eq(pendMade, 10, "создано 10 pending-повторов — дневной лимит занят");
-    eq(F.Economy.pendingTotal(s), 10, "pending 10");
-    eq(F.Economy.balance(s), 2, "баланс только по собранному");
+    eq(F.Economy.pendingTotal(s), 100, "pending 100");
+    eq(F.Economy.balance(s), 20, "баланс только по собранному");
     assert(F.Economy.verify(s).ok, "verify с pending-повторами: " + F.Economy.verify(s).errors.join("; "));
-    // собрали 2 из 10 — лимит всё ещё занят остальными
+    // собрали один кусочек — лимит всё ещё занят остальными
     var p0 = s.pendingCoins[0];
-    var p1 = s.pendingCoins[1];
+    var p0amt = p0.amount;
     F.Economy.collectPending(s, p0.id, now + 20000);
-    F.Economy.collectPending(s, p1.id, now + 21000);
-    eq(F.Economy.balance(s), 4, "собрано ещё 2");
-    eq(s.daily.walkEarned, 2, "дневной счётчик по ledger");
+    eq(F.Economy.balance(s), 20 + p0amt, "собран ещё один кусочек");
     var stillCapped = F.Economy.rewardExercise(s, { exerciseId: "a-02", section: "a", firstTry: true, isRepeat: true, now: now + 22000 });
     eq(stillCapped.amount, 0, "остаток лимита занят pending");
     var all = F.Economy.collectAllPending(s, now + 23000);
-    eq(all.amount, 8, "собраны оставшиеся 8");
+    eq(all.amount, 100 - p0amt, "собраны оставшиеся кусочки");
     eq(s.pendingCoins.length, 0, "pending пуст");
-    eq(F.Economy.balance(s), 12, "2 + 10 = 12");
-    eq(s.daily.walkEarned, 10, "дневной счётчик 10");
+    eq(F.Economy.balance(s), 120, "20 + 100 = 120");
+    eq(s.daily.walkEarned, 100, "дневной счётчик 100");
     assert(F.Economy.verify(s).ok, "verify после сбора: " + F.Economy.verify(s).errors.join("; "));
 
-    // лимит раздела 50 с невыбранными pending
+    // лимит раздела 500 с невыбранными pending
     var s2 = freshCore();
     var made = 0;
     for (var n = 1; n <= 25; n++) {
@@ -2228,62 +2295,93 @@
       var r = F.Economy.rewardExercise(s2, { exerciseId: id, section: "a", firstTry: true, isRepeat: false, now: now });
       made += r.amount;
     }
-    eq(made, 50, "раздел даёт 50 в pending");
+    eq(made, 500, "раздел даёт 500 в pending");
     eq(F.Economy.balance(s2), 0, "баланс 0 без сбора");
     var extra = F.Economy.rewardExercise(s2, { exerciseId: "a-26", section: "a", firstTry: true, isRepeat: false, now: now });
-    eq(extra.amount, 0, "сверх 50 с pending не платит");
-    assert(F.Economy.verify(s2).ok, "verify с 50 pending: " + F.Economy.verify(s2).errors.join("; "));
+    eq(extra.amount, 0, "сверх 500 с pending не платит");
+    assert(F.Economy.verify(s2).ok, "verify с 500 pending: " + F.Economy.verify(s2).errors.join("; "));
     F.Economy.collectAllPending(s2, now);
-    eq(F.Economy.balance(s2), 50, "собрано 50");
-    assert(F.Economy.verify(s2).ok, "verify после сбора 50");
+    eq(F.Economy.balance(s2), 500, "собрано 500");
+    assert(F.Economy.verify(s2).ok, "verify после сбора 500");
 
-    // export/import с pending и старое сохранение без pendingCoins
+    // export/import с pending-кусочками и старое сохранение без pendingCoins
     var s3 = freshCore();
     var r3 = F.Economy.rewardExercise(s3, { exerciseId: "a-03", section: "a", firstTry: false, isRepeat: false, now: now });
-    eq(r3.amount, 1, "pending +1 (ошибка)");
+    eq(r3.amount, 10, "pending +10 (ошибка)");
+    var pieceCount = s3.pendingCoins.length;
+    assert(pieceCount >= 2, "10 разбито на кусочки");
     var text = F.Storage.exportJSON(s3);
     var imp = F.Storage.importJSON(text);
-    eq(imp.pendingCoins.length, 1, "pending импортирован");
-    eq(imp.pendingCoins[0].amount, 1, "сумма pending сохранена");
+    eq(imp.pendingCoins.length, pieceCount, "pending-кусочки импортированы");
+    eq(F.Economy.pendingTotal(imp), 10, "сумма pending сохранена (10)");
     eq(imp.coins, 0, "pending не стал балансом");
-    var impCollect = F.Economy.collectPending(imp, imp.pendingCoins[0].id, now + 5);
-    eq(impCollect.amount, 1, "сбор после импорта");
-    eq(F.Economy.balance(imp), 1, "баланс 1");
+    var impCollect = F.Economy.collectAllPending(imp, now + 5);
+    eq(impCollect.amount, 10, "сбор после импорта");
+    eq(F.Economy.balance(imp), 10, "баланс 10");
+    assert(F.Economy.verify(imp).ok, "verify импорта: " + F.Economy.verify(imp).errors.join("; "));
     var oldObj = JSON.parse(F.Storage.exportJSON(s3));
     delete oldObj.pendingCoins;
     var oldImp = F.Storage.importJSON(JSON.stringify(oldObj));
     assert(Array.isArray(oldImp.pendingCoins) && oldImp.pendingCoins.length === 0, "старое сохранение без pendingCoins загружается (pending пуст)");
 
+    // старое сохранение с одиночной pending-монеткой (без разложения) работает как одна монетка
+    var legacyPend = freshCore();
+    legacyPend.pendingCoins = [{ id: "pc:a-05:first", exerciseId: "a-05", section: "a", amount: 2, firstTry: true, isRepeat: false, createdAt: now }];
+    assert(F.Economy.verify(legacyPend).ok, "legacy pending проходит verify: " + F.Economy.verify(legacyPend).errors.join("; "));
+    var legacyImp = F.Storage.importJSON(F.Storage.exportJSON(legacyPend));
+    eq(legacyImp.pendingCoins.length, 1, "legacy pending импортирован");
+    var lc = F.Economy.collectPending(legacyImp, "pc:a-05:first", now + 1);
+    eq(lc.amount, 2, "legacy монетка собирается целиком");
+    eq(lc.event.id, "first:a-05", "id legacy события без #");
+    assert(F.Economy.verify(legacyImp).ok, "verify после legacy сбора");
+
     // строгая проверка импорта
     var good = JSON.parse(F.Storage.exportJSON(s3));
     var badId = F.Util.deepClone(good); badId.pendingCoins[0].id = "pc:a-03:firstx";
     expectThrow(function () { F.Storage.importJSON(JSON.stringify(badId)); }, /идентификатор|id/i, "некорректный id pending");
-    var badAmt = F.Util.deepClone(good); badAmt.pendingCoins[0].amount = 5;
-    expectThrow(function () { F.Storage.importJSON(JSON.stringify(badAmt)); }, /1 до 1|диапазон|от 1/i, "сумма firstTry=false > 1");
+    var badNominal = F.Util.deepClone(good); badNominal.pendingCoins[0].amount = 3;
+    expectThrow(function () { F.Storage.importJSON(JSON.stringify(badNominal)); }, /номинал/i, "номинал не из {1,2,5,10}");
+    var badIdx = F.Util.deepClone(good); badIdx.pendingCoins[0].id = "pc:a-03:first:9";
+    expectThrow(function () { F.Storage.importJSON(JSON.stringify(badIdx)); }, /номер|id/i, "номер кусочка вне 1–6");
     var badAmt2 = F.Util.deepClone(good); badAmt2.pendingCoins[0].amount = 0;
-    expectThrow(function () { F.Storage.importJSON(JSON.stringify(badAmt2)); }, /1 до 1|диапазон|от 1/i, "нулевая сумма pending");
+    expectThrow(function () { F.Storage.importJSON(JSON.stringify(badAmt2)); }, /номинал|некорректн/i, "нулевая сумма pending");
     var dupPc = F.Util.deepClone(good); dupPc.pendingCoins.push(F.Util.deepClone(dupPc.pendingCoins[0]));
     expectThrow(function () { F.Storage.importJSON(JSON.stringify(dupPc)); }, /повторяется/i, "дубль pending");
     var badEx = F.Util.deepClone(good); badEx.pendingCoins[0].exerciseId = "a-99";
     expectThrow(function () { F.Storage.importJSON(JSON.stringify(badEx)); }, /неизвестное упражнение|id/i, "неизвестное упражнение pending");
     var badType = F.Util.deepClone(good); badType.pendingCoins = "нет";
     expectThrow(function () { F.Storage.importJSON(JSON.stringify(badType)); }, /ожидающих монеток/i, "pending не массив");
+    var legacyBig = F.Util.deepClone(good);
+    legacyBig.pendingCoins = [{ id: "pc:a-03:first", exerciseId: "a-03", section: "a", amount: 50, firstTry: false, isRepeat: false, createdAt: now }];
+    expectThrow(function () { F.Storage.importJSON(JSON.stringify(legacyBig)); }, /от 1 до 10|диапазон/i, "legacy сумма firstTry=false > 10");
     var overlap = F.Util.deepClone(good);
-    overlap.pendingCoins = [{ id: "pc:a-03:first", exerciseId: "a-03", section: "a", amount: 2, firstTry: true, isRepeat: false, createdAt: now }];
-    overlap.ledger = [{ id: "first:a-03", type: "first", amount: 2, ts: now, date: "2026-12-30", exerciseId: "a-03", section: "a", firstTry: true }];
-    overlap.coins = 2;
+    overlap.pendingCoins = [{ id: "pc:a-03:first:1", exerciseId: "a-03", section: "a", amount: 5, firstTry: true, isRepeat: false, createdAt: now }];
+    overlap.ledger = [{ id: "first:a-03#1", type: "first", amount: 5, ts: now, date: "2026-12-30", exerciseId: "a-03", section: "a", firstTry: true }];
+    overlap.coins = 5;
     expectThrow(function () { F.Storage.importJSON(JSON.stringify(overlap)); }, /уже есть в журнале/i, "пересечение pending и ledger");
     // verify ловит pending сверх лимита раздела и пересечение с журналом
     var overCap = freshCore();
     for (var k = 1; k <= 25; k++) {
-      overCap.ledger.push({ id: "first:a-" + pad2(k), type: "first", amount: 2, ts: now, date: "2026-12-30", exerciseId: "a-" + pad2(k), section: "a", firstTry: true });
+      overCap.ledger.push({ id: "first:a-" + pad2(k), type: "first", amount: 20, ts: now, date: "2026-12-30", exerciseId: "a-" + pad2(k), section: "a", firstTry: true });
     }
-    overCap.coins = 50;
-    overCap.pendingCoins = [{ id: "pc:a-01:first", exerciseId: "a-01", section: "a", amount: 2, firstTry: true, isRepeat: false, createdAt: now }];
+    overCap.coins = 500;
+    overCap.pendingCoins = [{ id: "pc:a-01:first", exerciseId: "a-01", section: "a", amount: 20, firstTry: true, isRepeat: false, createdAt: now }];
     var overV = F.Economy.verify(overCap);
     assert(!overV.ok, "verify ловит нарушение с pending");
-    assert(overV.errors.join(" ").indexOf("50") !== -1, "есть сообщение о лимите 50 с pending: " + overV.errors.join("; "));
+    assert(overV.errors.join(" ").indexOf("500") !== -1, "есть сообщение о лимите 500 с pending: " + overV.errors.join("; "));
     assert(overV.errors.join(" ").indexOf("уже собрана") !== -1, "есть сообщение о собранной монетке: " + overV.errors.join("; "));
+
+    // verify ловит превышение награды-группы (сумма кусочков > 20)
+    var overGroup = freshCore();
+    overGroup.ledger = [
+      { id: "first:a-01#1", type: "first", amount: 10, ts: now, date: "2026-12-30", exerciseId: "a-01", section: "a", firstTry: true },
+      { id: "first:a-01#2", type: "first", amount: 10, ts: now, date: "2026-12-30", exerciseId: "a-01", section: "a", firstTry: true },
+      { id: "first:a-01#3", type: "first", amount: 10, ts: now, date: "2026-12-30", exerciseId: "a-01", section: "a", firstTry: true }
+    ];
+    overGroup.coins = 30;
+    var ogv = F.Economy.verify(overGroup);
+    assert(!ogv.ok, "verify ловит сумму кусочков больше награды 20");
+    assert(ogv.errors.join(" ").indexOf("больше допустимой") !== -1, "сообщение о превышении награды: " + ogv.errors.join("; "));
 
     // sanitize чистит мусор pending
     var dirty = F.Storage.defaultState();
@@ -2291,75 +2389,83 @@
     dirty.coins = 2;
     dirty.pendingCoins = [
       null,
-      { id: "плохой", exerciseId: "a-02", section: "a", amount: 2, firstTry: true, isRepeat: false, createdAt: now },
-      { id: "pc:a-01:first", exerciseId: "a-01", section: "a", amount: 2, firstTry: true, isRepeat: false, createdAt: now },
-      { id: "pc:a-02:first", exerciseId: "a-02", section: "b", amount: 2, firstTry: true, isRepeat: false, createdAt: now },
-      { id: "pc:a-03:first", exerciseId: "a-03", section: "a", amount: 9, firstTry: true, isRepeat: false, createdAt: now },
-      { id: "pc:a-04:first", exerciseId: "a-04", section: "a", amount: 2, firstTry: true, isRepeat: false, createdAt: now }
+      { id: "плохой", exerciseId: "a-02", section: "a", amount: 20, firstTry: true, isRepeat: false, createdAt: now },
+      { id: "pc:a-01:first", exerciseId: "a-01", section: "a", amount: 20, firstTry: true, isRepeat: false, createdAt: now },
+      { id: "pc:a-02:first", exerciseId: "a-02", section: "a", amount: 50, firstTry: true, isRepeat: false, createdAt: now },
+      { id: "pc:a-03:first:1", exerciseId: "a-03", section: "a", amount: 5, firstTry: true, isRepeat: false, createdAt: now },
+      { id: "pc:a-03:first:2", exerciseId: "a-03", section: "a", amount: 3, firstTry: true, isRepeat: false, createdAt: now },
+      { id: "pc:a-04:first", exerciseId: "a-04", section: "a", amount: 20, firstTry: true, isRepeat: false, createdAt: now }
     ];
     var clean = F.Storage.sanitize(dirty);
-    eq(clean.pendingCoins.length, 2, "остались 2 корректные монетки");
+    eq(clean.pendingCoins.length, 3, "остались 3 корректные записи");
     var byId = {};
     clean.pendingCoins.forEach(function (pc) { byId[pc.id] = pc; });
     assert(!byId["pc:a-01:first"], "собранная в журнале отброшена");
-    assert(!byId["pc:a-02:first"], "несовпадение раздела отброшено");
-    eq(byId["pc:a-03:first"].amount, 2, "завышенная сумма ограничена 2");
+    eq(byId["pc:a-02:first"].amount, 20, "завышенная сумма ограничена 20");
+    eq(byId["pc:a-03:first:1"].amount, 5, "корректный кусочек сохранён");
+    assert(!byId["pc:a-03:first:2"], "кусочек с недопустимым номиналом 3 отброшен");
     assert(byId["pc:a-04:first"], "корректная pending сохранена");
     assert(F.Economy.verify(clean).ok, "verify после sanitize: " + F.Economy.verify(clean).errors.join("; "));
   });
 
-  test("M3-F: монетка остаётся плавать после «Дальше», на ферме, в магазине и меню; собирается кликом", function () {
+  test("M3-F/M10: кусочки монеток плавают после «Дальше», на ферме, в магазине и меню; собираются кликом", function () {
     var st = baseState({ claimGift: true });
     withApp({ state: st }, function (host) {
-      openExercise(st, "a", "a-01");
+      openExercise(st, "n1", "n1-01");
       var cur = F.App.getCurrent();
       var bal = F.Economy.balance(st);
       answerCorrect(host, cur.instance);
-      var coin = q(host, '[data-testid="pending-coin"]');
-      assert(coin, "монетка появилась после верного ответа");
-      eq(coin.getAttribute("data-coin-id"), "pc:a-01:first", "id монетки");
-      // уходим «Дальше» с невыбранной монеткой
+      var domCoins = host.querySelectorAll('[data-testid="pending-coin"]');
+      assert(domCoins.length >= 2, "кусочки монеток появились после верного ответа");
+      eq(domCoins[0].getAttribute("data-coin-id"), "pc:n1-01:first:1", "id первого кусочка");
+      eq(domCoins[0].getAttribute("data-coin-group"), "pc:n1-01:first", "группа кусочка");
+      var pieceCount = domCoins.length;
+      // уходим «Дальше» с невыбранными монетками: без экрана итога серии — сразу следующее задание
       click(q(host, ".fg-next"), "Дальше");
-      assert(tid(host, "screen-series-result"), "итог серии");
+      assert(tid(host, "screen-exercise"), "сразу следующее задание, без экрана выхода");
+      assert(!tid(host, "screen-series-result"), "экрана итога серии нет");
       var coin2 = q(host, '[data-testid="pending-coin"]');
-      assert(coin2, "монетка осталась на следующем экране");
-      eq(coin2.getAttribute("data-coin-id"), "pc:a-01:first", "та же монетка");
+      assert(coin2, "монетки остались на следующем экране");
+      eq(coin2.getAttribute("data-coin-id"), "pc:n1-01:first:1", "та же монетка");
+      eq(host.querySelectorAll('[data-testid="pending-coin"]').length, pieceCount, "все кусочки на месте");
       eq(F.Economy.balance(st), bal, "баланс всё ещё без награды");
-      eq(tid(host, "result-coins-earned").textContent.indexOf("2") !== -1, true, "в итоге серии учтена награда 2");
-      // ферма, магазин, меню — монетка плавает везде
+      eq(F.Economy.pendingTotal(st), 20, "награда 20 по-прежнему ждёт в pending");
+      // ферма, магазин, меню — монетки плавают везде
       F.App.showScreen("farm");
-      assert(q(host, '[data-testid="pending-coin"]'), "монетка на ферме");
+      assert(q(host, '[data-testid="pending-coin"]'), "монетки на ферме");
       F.App.showScreen("shop", { from: "farm" });
-      assert(q(host, '[data-testid="pending-coin"]'), "монетка в магазине");
+      assert(q(host, '[data-testid="pending-coin"]'), "монетки в магазине");
       F.App.showScreen("menu");
       var coinMenu = q(host, '[data-testid="pending-coin"]');
       assert(coinMenu, "монетка в меню");
       assert(F.Economy.verify(st).ok, "verify с pending: " + F.Economy.verify(st).errors.join("; "));
-      coinMenu.click();
-      eq(F.Economy.balance(st), bal + 2, "клик в меню собрал +2");
+      collectAllCoins(host);
+      eq(F.Economy.balance(st), bal + 20, "сбор всех кусочков в меню дал +20");
       eq(st.pendingCoins.length, 0, "pending пуст");
       eq(host.getAttribute("data-pending"), "0", "бейдж pending сброшен");
       assert(!q(host, '[data-testid="pending-coin"]'), "монеток в DOM не осталось");
-      eq(countFirstEvents(st, "a-01"), 1, "first:a-01 в журнале");
+      eq(countFirstEvents(st, "n1-01"), 1, "first:n1-01 в журнале");
     });
   });
 
-  test("M3-F: перезагрузка восстанавливает монетки из сохранения; клик собирает +2; verify ok", function () {
+  test("M3-F/M10: перезагрузка восстанавливает кусочки из сохранения; сбор даёт +20; verify ok", function () {
     F.Storage.reset();
     var host1 = makeHost();
     var host2 = null;
     try {
       F.App.init({ root: host1 });
       F.App.showScreen("sections");
-      click(tid(host1, "section-start-a"), "Начать раздел a");
+      click(tid(host1, "section-start-n1"), "Начать раздел n1");
       var cur = F.App.getCurrent();
       var id = cur.exerciseId;
       answerCorrect(host1, cur.instance);
-      assert(q(host1, '[data-testid="pending-coin"]'), "монетка до перезагрузки");
+      var beforeCount = F.App.getState().pendingCoins.length;
+      assert(beforeCount >= 2, "кусочки до перезагрузки");
+      assert(q(host1, '[data-testid="pending-coin"]'), "монетки до перезагрузки");
       var saved = F.Storage.load();
-      eq(saved.pendingCoins.length, 1, "pending в сохранении");
-      eq(saved.pendingCoins[0].id, "pc:" + id + ":first", "id pending в сохранении");
-      eq(saved.coins, 5, "баланс в сохранении — только подарок");
+      eq(saved.pendingCoins.length, beforeCount, "pending-кусочки в сохранении");
+      eq(saved.pendingCoins[0].id, "pc:" + id + ":first:1", "id первого кусочка в сохранении");
+      eq(saved.coins, 50, "баланс в сохранении — только подарок");
       F.App.destroy();
       removeHost(host1);
       host1 = null;
@@ -2367,18 +2473,22 @@
       host2 = makeHost();
       F.App.init({ root: host2 });
       var st2 = F.App.getState();
-      eq(st2.pendingCoins.length, 1, "pending восстановлен после перезагрузки");
+      eq(st2.pendingCoins.length, beforeCount, "pending восстановлен после перезагрузки");
       var coin = q(host2, '[data-testid="pending-coin"]');
       assert(coin, "монетка плавает после перезагрузки (меню)");
-      eq(coin.getAttribute("data-coin-id"), "pc:" + id + ":first", "та же монетка");
-      eq(tid(host2, "menu-note").textContent.indexOf("Монетки: 5") !== -1, true, "счётчик в меню без pending");
+      eq(coin.getAttribute("data-coin-id"), "pc:" + id + ":first:1", "та же монетка");
+      eq(tid(host2, "menu-note").textContent.indexOf("Монетки: 50") !== -1, true, "счётчик в меню без pending");
+      var firstNominal = Number(coin.getAttribute("data-coin-nominal"));
       coin.click();
-      eq(F.Economy.balance(st2), 7, "клик собрал +2 (5 + 2)");
+      eq(F.Economy.balance(st2), 50 + firstNominal, "клик дал номинал одного кусочка");
+      assert(st2.pendingCoins.length >= 1, "остальные кусочки остались");
+      collectAllCoins(host2);
+      eq(F.Economy.balance(st2), 70, "сбор всех кусочков дал +20 (50 + 20)");
       eq(st2.pendingCoins.length, 0, "pending пуст");
       eq(countFirstEvents(st2, id), 1, "first-событие одно");
       assert(F.Economy.verify(st2).ok, "verify после сбора: " + F.Economy.verify(st2).errors.join("; "));
       var loaded2 = F.Storage.load();
-      eq(loaded2.coins, 7, "собранное сохранено");
+      eq(loaded2.coins, 70, "собранное сохранено");
       eq(loaded2.pendingCoins.length, 0, "пустой pending сохранён");
     } finally {
       try { F.App.destroy(); } catch (e) {}
@@ -2388,113 +2498,124 @@
     }
   });
 
-  test("M3-F: два упражнения подряд без сбора — две монетки; собираются по клику по одной", function () {
+  test("M3-F/M10: два упражнения подряд без сбора — кусочки двух наград; собираются по клику", function () {
     var st = baseState({ claimGift: true });
     withApp({ state: st }, function (host) {
       var bal = F.Economy.balance(st);
-      openExercise(st, "a", "a-01");
+      openExercise(st, "n1", "n1-01");
       answerCorrect(host, F.App.getCurrent().instance);
-      openExercise(st, "a", "a-02");
+      var piecesA = st.pendingCoins.length;
+      openExercise(st, "n1", "n1-02");
       answerCorrect(host, F.App.getCurrent().instance);
-      eq(st.pendingCoins.length, 2, "две pending-записи");
-      eq(F.Economy.pendingTotal(st), 4, "суммарно 4 ждут");
+      var totalPieces = st.pendingCoins.length;
+      assert(totalPieces > piecesA, "вторая награда добавила кусочки");
+      eq(F.Economy.pendingTotal(st), 40, "суммарно 40 ждут");
       eq(F.Economy.balance(st), bal, "баланс не изменился");
-      var coins = host.querySelectorAll('[data-testid="pending-coin"]');
-      eq(coins.length, 2, "две монетки в DOM");
-      var ids = [coins[0].getAttribute("data-coin-id"), coins[1].getAttribute("data-coin-id")].sort();
-      eq(ids[0], "pc:a-01:first", "первая запись");
-      eq(ids[1], "pc:a-02:first", "вторая запись");
-      coins[0].click();
-      eq(F.Economy.balance(st), bal + 2, "первая монетка +2");
-      eq(st.pendingCoins.length, 1, "осталась одна");
-      var coinLeft = q(host, '[data-testid="pending-coin"]');
-      assert(coinLeft, "вторая монетка осталась");
-      coinLeft.click();
-      eq(F.Economy.balance(st), bal + 4, "вторая монетка ещё +2");
+      var coins = host.querySelectorAll('[data-testid="pending-coin"], [data-testid="pending-coin-stack"]');
+      assert(coins.length >= 1, "монетки в DOM");
+      var firstCoin = q(host, '[data-testid="pending-coin"]');
+      assert(firstCoin, "первый кусочек в DOM");
+      var firstId = firstCoin.getAttribute("data-coin-id");
+      assert(/^pc:n1-0[12]:first:\d+$/.test(firstId), "id кусочка из первой или второй награды: " + firstId);
+      var nominal = Number(firstCoin.getAttribute("data-coin-nominal"));
+      firstCoin.click();
+      eq(F.Economy.balance(st), bal + nominal, "клик по кусочку дал его номинал");
+      eq(st.pendingCoins.length, totalPieces - 1, "остальные кусочки на месте");
+      collectAllCoins(host);
+      eq(F.Economy.balance(st), bal + 40, "собраны обе награды по 20");
       eq(st.pendingCoins.length, 0, "pending пуст");
       assert(!q(host, '[data-testid="pending-coin"]'), "монеток нет");
-      eq(countFirstEvents(st, "a-01"), 1, "first:a-01");
-      eq(countFirstEvents(st, "a-02"), 1, "first:a-02");
+      eq(countFirstEvents(st, "n1-01"), 1, "first:n1-01");
+      eq(countFirstEvents(st, "n1-02"), 1, "first:n1-02");
       assert(F.Economy.verify(st).ok, "verify: " + F.Economy.verify(st).errors.join("; "));
     });
   });
 
-  test("M3-F: магазин — нехватка с pending: подсказка «Собери монетки» и кнопка «Собрать», потом покупка", function () {
+  test("M3-F/M10: магазин — нехватка с pending: подсказка «Собери монетки» и кнопка «Собрать», потом покупка", function () {
     var st = baseState({ claimGift: true });
     withApp({ state: st }, function (host) {
-      openExercise(st, "a", "a-01");
+      openExercise(st, "n1", "n1-01");
       answerCorrect(host, F.App.getCurrent().instance);
-      eq(F.Economy.pendingTotal(st), 2, "pending 2");
-      eq(F.Economy.balance(st), 5, "баланс 5");
+      eq(F.Economy.pendingTotal(st), 20, "pending 20");
+      eq(F.Economy.balance(st), 50, "баланс 50");
       F.App.showScreen("shop", { from: "pen" });
       click(tid(host, "shop-cat-upgrade"), "Постройки");
       var miss = tid(host, "shop-missing-feeder");
-      assert(miss, "нехватка на кормушку (6 > 5)");
-      assert(miss.textContent.indexOf("Ещё 1 монеток") !== -1, "не хватает 1: " + miss.textContent);
-      assert(miss.textContent.indexOf("Собери монетки: +2") !== -1, "подсказка собрать: " + miss.textContent);
+      assert(miss, "нехватка на кормушку (60 > 50)");
+      assert(miss.textContent.indexOf("Ещё 10 монеток") !== -1, "не хватает 10: " + miss.textContent);
+      assert(miss.textContent.indexOf("Собери монетки: +20") !== -1, "подсказка собрать: " + miss.textContent);
       var hint = tid(host, "shop-pending-hint");
       assert(hint && !hint.hidden, "баннер «Собери монетки» виден");
-      assert(tid(host, "shop-pending-text").textContent.indexOf("+2") !== -1, "баннер +2");
+      assert(tid(host, "shop-pending-text").textContent.indexOf("+20") !== -1, "баннер +20");
       assert(tid(host, "shop-missing-collect-feeder"), "кнопка Собрать в карточке нехватки");
       assert(tid(host, "shop-collect-pending"), "кнопка Собрать в баннере");
       click(tid(host, "shop-collect-pending"), "Собрать");
-      eq(F.Economy.balance(st), 7, "баланс 7 после сбора");
+      eq(F.Economy.balance(st), 70, "баланс 70 после сбора");
       eq(F.Economy.pendingTotal(st), 0, "pending пуст");
       assert(tid(host, "shop-pending-hint").hidden, "баннер скрылся");
       var buy = tid(host, "shop-buy-feeder");
       assert(buy && !buy.disabled, "после сбора кормушку можно купить");
       click(buy, "Купить кормушку");
       eq(F.Economy.ownedCount(st, "feeder"), 1, "кормушка куплена");
-      eq(F.Economy.balance(st), 1, "7 − 6 = 1");
+      eq(F.Economy.balance(st), 10, "70 − 60 = 10");
       assert(F.Economy.verify(st).ok, "verify: " + F.Economy.verify(st).errors.join("; "));
     });
   });
 
-  test("M3-F: reduced motion — монетки статичны (без анимации), но кликабельны", function () {
+  test("M3-F/M10: reduced motion — кусочки сразу статичны (без падения/полёта), но кликабельны", function () {
     var st = baseState({ claimGift: true });
     st.settings.reducedMotion = true;
     withApp({ state: st }, function (host) {
       assert(host.classList.contains("reduced-motion"), "класс reduced-motion на корне");
-      openExercise(st, "a", "a-01");
+      openExercise(st, "n1", "n1-01");
       answerCorrect(host, F.App.getCurrent().instance);
-      var coin = q(host, '[data-testid="pending-coin"]');
-      assert(coin, "монетка есть");
-      var cs = window.getComputedStyle(coin);
-      eq(cs.animationName, "none", "анимация плавания отключена в reduced motion");
+      var drop = F.App._debugCoinDrop();
+      eq(drop.phase, "static", "сразу статичная раскладка номиналов");
+      eq(drop.dropVisible, false, "падающей монеты-суммы нет");
+      var coins = host.querySelectorAll('[data-testid="pending-coin"]');
+      assert(coins.length >= 2, "кусочки есть сразу");
+      for (var i = 0; i < coins.length; i++) {
+        var cs = window.getComputedStyle(coins[i]);
+        eq(cs.animationName, "none", "анимация отключена в reduced motion");
+      }
       var bal = F.Economy.balance(st);
-      coin.click();
-      eq(F.Economy.balance(st), bal + 2, "монетка кликабельна и собрана");
+      var nominal = Number(coins[0].getAttribute("data-coin-nominal"));
+      coins[0].click();
+      eq(F.Economy.balance(st), bal + nominal, "кусочек кликабелен и собран");
+      collectAllCoins(host);
+      eq(F.Economy.balance(st), bal + 20, "все кусочки собраны (+20)");
       eq(st.pendingCoins.length, 0, "pending пуст");
     });
   });
 
-  test("M3-F: «Взрослым» — экспорт/импорт сохраняет pending-монетки и восстанавливает слой", function () {
+  test("M3-F/M10: «Взрослым» — экспорт/импорт сохраняет pending-кусочки и восстанавливает слой", function () {
     var st = baseState({ claimGift: true });
     withApp({ state: st }, function (host) {
-      openExercise(st, "a", "a-01");
+      openExercise(st, "n1", "n1-01");
       answerCorrect(host, F.App.getCurrent().instance);
-      eq(st.pendingCoins.length, 1, "pending создан");
+      var pieceCount = st.pendingCoins.length;
+      assert(pieceCount >= 2, "pending создан кусочками");
       F.App.showScreen("adults");
       var expArea = tid(host, "adults-export-text");
       var parsed = JSON.parse(expArea.value);
-      eq(parsed.pendingCoins.length, 1, "pending в экспорте");
-      eq(parsed.pendingCoins[0].id, "pc:a-01:first", "id pending в экспорте");
-      eq(parsed.coins, 5, "баланс в экспорте без pending");
-      // собираем монетку, затем импортируем экспорт обратно — pending вернулся
+      eq(parsed.pendingCoins.length, pieceCount, "кусочки в экспорте");
+      eq(parsed.pendingCoins[0].id, "pc:n1-01:first:1", "id кусочка в экспорте");
+      eq(parsed.coins, 50, "баланс в экспорте без pending");
+      // собираем монетки, затем импортируем экспорт обратно — pending вернулся
       collectAllCoins(host);
-      eq(F.Economy.balance(F.App.getState()), 7, "собрано +2");
+      eq(F.Economy.balance(F.App.getState()), 70, "собрано +20");
       var impArea = tid(host, "adults-import-text");
       impArea.value = expArea.value;
       click(tid(host, "adults-import-btn"), "Импортировать");
       var msg = tid(host, "adults-msg");
       assert(!msg.hidden && msg.textContent.indexOf("загружено") !== -1, "импорт прошёл: " + msg.textContent);
       var stAfter = F.App.getState();
-      eq(stAfter.pendingCoins.length, 1, "pending восстановлен импортом");
-      eq(F.Economy.balance(stAfter), 5, "баланс импортирован без pending");
+      eq(stAfter.pendingCoins.length, pieceCount, "кусочки восстановлены импортом");
+      eq(F.Economy.balance(stAfter), 50, "баланс импортирован без pending");
       var coin = q(host, '[data-testid="pending-coin"]');
       assert(coin, "слой монеток показан после импорта");
-      coin.click();
-      eq(F.Economy.balance(stAfter), 7, "сбор после импорта +2");
+      collectAllCoins(host);
+      eq(F.Economy.balance(stAfter), 70, "сбор после импорта +20");
       assert(F.Economy.verify(stAfter).ok, "verify после импорта и сбора: " + F.Economy.verify(stAfter).errors.join("; "));
     });
   });
@@ -2641,4 +2762,540 @@
       eq(tokens.length, 12, "12 уникальных жетонов");
     });
   });
+
+  // ======================= M8-B: микс f, непрерывные серии, слияние монеток =======================
+
+  var TINY_PNG_B = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+  test("M8-B: раздел f открыт с чистого старта и даёт только задания n1 (до 20); после n2/n3 темы расширяются", function () {
+    var gen = F.Content.mixedGenerator;
+    var origNext = gen.next;
+    var lastOpts = null;
+    var lastMeta = null;
+    gen.next = function (rng, opts) {
+      lastOpts = opts || {};
+      var res = origNext.apply(this, arguments);
+      lastMeta = res && res.meta ? res.meta : null;
+      return res;
+    };
+    try {
+      var stClean = baseState({ claimGift: true });
+      withApp({ state: stClean }, function (host) {
+        F.App.showScreen("sections");
+        var f = tid(host, "section-f");
+        assert(f && f.getAttribute("data-unlocked") === "true", "f открыт с чистого старта");
+        assert(!tid(host, "section-lock-f"), "у f нет замка");
+        assert(f.textContent.indexOf("Закрыт") === -1, "f не пишет про закрытие");
+        assert(!tid(host, "section-start-f").disabled, "кнопка f активна");
+        click(tid(host, "section-start-f"), "Начать f");
+        assert(tid(host, "screen-exercise"), "экран упражнения f");
+        var cur = F.App.getCurrent();
+        assert(/^f-\d+$/.test(cur.exerciseId), "id из раздела f: " + cur.exerciseId);
+        eq(cur.instance.mode, "choice", "микс — choice");
+        assert(Array.isArray(lastOpts.availableTopics), "availableTopics передан");
+        eq(lastOpts.availableTopics.join(","), "n1", "открыт только n1");
+        assert(lastMeta && lastMeta.topic === "n1", "тема задания n1");
+        assert(/^m-n1-/.test(String(lastMeta.templateId)), "шаблон m-n1-*: " + lastMeta.templateId);
+        assert(!/[×x*]|умнож/i.test(cur.instance.prompt), "без умножения: " + cur.instance.prompt);
+        var nums = cur.instance.prompt.match(/\d+/g) || [];
+        nums.forEach(function (n) { assert(Number(n) <= 20, "числа в prompt ≤20: " + cur.instance.prompt); });
+        (cur.instance.options || []).forEach(function (o) {
+          if (/^\d+$/.test(String(o.label))) assert(Number(o.label) <= 20, "вариант ≤20: " + o.label);
+        });
+        // даже f-09 (уровень 5 в шаблоне) при открытом только n1 даёт задание n1
+        stClean.series = { sectionId: "f", ids: ["f-09"], index: 0, attempts: 0, currentParams: null, seed: 777, rewarded: [] };
+        F.App.showScreen("exercise", { sectionId: "f", id: "f-09" });
+        assert(tid(host, "screen-exercise"), "f-09 открыт");
+        eq(F.App.getCurrent().exerciseId, "f-09", "f-09");
+        assert(lastMeta && lastMeta.topic === "n1", "f-09 при открытом только n1 — тема n1: " + (lastMeta && lastMeta.topic));
+      });
+
+      var stN2 = baseState({ claimGift: true, completed: sectionIds("n1", 25) });
+      withApp({ state: stN2 }, function (host) {
+        var topics = {};
+        for (var k = 0; k < 40; k++) {
+          var id = "f-25";
+          stN2.series = { sectionId: "f", ids: [id], index: 0, attempts: 0, currentParams: null, seed: 2000 + k, rewarded: [] };
+          F.App.showScreen("exercise", { sectionId: "f", id: id });
+          assert(tid(host, "screen-exercise"), "f-задание открыто: " + id);
+          assert(lastOpts && Array.isArray(lastOpts.availableTopics), "availableTopics передан");
+          var wantTopics = ["n1", "n2"];
+          eq(lastOpts.availableTopics.join(","), wantTopics.join(","), "после n1 доступны n1 и n2");
+          assert(lastMeta && wantTopics.indexOf(lastMeta.topic) !== -1, "тема только из открытых: " + (lastMeta && lastMeta.topic));
+          topics[lastMeta.topic] = true;
+          assert(/^m-n[12]-/.test(String(lastMeta.templateId)), "шаблон из m-n1/m-n2: " + lastMeta.templateId);
+        }
+        assert(topics.n2, "в миксе появились задания n2");
+        assert(topics.n1, "задания n1 тоже встречаются");
+      });
+
+      var stN3 = baseState({ claimGift: true, completed: sectionIds("n3", 25) });
+      withApp({ state: stN3 }, function (host) {
+        var topics3 = {};
+        for (var k3 = 0; k3 < 40; k3++) {
+          var id3 = "f-25";
+          stN3.series = { sectionId: "f", ids: [id3], index: 0, attempts: 0, currentParams: null, seed: 3000 + k3, rewarded: [] };
+          F.App.showScreen("exercise", { sectionId: "f", id: id3 });
+          eq(lastOpts.availableTopics.join(","), "n1,n2,n3,b", "после n3 открыты n1..n3 и следующий раздел b");
+          assert(lastMeta && ["n1", "n2", "n3", "b"].indexOf(lastMeta.topic) !== -1, "тема только из открытых: " + (lastMeta && lastMeta.topic));
+          topics3[lastMeta.topic] = true;
+        }
+        assert(topics3.n3, "в миксе появились задания n3");
+        assert(topics3.n1 || topics3.n2, "прежние темы тоже встречаются");
+      });
+    } finally {
+      gen.next = origNext;
+    }
+  });
+
+  test("M8-B: после 4-го задания сразу следующая серия (без экрана итога и «Покормим?») — до приза", function () {
+    var st = baseState({ claimGift: true });
+    withApp({ state: st }, function (host) {
+      F.App.showScreen("sections");
+      click(tid(host, "section-start-n1"), "Начать раздел n1");
+      assert(tid(host, "screen-exercise"), "экран упражнения");
+      eq(st.series.ids.length, 4, "серия из 4");
+      var firstBatch = st.series.ids.slice();
+      for (var step = 0; step < 4; step++) {
+        var cur = F.App.getCurrent();
+        var title = q(host, ".app-topbar-title") ? q(host, ".app-topbar-title").textContent : "";
+        assert(title.indexOf("шаг " + (step + 1) + " из 4") !== -1, "шаг " + (step + 1) + " из 4: " + title);
+        assert(title.indexOf("пройдено " + step + " из 25") !== -1, "пройдено " + step + " из 25: " + title);
+        answerCorrect(host, cur.instance);
+        assert(!tid(host, "screen-series-result"), "нет экрана итога серии");
+        assert(!tid(host, "care-suggestion"), "нет предложения покормить между заданиями");
+        click(q(host, ".fg-next"), "Дальше");
+        assert(tid(host, "screen-exercise"), "сразу следующее задание после шага " + (step + 1));
+        assert(!tid(host, "screen-series-result"), "экран серии не показан");
+        assert(!tid(host, "screen-prize"), "приза ещё нет");
+        assert(!tid(host, "care-suggestion"), "нет предложения покормить после 4-го задания");
+      }
+      eq(F.Progress.countCompleted(st, "n1"), 4, "4 задания пройдено");
+      eq(st.series.index, 0, "новая серия с начала");
+      eq(st.series.ids.length, 4, "новая серия из 4");
+      st.series.ids.forEach(function (id) {
+        assert(!st.completed[id], "в новой серии только нерешённые: " + id);
+      });
+      var cur5 = F.App.getCurrent();
+      eq(cur5.exerciseId, st.series.ids[0], "5-е задание — первое новой серии");
+      eq(cur5.repeat, false, "не повтор");
+      var title5 = q(host, ".app-topbar-title").textContent;
+      assert(title5.indexOf("шаг 1 из 4") !== -1, "счётчик шагов новой серии: " + title5);
+      assert(title5.indexOf("пройдено 4 из 25") !== -1, "счётчик пройденного: " + title5);
+      st.series.ids.forEach(function (id) {
+        assert(firstBatch.indexOf(id) === -1, "новая серия не повторяет пройденные: " + id);
+      });
+      assert(F.Economy.verify(st).ok, "verify ok: " + F.Economy.verify(st).errors.join("; "));
+    });
+  });
+
+  test("M8-B: повтор идёт без остановок; 25/25 f даёт приз; «Курс пройден!» — по всем линейным разделам", function () {
+    // повтор: после 4-го задания сразу новая серия повтора
+    var stR = baseState({ claimGift: true, completed: sectionIds("a", 25) });
+    withApp({ state: stR }, function (host) {
+      F.App.showScreen("sections");
+      click(tid(host, "section-start-a"), "Повторить раздел a");
+      assert(tid(host, "screen-exercise"), "экран повтора");
+      eq(F.App.getCurrent().repeat, true, "признак повтора");
+      var ids1 = stR.series.ids.slice();
+      eq(ids1.length, 4, "серия повтора из 4");
+      for (var r = 0; r < 4; r++) {
+        var cur = F.App.getCurrent();
+        answerCorrect(host, cur.instance);
+        click(q(host, ".fg-next"), "Дальше (повтор " + (r + 1) + ")");
+        assert(tid(host, "screen-exercise"), "повтор продолжается без остановок: шаг " + (r + 1));
+        assert(!tid(host, "screen-series-result"), "экрана итога серии нет и в повторе");
+        assert(!tid(host, "care-suggestion"), "предложения покормить нет и в повторе");
+        assert(!tid(host, "screen-prize"), "приза в повторе нет");
+      }
+      eq(F.App.getCurrent().repeat, true, "новая серия повтора");
+      eq(stR.series.index, 0, "новая серия повтора с начала");
+      assert(stR.series.ids.length >= 3 && stR.series.ids.length <= 4, "размер новой серии повтора: " + stR.series.ids.length);
+      eq(countFirstEvents(stR, "a-01"), 1, "first-события повторов не дублируются");
+      assert(F.Economy.verify(stR).ok, "verify повтора: " + F.Economy.verify(stR).errors.join("; "));
+    });
+
+    // f: 25/25 — приз; пока линейные не пройдены, это не «Курс пройден!»
+    var stF = baseState({ claimGift: true, completed: sectionIds("f", 24) });
+    withApp({ state: stF }, function (host) {
+      F.App.showScreen("sections");
+      click(tid(host, "section-start-f"), "Продолжить f");
+      var curF = F.App.getCurrent();
+      eq(curF.exerciseId, "f-25", "осталось f-25");
+      answerCorrect(host, curF.instance);
+      eq(F.Progress.countCompleted(stF, "f"), 25, "25 из 25 f");
+      click(q(host, ".fg-next"), "Дальше");
+      assert(tid(host, "screen-prize"), "экран приза f");
+      assert(!tid(host, "screen-series-result"), "без экрана серии");
+      assert(tid(host, "prize-name").textContent.indexOf("Пряничный домик") !== -1, "приз f — Пряничный домик");
+      assert(tid(host, "prize-title").textContent.indexOf("Курс пройден!") === -1, "f не делает курс пройденным до линейных");
+      assert(tid(host, "care-suggestion"), "на призе есть «Покормим?»");
+      assert(F.Economy.verify(stF).ok, "verify f: " + F.Economy.verify(stF).errors.join("; "));
+    });
+
+    // все линейные n1…e пройдены, f не пройден — курс пройден, f не блокирует
+    var linear = [["n1", 25], ["n2", 25], ["n3", 25], ["b", 25], ["a", 25], ["c", 25], ["d", 25], ["e", 25]];
+    var stLin = baseState({ claimGift: true, completed: sectionsCompleted(linear) });
+    eq(F.Progress.countCompleted(stLin, "f"), 0, "f не пройден");
+    withApp({ state: stLin }, function (host) {
+      F.App.showScreen("prize", { sectionId: "e", fresh: true });
+      assert(tid(host, "prize-title").textContent.indexOf("Курс пройден!") !== -1, "линейные пройдены — «Курс пройден!»");
+      assert(tid(host, "prize-course-done").textContent.indexOf("200") !== -1, "200 заданий курса: " + tid(host, "prize-course-done").textContent);
+    });
+  });
+
+  test("M8-B/M10: Economy.mergePending и collectPending — слияние кусочков (10+10=20, 5+2=7), цепочка, лимиты 100/500, verify, sanitize, импорт", function () {
+    function freshCore() { return F.Storage.defaultState(); }
+    function day(y, m, d, h) { return new Date(y, m - 1, d, h == null ? 12 : h, 0, 0, 0).getTime(); }
+    function countEv(st, id) {
+      var n = 0;
+      (st.ledger || []).forEach(function (e) { if (e && e.id === id) n++; });
+      return n;
+    }
+    var now = day(2026, 12, 31, 10);
+
+    // 10 + 10 = 20 (кусочки одной награды)
+    var s = freshCore();
+    var r1 = F.Economy.rewardExercise(s, { exerciseId: "n1-01", section: "n1", firstTry: true, isRepeat: false, now: now, pieces: [10, 10] });
+    eq(r1.amount, 20, "награда 20");
+    eq(s.pendingCoins.length, 2, "две pending-записи-кусочка");
+    eq(s.pendingCoins[0].id, "pc:n1-01:first:1", "id кусочка 1");
+    eq(s.pendingCoins[1].id, "pc:n1-01:first:2", "id кусочка 2");
+    eq(s.pendingCoins[0].amount, 10, "номинал 10");
+    var m1 = F.Economy.mergePending(s, "pc:n1-01:first:1", "pc:n1-01:first:2", now + 1000);
+    assert(m1.ok, "слияние прошло");
+    eq(m1.amount, 20, "10+10=20");
+    eq(m1.id, "pc:n1-01:first:1", "id объединённой = id первого кусочка");
+    eq(s.pendingCoins.length, 1, "одна запись");
+    eq(s.pendingCoins[0].amount, 20, "сумма 20");
+    eq(s.pendingCoins[0].parts.length, 2, "две части");
+    eq(F.Economy.pendingTotal(s), 20, "pendingTotal 20");
+    eq(F.Economy.balance(s), 0, "баланс 0 до клика");
+    assert(F.Economy.verify(s).ok, "verify после слияния: " + F.Economy.verify(s).errors.join("; "));
+    var mAgain = F.Economy.mergePending(s, "pc:n1-01:first:1", "pc:n1-01:first:2", now + 1500);
+    eq(mAgain.ok, false, "повторное слияние тех же монеток отклонено");
+    eq(s.pendingCoins[0].amount, 20, "сумма не задвоилась");
+    eq(F.Economy.mergePending(s, "pc:n1-01:first:1", "pc:n1-01:first:1", now + 1600).ok, false, "слияние монетки сама с собой отклонено");
+    var col = F.Economy.collectPending(s, m1.id, now + 2000);
+    assert(col.ok, "сбор объединённой прошёл");
+    eq(col.amount, 20, "сбор +20 одним кликом");
+    eq(s.pendingCoins.length, 0, "pending пуст");
+    eq(F.Economy.balance(s), 20, "баланс 20");
+    eq(countEv(s, "first:n1-01#1"), 1, "событие кусочка #1 одно");
+    eq(countEv(s, "first:n1-01#2"), 1, "событие кусочка #2 одно");
+    eq(s.ledger.length, 2, "два события в журнале");
+    eq(s.ledger[0].amount + s.ledger[1].amount, 20, "сумма событий 20");
+    var col2 = F.Economy.collectPending(s, m1.id, now + 3000);
+    eq(col2.amount, 0, "повторный сбор не дублирует");
+    eq(F.Economy.balance(s), 20, "баланс не вырос");
+    eq(s.ledger.length, 2, "журнал не вырос");
+    assert(F.Economy.verify(s).ok, "verify после сбора: " + F.Economy.verify(s).errors.join("; "));
+    var dupFirst = F.Economy.rewardExercise(s, { exerciseId: "n1-01", section: "n1", firstTry: true, isRepeat: false, now: now + 4000 });
+    eq(dupFirst.amount, 0, "повторное начисление first не платит");
+    eq(s.pendingCoins.length, 0, "pending не создан");
+
+    // 5+2=7 (кусочки из разных наград) и цепочка 5+2+10=17
+    var s2 = freshCore();
+    var a1 = F.Economy.rewardExercise(s2, { exerciseId: "a-01", section: "a", firstTry: false, errors: 1, isRepeat: false, now: now, pieces: [5, 2, 2, 1] });
+    var a2 = F.Economy.rewardExercise(s2, { exerciseId: "a-02", section: "a", firstTry: true, errors: 0, isRepeat: false, now: now, pieces: [10, 10] });
+    eq(a1.amount, 10, "a-01 10 за ошибку");
+    eq(a2.amount, 20, "a-02 20 с первой");
+    var mA = F.Economy.mergePending(s2, "pc:a-01:first:1", "pc:a-01:first:2", now + 10);
+    eq(mA.ok, true, "слияние 5+2");
+    eq(mA.amount, 7, "5+2=7");
+    eq(s2.pendingCoins.filter(function (c) { return c.id === mA.id; })[0].parts.length, 2, "две части после 5+2");
+    assert(F.Economy.verify(s2).ok, "verify 5+2: " + F.Economy.verify(s2).errors.join("; "));
+    var mB = F.Economy.mergePending(s2, mA.id, "pc:a-02:first:1", now + 20);
+    eq(mB.ok, true, "слияние цепочки 7+10");
+    eq(mB.amount, 17, "цепочка 5+2+10=17");
+    var mergedRec = s2.pendingCoins.filter(function (c) { return c.id === mB.id; })[0];
+    eq(mergedRec.parts.length, 3, "3 части");
+    eq(mergedRec.parts[0].isRepeat, false, "часть firstTry=false сохранена");
+    eq(mergedRec.parts[0].amount, 5, "сумма части 1 сохранена");
+    assert(F.Economy.verify(s2).ok, "verify цепочки: " + F.Economy.verify(s2).errors.join("; "));
+    // rewardExercise не создаёт дубль для упражнения, уже лежащего в parts
+    var dupInParts = F.Economy.rewardExercise(s2, { exerciseId: "a-01", section: "a", firstTry: false, isRepeat: false, now: now + 35 });
+    eq(dupInParts.amount, 0, "first из parts не дублируется");
+    // экспорт/импорт сохраняет объединённую монетку
+    var imp = F.Storage.importJSON(F.Storage.exportJSON(s2));
+    var impMerged = imp.pendingCoins.filter(function (c) { return c.id === mB.id; })[0];
+    assert(impMerged, "импорт: объединённая запись на месте");
+    eq(impMerged.amount, 17, "импорт: сумма 17");
+    eq(impMerged.parts.length, 3, "импорт: 3 части");
+    assert(F.Economy.verify(imp).ok, "verify импорта: " + F.Economy.verify(imp).errors.join("; "));
+    var colC = F.Economy.collectPending(imp, mB.id, now + 50);
+    eq(colC.amount, 17, "сбор объединённой после импорта +17");
+    eq(countEv(imp, "first:a-01#1"), 1, "событие a-01#1");
+    eq(countEv(imp, "first:a-02#1"), 1, "событие a-02#1");
+    assert(F.Economy.verify(imp).ok, "verify после сбора импорта: " + F.Economy.verify(imp).errors.join("; "));
+
+    // sanitize: часть, уже собранная в журнале, отбрасывается; сумма пересчитана
+    var s3 = freshCore();
+    F.Economy.rewardExercise(s3, { exerciseId: "a-01", section: "a", firstTry: true, isRepeat: false, now: now, pieces: [10, 10] });
+    F.Economy.mergePending(s3, "pc:a-01:first:1", "pc:a-01:first:2", now + 1);
+    s3.ledger.push({ id: "first:a-01#1", type: "first", amount: 10, ts: now, date: F.Util.localDate(now), exerciseId: "a-01", section: "a", firstTry: true });
+    s3.coins = 10;
+    var san = F.Storage.sanitize(s3);
+    eq(san.pendingCoins.length, 1, "sanitize: одна запись");
+    eq(san.pendingCoins[0].amount, 10, "sanitize: осталась сумма 10");
+    eq(san.pendingCoins[0].parts.length, 1, "sanitize: одна часть");
+    eq(san.pendingCoins[0].parts[0].id, "pc:a-01:first:2", "sanitize: осталась часть #2");
+    assert(F.Economy.verify(san).ok, "verify sanitize: " + F.Economy.verify(san).errors.join("; "));
+
+    // строгий импорт объединённой
+    var s4 = freshCore();
+    F.Economy.rewardExercise(s4, { exerciseId: "a-01", section: "a", firstTry: true, isRepeat: false, now: now, pieces: [10, 10] });
+    F.Economy.mergePending(s4, "pc:a-01:first:1", "pc:a-01:first:2", now + 1);
+    var goodText = F.Storage.exportJSON(s4);
+    var badSum = JSON.parse(goodText);
+    badSum.pendingCoins[0].amount = 25;
+    expectThrow(function () { F.Storage.importJSON(JSON.stringify(badSum)); }, /частями/i, "сумма не совпадает с частями");
+    var badPartAmt = JSON.parse(goodText);
+    badPartAmt.pendingCoins[0].parts[1].amount = 7;
+    expectThrow(function () { F.Storage.importJSON(JSON.stringify(badPartAmt)); }, /номинал/i, "часть с недопустимым номиналом");
+    var badHead = JSON.parse(goodText);
+    badHead.pendingCoins[0].id = "pc:a-01:first:2";
+    expectThrow(function () { F.Storage.importJSON(JSON.stringify(badHead)); }, /первой частью|повторяется/i, "база не совпадает с первой частью");
+    var badNoParts = JSON.parse(goodText);
+    badNoParts.pendingCoins[0].parts = [];
+    expectThrow(function () { F.Storage.importJSON(JSON.stringify(badNoParts)); }, /без частей/i, "пустые части отклонены");
+    var badMix = JSON.parse(goodText);
+    badMix.pendingCoins = [{ id: "pc:a-01:first", exerciseId: "a-01", section: "a", amount: 20, firstTry: true, isRepeat: false, createdAt: now }];
+    badMix.ledger = [{ id: "first:a-01#1", type: "first", amount: 10, ts: now, date: F.Util.localDate(now), exerciseId: "a-01", section: "a", firstTry: true }];
+    badMix.coins = 10;
+    expectThrow(function () { F.Storage.importJSON(JSON.stringify(badMix)); }, /смешивает|уже есть/i, "смешение старой и новой разбивки отклонено");
+
+    // walk: 10 повторов по 10 = 100 в pending; 11-й сверх лимита 100/день
+    var sw = freshCore();
+    var walkIds = [];
+    for (var w = 0; w < 10; w++) {
+      var rw = F.Economy.rewardExercise(sw, { exerciseId: "a-01", section: "a", firstTry: true, isRepeat: true, now: now + w * 1000, pieces: [5, 5] });
+      eq(rw.amount, 10, "walk " + (w + 1) + " создан (10)");
+      walkIds.push(rw.id);
+    }
+    eq(F.Economy.pendingTotal(sw), 100, "pending walk 100");
+    var extraWalk = F.Economy.rewardExercise(sw, { exerciseId: "a-02", section: "a", firstTry: true, isRepeat: true, now: now + 50000 });
+    eq(extraWalk.amount, 0, "11-й повтор сверх лимита 100/день");
+    assert(F.Economy.verify(sw).ok, "verify walk pending: " + F.Economy.verify(sw).errors.join("; "));
+    var colW = F.Economy.collectAllPending(sw, now + 60000);
+    eq(colW.amount, 100, "сбор всех walk-кусочков +100");
+    eq(sw.daily.walkEarned, 100, "дневной счётчик 100");
+    eq(F.Economy.balance(sw), 100, "баланс 100");
+    eq(sw.ledger.filter(function (e) { return e && e.type === "walk"; }).length, 20, "20 walk-событий (10 наград × 2 кусочка)");
+    assert(F.Economy.verify(sw).ok, "verify walk collected: " + F.Economy.verify(sw).errors.join("; "));
+
+    // first: 25×20=500 в pending; лимит раздела 500 держится, сверх не платит
+    var sf = freshCore();
+    var chainId = null;
+    for (var n = 1; n <= 25; n++) {
+      var idn = "a-" + pad2(n);
+      var rf = F.Economy.rewardExercise(sf, { exerciseId: idn, section: "a", firstTry: true, isRepeat: false, now: now, pieces: [10, 10] });
+      eq(rf.amount, 20, "first " + idn + " +20");
+      for (var pcIdx = 0; pcIdx < rf.pendingCoins.length; pcIdx++) {
+        if (!chainId) chainId = rf.pendingCoins[pcIdx].id;
+        else {
+          var mf = F.Economy.mergePending(sf, chainId, rf.pendingCoins[pcIdx].id, now + n);
+          assert(mf.ok, "слияние first " + n + "." + (pcIdx + 1));
+          chainId = mf.id;
+        }
+      }
+    }
+    eq(sf.pendingCoins.length, 1, "25 наград — одна объединённая");
+    eq(sf.pendingCoins[0].amount, 500, "объединённая +500");
+    eq(sf.pendingCoins[0].parts.length, 50, "50 частей-кусочков");
+    var overF = F.Economy.rewardExercise(sf, { exerciseId: "a-26", section: "a", firstTry: true, isRepeat: false, now: now });
+    eq(overF.amount, 0, "сверх 500 с объединённой не платит");
+    assert(F.Economy.verify(sf).ok, "verify first merged: " + F.Economy.verify(sf).errors.join("; "));
+    var colF = F.Economy.collectPending(sf, chainId, now + 100);
+    eq(colF.amount, 500, "сбор объединённой first +500");
+    eq(F.Economy.balance(sf), 500, "баланс 500");
+    eq(sf.ledger.filter(function (e) { return e && e.type === "first"; }).length, 50, "50 first-событий-кусочков");
+    assert(F.Economy.verify(sf).ok, "verify first collected: " + F.Economy.verify(sf).errors.join("; "));
+  });
+
+  test("M8-B/M10: монетки плавают и сливаются в приложении — 10+10 → «+20», клик +20, перезагрузка, физика встречи", function () {
+    F.Storage.reset();
+    var host1 = makeHost();
+    var host2 = null;
+    try {
+      var st = baseState({ claimGift: true });
+      F.Economy.rewardExercise(st, { exerciseId: "n1-01", section: "n1", firstTry: true, isRepeat: false, now: Date.now(), pieces: [10, 10] });
+      F.Storage.save(st);
+      F.App.init({ root: host1 });
+      var live = F.App.getState();
+      F.App.showScreen("sections");
+      eq(live.pendingCoins.length, 2, "две pending-записи-кусочка");
+      var domCoins0 = host1.querySelectorAll('[data-testid="pending-coin"]');
+      eq(domCoins0.length, 2, "две монетки в DOM");
+      eq(domCoins0[0].querySelector(".app-coin-face").textContent, "10", "на кусочке написано 10");
+      var phys = F.App._debugCoinPhysics();
+      assert(phys.active, "физика плавания запущена");
+      eq(phys.coins.length, 2, "две монетки в физике");
+      phys.coins.forEach(function (c) {
+        assert(c.r >= 50, "радиус номинала 10 — 50 px: " + c.r);
+        assert(c.x > 0 && c.y > 0, "монетка в пределах экрана: " + c.x + "," + c.y);
+      });
+      var merged = F.App._debugMergeCoins("pc:n1-01:first:1", "pc:n1-01:first:2");
+      eq(merged, true, "слияние при встрече прошло");
+      eq(live.pendingCoins.length, 1, "в state одна запись");
+      eq(live.pendingCoins[0].amount, 20, "сумма 20");
+      eq(live.pendingCoins[0].parts.length, 2, "две части");
+      var domCoins = host1.querySelectorAll('[data-testid="pending-coin"]');
+      eq(domCoins.length, 1, "в DOM одна монетка");
+      eq(domCoins[0].querySelector(".app-coin-face").textContent, "+20", "на монетке «+20»");
+      eq(domCoins[0].getAttribute("aria-label"), "Монетка +20", "aria-label «+20»");
+      eq(domCoins[0].getAttribute("data-coin-merged"), "true", "признак объединённой");
+      assert(Number(domCoins[0].getAttribute("data-coin-radius")) > 50, "объединённая крупнее кусочка 10");
+      eq(host1.getAttribute("data-pending"), "20", "бейдж ожидающих +20 у счётчика");
+      assert(F.Economy.verify(live).ok, "verify после слияния: " + F.Economy.verify(live).errors.join("; "));
+      var saved = F.Storage.load();
+      eq(saved.pendingCoins.length, 1, "объединённая сохранена");
+      eq(saved.pendingCoins[0].amount, 20, "в сохранении сумма 20");
+      eq(saved.pendingCoins[0].parts.length, 2, "в сохранении 2 части");
+      // перезагрузка восстанавливает объединённую монетку
+      F.App.destroy();
+      removeHost(host1);
+      host1 = null;
+      host2 = makeHost();
+      F.App.init({ root: host2 });
+      var live2 = F.App.getState();
+      eq(live2.pendingCoins.length, 1, "после перезагрузки одна объединённая");
+      eq(live2.pendingCoins[0].amount, 20, "после перезагрузки сумма 20");
+      var coin2 = q(host2, '[data-testid="pending-coin"]');
+      assert(coin2, "монетка плавает после перезагрузки");
+      assert(coin2.classList.contains("app-coin--merged"), "класс объединённой");
+      eq(coin2.querySelector(".app-coin-face").textContent, "+20", "«+20» после перезагрузки");
+      var balBefore = F.Economy.balance(live2);
+      coin2.click();
+      eq(F.Economy.balance(live2), balBefore + 20, "клик собрал +20");
+      eq(live2.pendingCoins.length, 0, "pending пуст");
+      eq(countFirstEvents(live2, "n1-01"), 1, "first:n1-01 одна группа");
+      eq(live2.ledger.filter(function (e) { return e && e.type === "first" && e.exerciseId === "n1-01"; }).length, 2, "два события-кусочка");
+      assert(!q(host2, '[data-testid="pending-coin"]'), "монеток в DOM не осталось");
+      assert(F.Economy.verify(live2).ok, "verify после клика: " + F.Economy.verify(live2).errors.join("; "));
+    } finally {
+      try { F.App.destroy(); } catch (e) {}
+      if (host1) removeHost(host1);
+      if (host2) removeHost(host2);
+      F.Storage.reset();
+    }
+  });
+
+  test("M8-B/M10/M11-A: физика монеток — слабый дрейф без магнетизма, слияние при встрече; reduced motion — без движения и слияния", function () {
+    var st = baseState({ claimGift: true });
+    withApp({ state: st }, function (host) {
+      F.Economy.rewardExercise(st, { exerciseId: "n1-01", section: "n1", firstTry: false, errors: 1, isRepeat: false, now: Date.now(), pieces: [5, 5] });
+      F.Economy.rewardExercise(st, { exerciseId: "n1-02", section: "n1", firstTry: false, errors: 1, isRepeat: false, now: Date.now() + 1, pieces: [5, 5] });
+      F.App.showScreen("sections");
+      eq(st.pendingCoins.length, 4, "четыре кусочка ждут");
+      var met = false;
+      for (var k = 0; k < 4 && !met; k++) {
+        var res = F.App._debugStepCoins(0.05, 5);
+        met = !!(res && res.merged);
+      }
+      eq(met, false, "за первую секунду слабого дрейфа кусочки не слипаются сами");
+      eq(st.pendingCoins.length, 4, "все четыре кусочка целы");
+      assert(F.App._debugCoinPhysics().active, "физика активна");
+      var mergedOk = F.App._debugMergeCoins("pc:n1-01:first:1", "pc:n1-02:first:1");
+      eq(mergedOk, true, "слияние при фактической встрече");
+      eq(st.pendingCoins.length, 3, "стало меньше записей: " + st.pendingCoins.length);
+      var mergedRec = st.pendingCoins.filter(function (c) { return c.parts && c.parts.length > 1; })[0];
+      assert(mergedRec, "есть объединённая монетка");
+      eq(mergedRec.amount, 10, "5+5=10");
+      eq(mergedRec.parts.length, 2, "две части");
+      var coin = q(host, '[data-testid="pending-coin"][data-coin-merged="true"]');
+      assert(coin && coin.querySelector(".app-coin-face").textContent === "+10", "в DOM «+10»");
+      assert(F.Economy.verify(st).ok, "verify: " + F.Economy.verify(st).errors.join("; "));
+    });
+
+    var stR = baseState({ claimGift: true });
+    stR.settings.reducedMotion = true;
+    withApp({ state: stR }, function (host) {
+      F.Economy.rewardExercise(stR, { exerciseId: "n1-01", section: "n1", firstTry: false, errors: 1, isRepeat: false, now: Date.now(), pieces: [5, 5] });
+      F.Economy.rewardExercise(stR, { exerciseId: "n1-02", section: "n1", firstTry: false, errors: 1, isRepeat: false, now: Date.now() + 1, pieces: [5, 5] });
+      F.App.showScreen("sections");
+      eq(stR.pendingCoins.length, 4, "четыре кусочка");
+      var phys = F.App._debugCoinPhysics();
+      eq(phys.active, false, "в reduced motion физика выключена");
+      eq(phys.coins.length, 0, "монетки статичны");
+      eq(F.App._debugMergeCoins("pc:n1-01:first:1", "pc:n1-02:first:1"), false, "слияние в reduced motion не запускается");
+      eq(F.App._debugStepCoins(0.05, 200).merged, false, "шаги физики ничего не сливают");
+      eq(stR.pendingCoins.length, 4, "все кусочки на месте");
+      var coins = host.querySelectorAll('[data-testid="pending-coin"]');
+      eq(coins.length, 4, "четыре монетки в DOM");
+      for (var i = 0; i < coins.length; i++) {
+        eq(window.getComputedStyle(coins[i]).animationName, "none", "без анимации в reduced motion");
+      }
+      var bal = F.Economy.balance(stR);
+      var nominal = Number(coins[0].getAttribute("data-coin-nominal"));
+      coins[0].click();
+      eq(F.Economy.balance(stR), bal + nominal, "монетка кликабельна");
+      assert(F.Economy.verify(stR).ok, "verify reduced: " + F.Economy.verify(stR).errors.join("; "));
+    });
+  });
+
+  test("M8-B: ANIMAL_SCALE — цыплёнок меньше курицы и петуха (масштаб и спрайты в зоне coop)", function () {
+    var S = F.Farm.animalDisplayScale;
+    assert(typeof S === "function", "animalDisplayScale есть");
+    assert(S("chick") < S("hen"), "цыплёнок меньше курицы: " + S("chick") + " < " + S("hen"));
+    assert(S("hen") < S("rooster"), "курица меньше петуха: " + S("hen") + " < " + S("rooster"));
+    assert(S("chick") < S("rooster"), "цыплёнок меньше петуха");
+    eq(S("unknown_animal_xyz"), 1, "неизвестное животное — масштаб 1");
+    eq(F.Farm.ANIMAL_SCALE.chick, 0.55, "ANIMAL_SCALE.chick");
+    var assets = { "animal/chick": TINY_PNG_B, "animal/hen": TINY_PNG_B, "animal/rooster": TINY_PNG_B };
+    var canvas = document.createElement("canvas");
+    canvas.width = 900;
+    canvas.height = 600;
+    canvas.style.width = "900px";
+    canvas.style.height = "600px";
+    canvas.style.display = "block";
+    document.body.appendChild(canvas);
+    try {
+      var st = baseState({ claimGift: true });
+      st.owned = { sheep_romashka: 1, chick: 1, hen: 1, rooster: 1 };
+      st.unlockedZones = F.Farm.getZoneIds();
+      var view = F.Farm.createView({ canvas: canvas, state: st, assets: assets });
+      try {
+        assert(view.enterZone("coop") === true, "coop открыт");
+        view.draw();
+        var dbg = view.getDebugState();
+        var by = {};
+        dbg.zoneSprites.drawn.forEach(function (d) { by[d.itemId] = d; });
+        assert(by.chick && by.hen && by.rooster, "в coop нарисованы цыплёнок, курица и петух");
+        assert(by.chick.w > 0 && by.hen.w > 0 && by.rooster.w > 0, "размеры спрайтов измерены");
+        assert(by.chick.w < by.hen.w, "спрайт цыплёнка меньше курицы: " + by.chick.w + " < " + by.hen.w);
+        assert(by.hen.w <= by.rooster.w, "спрайт курицы не крупнее петуха: " + by.hen.w + " vs " + by.rooster.w);
+        assert(by.chick.h < by.hen.h, "высота цыплёнка меньше курицы: " + by.chick.h + " < " + by.hen.h);
+      } finally {
+        try { view.destroy(); } catch (eD) {}
+      }
+    } finally {
+      if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
+    }
+  });
+
+  test("M8-B: эмблема меню — портрет героев ui/gerasim_hero внутри .menu-emblem", function () {
+    var saved = window.FERMA_ASSETS;
+    var had = Object.prototype.hasOwnProperty.call(window, "FERMA_ASSETS");
+    window.FERMA_ASSETS = { "ui/gerasim_hero": TINY_PNG_B };
+    var host = makeHost();
+    try {
+      F.App.init({ root: host, state: baseState({ claimGift: true }) });
+      assert(tid(host, "screen-menu"), "экран меню");
+      var emb = q(host, ".menu-emblem");
+      assert(emb, "эмблема .menu-emblem");
+      var img = emb.querySelector("img.menu-emblem-img");
+      assert(img, "img.menu-emblem-img внутри эмблемы");
+      eq(img.getAttribute("src"), TINY_PNG_B, "src — ассет ui/gerasim_hero");
+      eq(img.getAttribute("alt"), "", "декоративный alt");
+    } finally {
+      try { F.App.destroy(); } catch (e) {}
+      removeHost(host);
+      try {
+        if (had) window.FERMA_ASSETS = saved;
+        else delete window.FERMA_ASSETS;
+      } catch (e2) {}
+    }
+  });
+
 })();

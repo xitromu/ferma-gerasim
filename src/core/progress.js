@@ -1,7 +1,7 @@
 (function (F) {
   "use strict";
 
-  var SECTION_ORDER = ["a", "b", "c", "d", "e", "f"];
+  var SECTION_ORDER = ["n1", "n2", "n3", "b", "a", "c", "d", "e", "f"];
   var seriesCounter = 0;
 
   function toMs(now) {
@@ -79,15 +79,20 @@
     if (typeof sectionId !== "string" || !sectionId) return false;
     var meta = getSectionMeta(sectionId);
     if (!meta) return sectionId === "a";
-    if (sectionId === "a") return true;
+    if (meta.alwaysAvailable === true) return true;
     if (meta.available === false) return false;
     var order = regionOrder();
     var idx = order.indexOf(sectionId);
     if (idx <= 0) return true;
-    var prevId = order[idx - 1];
-    var prevMeta = getSectionMeta(prevId);
-    if (prevMeta && prevMeta.available === false) return false;
-    return countCompleted(state, prevId) >= levelsCountOf(prevId);
+    for (var j = idx - 1; j >= 0; j--) {
+      var prevId = order[j];
+      var prevMeta = getSectionMeta(prevId);
+      if (prevMeta && prevMeta.alwaysAvailable === true) continue;
+      if (!prevMeta) continue;
+      if (prevMeta.available === false) return false;
+      return countCompleted(state, prevId) >= levelsCountOf(prevId);
+    }
+    return true;
   }
 
   function hasPrize(prizes, prize) {
@@ -136,15 +141,18 @@
       unlockedZones: [],
       event: null,
       pendingCoin: null,
+      pendingCoins: [],
+      pieces: [],
       section: section || "",
       balance: state && typeof state.coins === "number" ? state.coins : 0
     };
   }
 
-  function completeExercise(state, exerciseId, firstTry, now) {
+  function completeExercise(state, exerciseId, firstTry, now, errors) {
     if (!state || typeof state !== "object") throw new Error("Нет состояния для completeExercise");
+    var errCount = (typeof errors === "number" && isFinite(errors) && errors >= 0) ? Math.floor(errors) : (firstTry ? 0 : 1);
     if (typeof exerciseId !== "string" || !exerciseId) return rejectResult(state, "", "unknown");
-    var idMatch = exerciseId.match(/^([a-z]+)-(\d+)$/i);
+    var idMatch = exerciseId.match(/^([a-z][a-z0-9]*)-(\d+)$/i);
     if (!idMatch) return rejectResult(state, "", "unknown");
     var section = idMatch[1];
     var meta = getSectionMeta(section);
@@ -189,6 +197,7 @@
         section: section,
         firstTry: seriesRewarded ? false : !!firstTry,
         isRepeat: !firstCompletion || seriesRewarded,
+        errors: errCount,
         now: ts
       });
     }
@@ -234,6 +243,10 @@
       unlockedZones: unlockedZones,
       event: reward ? reward.event : null,
       pendingCoin: reward && reward.pendingCoin ? reward.pendingCoin : null,
+      pendingCoins: reward && Array.isArray(reward.pendingCoins) ? reward.pendingCoins : [],
+      pieces: reward && Array.isArray(reward.pieces) ? reward.pieces : [],
+      zeroByMistakes: !!(reward && reward.zeroByMistakes),
+      errors: errCount,
       section: section,
       balance: state.coins
     };

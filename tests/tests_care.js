@@ -71,18 +71,18 @@
   ];
 
   var EXPECTED_UPGRADES = {
-    animal_bell: { name: "Колокольчик-медальон", price: 6 },
-    animal_bow: { name: "Бантик-бабочка", price: 5 },
-    animal_blanket: { name: "Тёплая попона", price: 8 },
-    animal_hat: { name: "Соломенная шляпка", price: 7 },
-    animal_scarf: { name: "Шарф в клеточку", price: 5 },
-    animal_lunch: { name: "Сытный обед", price: 6 },
-    animal_bedding: { name: "Мягкая подстилка", price: 8 },
-    animal_ball: { name: "Мяч-игрушка", price: 5 },
-    animal_brush: { name: "Расчёска-щёточка", price: 4 },
-    animal_cookie: { name: "Пряник-лакомство", price: 4 },
-    animal_ribbon: { name: "Ленточка-бантик", price: 4 },
-    animal_raincoat: { name: "Попона-дождевик", price: 6 }
+    animal_bell: { name: "Колокольчик-медальон", price: 60 },
+    animal_bow: { name: "Бантик-бабочка", price: 50 },
+    animal_blanket: { name: "Тёплая попона", price: 80 },
+    animal_hat: { name: "Соломенная шляпка", price: 70 },
+    animal_scarf: { name: "Шарф в клеточку", price: 50 },
+    animal_lunch: { name: "Сытный обед", price: 60 },
+    animal_bedding: { name: "Мягкая подстилка", price: 80 },
+    animal_ball: { name: "Мяч-игрушка", price: 50 },
+    animal_brush: { name: "Расчёска-щёточка", price: 40 },
+    animal_cookie: { name: "Пряник-лакомство", price: 40 },
+    animal_ribbon: { name: "Ленточка-бантик", price: 40 },
+    animal_raincoat: { name: "Попона-дождевик", price: 60 }
   };
 
   var ALL_ZONES = ["home", "pen", "well", "coop", "field", "pond", "ambarn", "cowshed", "tractor", "stable", "doghouse", "garden", "apiary"];
@@ -176,7 +176,7 @@
     eq(F.Care.getMechanic(123), null);
   });
 
-  reg("Care: listAnimalUpgrades — 12 товаров с id/ценами из контракта, сумма 68", function () {
+  reg("Care: listAnimalUpgrades — 12 товаров с id/ценами из контракта, сумма 680", function () {
     var list = F.Care.listAnimalUpgrades();
     eq(list.length, 12, "12 улучшений животных");
     var sum = 0;
@@ -191,7 +191,7 @@
       eq(u.kind, "animal_upgrade", "kind у " + u.id);
       sum += u.price;
     }
-    eq(sum, 68, "сумма цен animal_*");
+    eq(sum, 680, "сумма цен animal_*");
     for (var id in EXPECTED_UPGRADES) {
       if (Object.prototype.hasOwnProperty.call(EXPECTED_UPGRADES, id)) assert(seen[id] === 1, "нет товара " + id);
     }

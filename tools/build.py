@@ -17,6 +17,11 @@ SRC = ROOT / "src"
 TEMPLATE = SRC / "index.template.html"
 OUT = ROOT / "index.html"
 
+# Единый источник версии игры (M11-B / Б12).
+# Релиз M11-B = версия 1.2.0; ей соответствует CACHE_VERSION = "4.2.0" в sw.js
+# (связь проверяется тестом tests/tests_m11_b.js и tests/test_offline.py).
+VERSION = "1.2.0"
+
 CSS_FILES = [
     "styles/app.css",
     "styles/engines.css",
@@ -31,6 +36,7 @@ JS_FILES = [
     "core/progress.js",
     "core/content.js",
     "content/sections.js",
+    "content/early_exercises.js",
     "content/ab_exercises.js",
     "content/mult_exercises.js",
     "content/mental_mixed.js",
@@ -38,6 +44,7 @@ JS_FILES = [
     "content/lines.js",
     "engines/widgets.js",
     "engines/abacus.js",
+    "engines/fun.js",
     "engines/engine_choice.js",
     "engines/engine_multi.js",
     "engines/engine_sequence.js",
@@ -67,6 +74,8 @@ ANIMAL_IDS = [
 
 ITEM_IDS = ["egg", "apple", "carrot", "grain", "coin", "plate", "duckling", "delivery_tractor", "delivery_crate"]
 
+CHAR_IDS = ["pirat_run", "pirat_peek", "train", "frog", "bee", "caterpillar", "rocket", "candle"]
+
 ASSETS = [
     ("pen/background", "assets/zones/pen/pen_bg.jpg", "image/jpeg"),
     ("pen/romashka", "assets/zones/pen/romashka.png", "image/png"),
@@ -82,6 +91,9 @@ ASSETS = [
 ] + [
     ("item/" + a, "assets/items/" + a + ".png", "image/png")
     for a in ITEM_IDS
+] + [
+    ("char/" + a, "assets/chars/" + a + ".png", "image/png")
+    for a in CHAR_IDS
 ] + [
     ("overview/meadow", "assets/overview/meadow.jpg", "image/jpeg"),
 ] + [
@@ -129,7 +141,7 @@ def build_assets_js() -> str:
         raw = path.read_bytes()
         b64 = base64.b64encode(raw).decode("ascii")
         mapping[key] = "data:" + mime + ";base64," + b64
-    lines = ["window.FERMA_ASSETS = {"]
+    lines = ['window.FERMA_VERSION = "' + VERSION + '";', "window.FERMA_ASSETS = {"]
     keys = list(mapping.keys())
     for i, key in enumerate(keys):
         tail = "," if i < len(keys) - 1 else ""
@@ -179,6 +191,7 @@ def main() -> int:
     print("Размер: " + str(len(data)) + " байт")
     print("SHA-256: " + digest)
     print("Модулей JS: " + str(len(JS_FILES)) + ", файлов CSS: " + str(len(CSS_FILES)) + ", ассетов: " + str(len(ASSETS)))
+    print("Версия игры: " + VERSION)
     return 0
 
 

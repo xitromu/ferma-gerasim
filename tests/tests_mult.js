@@ -207,6 +207,7 @@
   // ============================================================
   function validateWidget(ex, visual) {
     if (ex.widget === null) {
+      if (ex.id === "c-06" && visual && visual.widget === "W6") return;
       assert(visual === null || visual === undefined, ex.id + ": visual должен быть null при widget=null");
       return;
     }
@@ -560,15 +561,37 @@
     "c-02": function (ex, inst) {
       var labelsL = inst.left.map(function (x) { return x.label; });
       var labelsR = inst.right.map(function (x) { return x.label; });
-      ck(sameStringSet(labelsL, ["2 корзинки по 5", "3 корзинки по 5"]), "левые карточки: " + labelsL.join(" | "));
-      ck(sameStringSet(labelsR, ["5 × 2 = 10", "5 × 3 = 15"]), "правые карточки: " + labelsR.join(" | "));
-      var map = pairMapLabels(inst);
-      ckEq(map["2 корзинки по 5"], "5 × 2 = 10", "пара 2 корзинки");
-      ckEq(map["3 корзинки по 5"], "5 × 3 = 15", "пара 3 корзинки");
-      for (var i = 0; i < inst.right.length; i++) {
-        ck(inst.right[i].label.indexOf("2 × 5") === -1 && inst.right[i].label.indexOf("3 × 5") === -1, "переставленный вариант недопустим");
+      var parsedL = [];
+      var leftByN = {};
+      for (var i = 0; i < labelsL.length; i++) {
+        var ml = labelsL[i].match(/^(\d+) (?:корзина|корзины|корзин) по (\d+)$/);
+        ck(ml, "левая карточка не распознана: " + labelsL[i]);
+        var nn = parseInt(ml[1], 10), kk = parseInt(ml[2], 10);
+        ck(nn >= 2 && nn <= 5 && (kk === 2 || kk === 3 || kk === 4 || kk === 5 || kk === 10), "корзины/яйца вне пула: " + labelsL[i]);
+        parsedL.push({ n: nn, k: kk, label: labelsL[i] });
+        leftByN[nn] = { n: nn, k: kk };
       }
-      w6Check(inst, 3, 5);
+      ck(labelsR.length === 2, "правых карточек 2");
+      for (i = 0; i < labelsR.length; i++) {
+        var mr = labelsR[i].match(/^(\d+) × (\d+) = (\d+)$/);
+        ck(mr, "правая карточка не распознана: " + labelsR[i]);
+        ckEq(parseInt(mr[1], 10) * parseInt(mr[2], 10), parseInt(mr[3], 10), "произведение в правой карточке");
+      }
+      var map = pairMapLabels(inst);
+      for (var li = 0; li < parsedL.length; li++) {
+        var pl = parsedL[li];
+        ckEq(map[pl.label], pl.k + " × " + pl.n + " = " + (pl.k * pl.n), "пара для " + pl.label);
+      }
+      var swappedForbidden = labelsR.some(function (rb) {
+        return parsedL.some(function (pl) { return rb === pl.n + " × " + pl.k + " = " + (pl.k * pl.n) && pl.n !== pl.k; });
+      });
+      ck(!swappedForbidden, "переставленный вариант n × k недопустим");
+      ck(parsedL[0].k === parsedL[1].k, "группы одного размера");
+      var d = inst.visual && inst.visual.data;
+      ck(inst.visual && inst.visual.widget === "W6" && d && Array.isArray(d.groups), "визуал W6");
+      var maxN = Math.max(parsedL[0].n, parsedL[1].n);
+      ckEq(d.groups.length, maxN, "W6 число групп = наибольшее число корзин");
+      for (i = 0; i < d.groups.length; i++) ckEq(d.groups[i].count, parsedL[0].k, "W6 размер группы " + i);
     },
     "c-03": function (ex, inst) {
       var m = inst.prompt.match(/^На каждой грядке 10 морковок\. На (\d+) грядках сколько морковок\?$/);
@@ -659,6 +682,19 @@
       ckEq(unCount, 2, "неравных сумм");
       for (i = 0; i < vals.length; i++) {
         for (j = i + 1; j < vals.length; j++) ck(vals[i] !== vals[j], "значения вариантов совпадают: " + vals[i]);
+      }
+      ck(!/пузыр/i.test(inst.prompt), "c-06: в промпте нет несуществующих пузырьков");
+      var vd = inst.visual && inst.visual.data;
+      ck(inst.visual && inst.visual.widget === "W6" && vd && Array.isArray(vd.groups), "c-06: визуальные группы W6");
+      ckEq(vd.groups.length, 4, "c-06: 4 группы-записи");
+      for (i = 0; i < vd.groups.length; i++) {
+        var g = vd.groups[i];
+        ck(Array.isArray(g.terms) && g.terms.length >= 2, "c-06: слагаемые группы " + i);
+        var sumT = 0;
+        for (var gt = 0; gt < g.terms.length; gt++) sumT += g.terms[gt];
+        ckEq(g.count, sumT, "c-06: count = сумма слагаемых");
+        ckEq(g.label, g.terms.join(" + "), "c-06: label группы = запись");
+        ckEq(g.icon, "egg", "c-06: icon egg");
       }
     },
     "c-07": function (ex, inst) {
@@ -900,23 +936,20 @@
       ckEq(inst.visual.data.known, known, "W4.known");
     },
     "c-22": function (ex, inst) {
-      var m = inst.prompt.match(/^Что больше: (.+) или (.+)\? Выбери знак\.$/);
+      var m = inst.prompt.match(/^Что больше: (\d+) × (\d+) или (\d+) × (\d+)\? Выбери знак\.$/);
       ck(m, "формат prompt: " + inst.prompt);
-      var allowed = [
-        ["3 × 4", "2 × 7", "<"],
-        ["5 × 2", "2 × 5", "="],
-        ["6 × 3", "4 × 5", "<"],
-        ["8 × 2", "3 × 5", ">"]
-      ];
-      var found = null;
-      for (var i = 0; i < allowed.length; i++) {
-        if (allowed[i][0] === m[1] && allowed[i][1] === m[2]) found = allowed[i];
-      }
-      ck(found, "пара не из R3: " + m[1] + " / " + m[2]);
-      ckEq(answerLabel(inst), found[2], "верный знак");
+      var a1 = parseInt(m[1], 10), b1 = parseInt(m[2], 10), a2 = parseInt(m[3], 10), b2 = parseInt(m[4], 10);
+      ck(a1 >= 2 && a1 <= 10 && b1 >= 2 && b1 <= 10 && a2 >= 2 && a2 <= 10 && b2 >= 2 && b2 <= 10, "множители вне 2..10");
+      var v1 = a1 * b1, v2 = a2 * b2;
+      ck(v1 >= 1 && v1 <= 100 && v2 >= 1 && v2 <= 100, "значения вне 1..100");
+      var sign = v1 > v2 ? ">" : (v1 < v2 ? "<" : "=");
+      ckEq(answerLabel(inst), sign, "верный знак");
       ck(sameStringSet(optionLabels(inst), [">", "<", "="]), "три знака");
-      var v1 = parseExpr(m[1]).value, v2 = parseExpr(m[2]).value;
-      ck(inst.visual.data.markers.indexOf(v1) !== -1 && inst.visual.data.markers.indexOf(v2) !== -1, "маркеры W1");
+      ck(inst.visual && inst.visual.widget === "W1", "визуал W1");
+      var vd = inst.visual.data;
+      ck(vd.markers.indexOf(v1) !== -1 && vd.markers.indexOf(v2) !== -1, "маркеры W1");
+      ckEq((vd.windowEnd - vd.windowStart) + 1, 10, "окно W1 из 10 чисел");
+      ck(v1 >= vd.windowStart && v1 <= vd.windowEnd && v2 >= vd.windowStart && v2 <= vd.windowEnd, "значения в окне W1");
     },
     "c-23": function (ex, inst) {
       var m = inst.prompt.match(/^У (\d+) кроликов по 2 ушка\. Сколько ушек всего\?$/);
@@ -939,21 +972,25 @@
     "c-25": function (ex, inst) {
       var labels = optionLabels(inst);
       ckEq(labels.length, 6, "шесть вариантов");
+      var pm = inst.prompt.match(/^Отметь все примеры, где ответ (\d+)\.$/);
+      ck(pm, "формат prompt: " + inst.prompt);
+      var target = parseInt(pm[1], 10);
+      ck([6, 8, 10, 12, 15, 18, 20, 24, 30].indexOf(target) !== -1, "target вне пула: " + target);
       var corr = correctLabels(inst);
-      ckEq(corr.length, 4, "четыре верных");
-      var expectedCorrect = ["3 × 4", "6 × 2", "2 × 6", "4 × 3"];
-      var expectedWrong = ["5 × 2", "7 × 2"];
-      ck(sameStringSet(corr, expectedCorrect), "верные примеры: " + corr.join(" | "));
-      var wrong = labels.filter(function (l) { return corr.indexOf(l) === -1; });
-      ck(sameStringSet(wrong, expectedWrong), "неверные примеры: " + wrong.join(" | "));
+      ck(corr.length >= 2 && corr.length < labels.length, "верных 2..n-1: " + corr.length);
       for (var i = 0; i < labels.length; i++) {
         var e = parseExpr(labels[i]);
         ck(e, "вариант не пример: " + labels[i]);
-        ckEq(e.value === 12, corr.indexOf(labels[i]) !== -1, "соответствие ответу 12 для " + labels[i]);
+        ck(e.a >= 2 && e.a <= 6 && e.b >= 2 && e.b <= 6, "множители вне 2..6: " + labels[i]);
+        ckEq(e.value === target, corr.indexOf(labels[i]) !== -1, "соответствие " + target + " для " + labels[i]);
       }
-      w6Check(inst, 3, 4);
+      var wrongCount = labels.length - corr.length;
+      ck(wrongCount >= 1, "есть неверные варианты: " + wrongCount);
+      var vd = inst.visual && inst.visual.data;
+      ck(inst.visual && inst.visual.widget === "W6" && vd && Array.isArray(vd.groups), "визуал W6");
+      ck(vd.groups.length >= 2 && vd.groups.length <= 8, "W6 групп 2..8");
+      ckEq(vd.groups[0].count * vd.groups.length, target, "W6 показывает произведение target");
     },
-
     "d-01": function (ex, inst) {
       var m = inst.prompt.match(/^Лопни пузырёк: (\d+) × (\d+) = \?$/);
       ck(m, "формат prompt: " + inst.prompt);
@@ -1061,19 +1098,23 @@
     "d-12": function (ex, inst) {
       var labels = optionLabels(inst);
       ckEq(labels.length, 4, "четыре равенства");
-      ck(sameStringSet(labels, ["9 × 4 = 35", "9 × 6 = 54", "9 × 7 = 64", "9 × 8 = 72"]), "набор равенств: " + labels.join(" | "));
+      ckEq(inst.prompt, "Найди все ошибочные равенства и отметь их.", "prompt");
       var wrongLabels = [], corr = correctLabels(inst);
+      var seenB = {};
       for (var i = 0; i < labels.length; i++) {
         var e = parseEq(labels[i]);
         ck(e, "не равенство: " + labels[i]);
         ckEq(e.a, 9, "множитель 9");
         ck(e.b >= 2 && e.b <= 10, "второй множитель 2..10");
+        ck(!seenB[e.b], "повтор столбика " + e.b);
+        seenB[e.b] = true;
         if (e.shown !== e.value) wrongLabels.push(labels[i]);
       }
       ckEq(wrongLabels.length, 2, "ошибочных равенств ровно 2 из 4");
-      ck(sameStringSet(corr, wrongLabels), "отмеченные не равны ошибочным");
+      ck(sameStringSet(corr, wrongLabels), "отмеченные равны ошибочным");
       ckEq(corr.length, 2, "два ошибочных отмечены");
       ckEq(inst.visual.data.step, 9, "шаг W1");
+      ck(inst.visual.data.markers.indexOf(0) !== -1, "маркер 0 у W1");
     },
     "d-13": function (ex, inst) {
       var m = inst.prompt.match(/^Сколько будет (\d+) × (\d+)\?$/);
@@ -1086,23 +1127,19 @@
       w6Check(inst, 7, other);
     },
     "d-14": function (ex, inst) {
-      var m = inst.prompt.match(/^(.+) и (.+)\. Какой знак поставить\?$/);
+      var m = inst.prompt.match(/^7 × (\d+) и (\d+) × (\d+)\. Какой знак поставить\?$/);
       ck(m, "формат prompt: " + inst.prompt);
-      var allowed = [
-        ["7 × 4", "5 × 5", ">"],
-        ["7 × 6", "9 × 4", ">"],
-        ["7 × 5", "6 × 6", "<"],
-        ["7 × 3", "3 × 8", "<"]
-      ];
-      var found = null;
-      for (var i = 0; i < allowed.length; i++) {
-        if (allowed[i][0] === m[1] && allowed[i][1] === m[2]) found = allowed[i];
-      }
-      ck(found, "пара не из R3: " + m[1] + " / " + m[2]);
-      ckEq(answerLabel(inst), found[2], "верный знак");
+      var b7 = parseInt(m[1], 10), a2 = parseInt(m[2], 10), b2 = parseInt(m[3], 10);
+      ck(b7 >= 2 && b7 <= 9 && a2 >= 2 && a2 <= 9 && b2 >= 2 && b2 <= 9, "множители вне 2..9");
+      var v1 = 7 * b7, v2 = a2 * b2;
+      ck(v1 >= 1 && v1 <= 100 && v2 >= 1 && v2 <= 100, "значения вне 1..100");
+      var sign = v1 > v2 ? ">" : (v1 < v2 ? "<" : "=");
+      ckEq(answerLabel(inst), sign, "верный знак");
       ck(sameStringSet(optionLabels(inst), [">", "<", "="]), "три знака");
-      var v1 = parseExpr(m[1]).value, v2 = parseExpr(m[2]).value;
-      ck(inst.visual.data.markers.indexOf(v1) !== -1 && inst.visual.data.markers.indexOf(v2) !== -1, "маркеры W1");
+      ck(inst.visual && inst.visual.widget === "W1", "визуал W1");
+      var vd = inst.visual.data;
+      ck(vd.markers.indexOf(v1) !== -1 && vd.markers.indexOf(v2) !== -1, "маркеры W1");
+      ckEq((vd.windowEnd - vd.windowStart) + 1, 10, "окно W1 из 10 чисел");
     },
     "d-15": function (ex, inst) {
       var m = inst.prompt.match(/^Сколько будет (\d+) × (\d+)\?$/);
@@ -1132,15 +1169,18 @@
     },
     "d-17": function (ex, inst) {
       ckEq(inst.skin, "table", "скин table");
-      var isRow = /^Заполни строку на 6 в таблице Пифагора\.$/.test(inst.prompt);
-      var isCol = /^Заполни столбик на 8 в таблице Пифагора\.$/.test(inst.prompt);
-      ck(isRow || isCol, "формат prompt: " + inst.prompt);
+      var mr = inst.prompt.match(/^Заполни строку на (\d+) в таблице Пифагора\.$/);
+      var mc = inst.prompt.match(/^Заполни столбик на (\d+) в таблице Пифагора\.$/);
+      ck(mr || mc, "формат prompt: " + inst.prompt);
+      var isRow = !!mr;
+      var base = parseInt(isRow ? mr[1] : mc[1], 10);
+      ck(base >= 2 && base <= 9, "основание 2..9: " + base);
       ckEq(inst.slots.length, 8, "восемь клеток");
       var expectedLabels = [], expectedVals = [], cells = [];
       for (var b = 2; b <= 9; b++) {
-        expectedLabels.push(isRow ? ("6 × " + b) : (b + " × 8"));
-        expectedVals.push(isRow ? 6 * b : b * 8);
-        cells.push(isRow ? (6 + ":" + b) : (b + ":8"));
+        expectedLabels.push(isRow ? (base + " × " + b) : (b + " × " + base));
+        expectedVals.push(isRow ? base * b : b * base);
+        cells.push(isRow ? (base + ":" + b) : (b + ":" + base));
       }
       var labels = [], vals = [];
       for (var i = 0; i < inst.slots.length; i++) {
@@ -1160,37 +1200,45 @@
     "d-18": function (ex, inst) {
       var labels = optionLabels(inst);
       ckEq(labels.length, 5, "пять вариантов");
-      ck(sameStringSet(labels, ["4 × 9", "9 × 4", "6 × 6", "7 × 5", "8 × 4"]), "набор вариантов");
+      var pm = inst.prompt.match(/^Отметь все клетки таблицы с ответом (\d+)\.$/);
+      ck(pm, "формат prompt: " + inst.prompt);
+      var target = parseInt(pm[1], 10);
+      ck([12, 16, 18, 20, 24, 28, 30, 36, 42, 48].indexOf(target) !== -1, "target вне пула: " + target);
       var corr = correctLabels(inst);
-      ck(sameStringSet(corr, ["4 × 9", "9 × 4", "6 × 6"]), "верные клетки с 36: " + corr.join(" | "));
+      ck(corr.length >= 2 && corr.length < labels.length, "верных 2..4: " + corr.length);
       for (var i = 0; i < labels.length; i++) {
         var e = parseExpr(labels[i]);
         ck(e, "вариант не пример");
-        ckEq(e.value === 36, corr.indexOf(labels[i]) !== -1, "соответствие 36 для " + labels[i]);
+        ck(e.a >= 2 && e.a <= 9 && e.b >= 2 && e.b <= 9, "множители вне 2..9: " + labels[i]);
+        ckEq(e.value === target, corr.indexOf(labels[i]) !== -1, "соответствие " + target + " для " + labels[i]);
       }
       ckEq(inst.visual.data.mode, "pythagoras", "режим W5");
     },
     "d-19": function (ex, inst) {
       ckEq(inst.skin, "table", "скин table");
-      ckEq(inst.prompt, "Заполни диагональ таблицы Пифагора: 2 × 2, 3 × 3…", "prompt");
-      ckEq(inst.slots.length, 8, "восемь клеток диагонали");
-      var expVals = [4, 9, 16, 25, 36, 49, 64, 81];
+      var pm = inst.prompt.match(/^Заполни диагональ таблицы Пифагора: (\d+) × (\d+)…$/);
+      ck(pm, "формат prompt: " + inst.prompt);
+      var start = parseInt(pm[1], 10);
+      ckEq(start, parseInt(pm[2], 10), "старт диагонали — квадрат");
+      ck(start >= 2 && start <= 4, "старт вне 2..4: " + start);
+      ck(inst.slots.length >= 6 && inst.slots.length <= 7, "6–7 клеток диагонали");
       var labels = [], vals = [];
       for (var i = 0; i < inst.slots.length; i++) {
+        var n = start + i;
         ckEq(inst.slots[i].fixed, null, "все клетки пустые");
+        ckEq(inst.slots[i].label, n + " × " + n, "подпись диагонали");
+        ckEq(inst.slots[i].expected, n * n, "значение квадрата");
         labels.push(inst.slots[i].label);
         vals.push(inst.slots[i].expected);
       }
-      ckEq(labels.join("|"), "2 × 2|3 × 3|4 × 4|5 × 5|6 × 6|7 × 7|8 × 8|9 × 9", "подписи диагонали");
-      ck(sameSorted(vals, expVals), "значения квадратов");
       var d = inst.visual.data;
       ckEq(d.mode, "pythagoras", "режим W5");
-      ckEq(d.missing.length, 8, "missing диагонали");
-      ckEq(d.highlight.length, 8, "highlight диагонали");
-      for (i = 0; i < d.missing.length; i++) ckEq(d.missing[i].row, d.missing[i].col, "диагональная клетка");
-      var seen = {};
-      for (i = 0; i < d.missing.length; i++) seen[d.missing[i].row] = true;
-      for (var n = 2; n <= 9; n++) ck(seen[n], "нет диагональной клетки " + n);
+      ckEq(d.missing.length, inst.slots.length, "missing диагонали");
+      ckEq(d.highlight.length, inst.slots.length, "highlight диагонали");
+      for (i = 0; i < d.missing.length; i++) {
+        ckEq(d.missing[i].row, d.missing[i].col, "диагональная клетка");
+        ckEq(d.missing[i].row, start + i, "строка диагонали");
+      }
     },
     "d-20": function (ex, inst) {
       ck(inst.left.length >= 4 && inst.left.length <= 6, "пар 4–6");
@@ -1239,35 +1287,47 @@
     "d-22": function (ex, inst) {
       ckEq(inst.prompt, "Расставь примеры по возрастанию ответов.", "prompt");
       ckEq(inst.slots.length, 4, "четыре слота");
-      var expVals = [27, 28, 30, 32];
+      ckEq(inst.cards.length, 4, "четыре карточки");
+      var expVals = [];
+      var cardVals = [];
       for (var i = 0; i < 4; i++) {
         ckEq(inst.slots[i].fixed, null, "слот пустой");
-        ckEq(inst.slots[i].expected, expVals[i], "порядок ответов");
+        expVals.push(inst.slots[i].expected);
+        ckEq(inst.slots[i].label, String(i + 1), "номер порядка");
       }
-      var map = { "7 × 4": 28, "9 × 3": 27, "6 × 5": 30, "8 × 4": 32 };
-      var seen = {};
+      for (var j = 1; j < 4; j++) ck(expVals[j] > expVals[j - 1], "expected не по возрастанию");
       for (i = 0; i < inst.cards.length; i++) {
         var c = inst.cards[i];
-        ck(map[c.label] !== undefined, "неизвестный пример: " + c.label);
-        ckEq(c.value, map[c.label], "значение примера " + c.label);
-        seen[c.label] = true;
+        var e = parseExpr(c.label);
+        ck(e, "карточка не пример: " + c.label);
+        ckEq(c.value, e.value, "значение карточки " + c.label);
+        ck(e.a >= 2 && e.a <= 9 && e.b >= 2 && e.b <= 9, "множители вне 2..9");
+        cardVals.push(c.value);
       }
-      ckEq(Object.keys(seen).length, 4, "все четыре примера");
-      ck(sameSorted(inst.cards.map(function (c) { return c.value; }), expVals), "значения карточек");
-      var markers = inst.visual.data.markers;
-      for (i = 0; i < expVals.length; i++) ck(markers.indexOf(expVals[i]) !== -1, "маркер " + expVals[i]);
+      ck(sameSorted(cardVals, expVals), "values карточек = expected");
+      ck(expVals[3] - expVals[0] <= 8, "разброс ответов > 8: " + expVals.join(","));
+      var vd = inst.visual.data;
+      ckEq(vd.step, 1, "шаг W1 = 1");
+      ckEq((vd.windowEnd - vd.windowStart) + 1, 10, "окно W1 из 10 чисел");
+      for (i = 0; i < expVals.length; i++) {
+        ck(vd.markers.indexOf(expVals[i]) !== -1, "маркер " + expVals[i]);
+        ck(expVals[i] >= vd.windowStart && expVals[i] <= vd.windowEnd, "значение " + expVals[i] + " вне окна W1");
+      }
     },
     "d-23": function (ex, inst) {
       var labels = optionLabels(inst);
       ckEq(labels.length, 5, "пять вариантов");
-      ck(sameStringSet(labels, ["4 × 9", "7 × 5", "6 × 6", "9 × 4", "8 × 4"]), "набор вариантов");
+      var pm = inst.prompt.match(/^Отметь все примеры с ответом (\d+)\.$/);
+      ck(pm, "формат prompt: " + inst.prompt);
+      var target = parseInt(pm[1], 10);
+      ck([8, 12, 16, 18, 24, 28, 36, 48, 54].indexOf(target) !== -1, "target вне пула: " + target);
       var corr = correctLabels(inst);
-      ckEq(corr.length, 3, "три верных");
-      ck(sameStringSet(corr, ["4 × 9", "9 × 4", "6 × 6"]), "верные с ответом 36");
+      ck(corr.length >= 2 && corr.length < labels.length, "верных 2..4: " + corr.length);
       for (var i = 0; i < labels.length; i++) {
         var e = parseExpr(labels[i]);
         ck(e, "вариант не пример");
-        ckEq(e.value === 36, corr.indexOf(labels[i]) !== -1, "соответствие 36 для " + labels[i]);
+        ck(e.a >= 2 && e.a <= 9 && e.b >= 2 && e.b <= 9, "множители вне 2..9: " + labels[i]);
+        ckEq(e.value === target, corr.indexOf(labels[i]) !== -1, "соответствие " + target + " для " + labels[i]);
       }
       ckEq(inst.visual.data.mode, "pythagoras", "режим W5");
     },
@@ -1658,13 +1718,17 @@
         ck(inst.options.length >= 5 && inst.options.length <= 6, id + ": 5–6 вариантов");
         ck(inst.correctIds.length >= 2, id + ": минимум 2 верных");
         ck(inst.correctIds.length < inst.options.length, id + ": есть неверный");
+        var tm = String(inst.prompt).match(/ответ[а-я]* (\d+)/);
+        ck(tm, id + ": target в prompt: " + inst.prompt);
+        var targetVal = parseInt(tm[1], 10);
+        ck(targetVal >= 1 && targetVal <= 100, id + ": target " + targetVal);
         var corrSet = {};
         for (var i = 0; i < inst.correctIds.length; i++) corrSet[inst.correctIds[i]] = true;
         var ok = 0, bad = 0;
         for (i = 0; i < inst.options.length; i++) {
           var e = parseExpr(inst.options[i].label);
           ck(e, id + ": вариант не пример: " + inst.options[i].label);
-          var is36 = id === "d-23" ? e.value === 36 : e.value === 12;
+          var is36 = e.value === targetVal;
           if (is36) {
             ok++;
             ck(corrSet[inst.options[i].id], id + ": верный пример " + inst.options[i].label + " не отмечен");

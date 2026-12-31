@@ -383,26 +383,42 @@
 
   // в-2: пары «корзины по 5» с записью 5 × n и ответом (строгий порядок)
   function genC02(rng) {
+    var variants = [
+      { k: 5, a: 2, b: 3 },
+      { k: 5, a: 3, b: 4 },
+      { k: 5, a: 2, b: 4 },
+      { k: 5, a: 4, b: 5 },
+      { k: 2, a: 3, b: 4 },
+      { k: 2, a: 4, b: 5 },
+      { k: 3, a: 2, b: 4 },
+      { k: 3, a: 4, b: 5 },
+      { k: 4, a: 2, b: 3 },
+      { k: 4, a: 3, b: 5 },
+      { k: 10, a: 2, b: 3 },
+      { k: 10, a: 2, b: 4 }
+    ];
+    var v = pick(variants, rng);
+    function basketWord(n) { return plural(n, "корзина", "корзины", "корзин"); }
     var left = [
-      { key: "2", label: "2 корзинки по 5" },
-      { key: "3", label: "3 корзинки по 5" }
+      { key: "a", label: v.a + " " + basketWord(v.a) + " по " + v.k },
+      { key: "b", label: v.b + " " + basketWord(v.b) + " по " + v.k }
     ];
     var right = [
-      { key: "2", label: "5 × 2 = 10" },
-      { key: "3", label: "5 × 3 = 15" }
+      { key: "a", label: v.k + " × " + v.a + " = " + (v.k * v.a) },
+      { key: "b", label: v.k + " × " + v.b + " = " + (v.k * v.b) }
     ];
     return pairsInst(rng, {
-      prompt: "Соедини корзины по 5 яиц с записью и ответом.",
+      prompt: "Соедини корзины по " + v.k + " яиц с записью и ответом.",
       skin: "pairs",
-      hint: makeHint("В каждой корзине 5 яиц. Повторяем 5 столько раз, сколько корзин.", [
-        "2 корзинки по 5 — это 5 + 5 = 10, запись 5 × 2 = 10.",
-        "3 корзинки по 5 — это 5 + 5 + 5 = 15, запись 5 × 3 = 15.",
-        "Первым пишем число в корзине — 5."
+      hint: makeHint("В каждой корзине " + v.k + " яиц. Повторяем " + v.k + " столько раз, сколько корзин.", [
+        v.a + " " + basketWord(v.a) + " по " + v.k + " — это " + v.k + " × " + v.a + " = " + (v.k * v.a) + ".",
+        v.b + " " + basketWord(v.b) + " по " + v.k + " — это " + v.k + " × " + v.b + " = " + (v.k * v.b) + ".",
+        "Первым пишем число в корзине — " + v.k + "."
       ]),
-      visual: w6eq(3, 5, 3),
+      visual: w6eq(v.b, v.k, Math.min(v.b, 8)),
       left: left,
       right: right,
-      map: { "2": "2", "3": "3" }
+      map: { a: "a", b: "b" }
     });
   }
 
@@ -551,15 +567,22 @@
       ];
     }
     if (!picked) throw new Error("genC06: не удалось собрать карточки");
+    var vGroups = [];
+    for (var pg = 0; pg < picked.length; pg++) {
+      var termsG = String(picked[pg].label).split(" + ").map(function (x) { return parseInt(x, 10); });
+      var sumG = 0;
+      for (var tg = 0; tg < termsG.length; tg++) sumG += termsG[tg];
+      vGroups.push({ count: sumG, terms: termsG, icon: "egg", label: picked[pg].label });
+    }
     return multiChoice(rng, {
-      prompt: "Отметь пузырьки, где предметы разложены поровну.",
+      prompt: "Отметь записи, где предметы разложены поровну в каждой кучке.",
       skin: "bubbles",
-      hint: makeHint("Во всех кучках одного пузырька должно быть одинаково.", [
+      hint: makeHint("Во всех кучках одной записи должно быть одинаково.", [
         "Проверь каждую запись: все слагаемые равны?",
         "2 + 2 + 2 — поровну, 3 + 3 + 4 — нет.",
-        "Отметь только пузырьки с равными слагаемыми."
+        "Отметь только записи с равными слагаемыми."
       ]),
-      visual: null
+      visual: w6(vGroups, 2)
     }, picked);
   }
 
@@ -654,7 +677,7 @@
     var values = [];
     var i;
     for (i = 1; i <= L; i++) values.push(d * i);
-    var gapCount = randInt(rng, 1, 2);
+    var gapCount = 2;
     var eligible = rangeArr(1, L - 2, 1);
     var gaps = shuffle(eligible, rng).slice(0, gapCount);
     gaps.sort(function (x, y) { return x - y; });
@@ -946,12 +969,26 @@
   // в-22: сравнение произведений (знаки >, <, =)
   function genC22(rng) {
     var pairs = [
-      { e1: "3 × 4", e2: "2 × 7", lv: 12, rv: 14 },
-      { e1: "5 × 2", e2: "2 × 5", lv: 10, rv: 10 },
-      { e1: "6 × 3", e2: "4 × 5", lv: 18, rv: 20 },
-      { e1: "8 × 2", e2: "3 × 5", lv: 16, rv: 15 }
+      { a1: 3, b1: 4, a2: 2, b2: 7 },
+      { a1: 5, b1: 2, a2: 2, b2: 5 },
+      { a1: 6, b1: 3, a2: 4, b2: 5 },
+      { a1: 8, b1: 2, a2: 3, b2: 5 },
+      { a1: 4, b1: 4, a2: 3, b2: 6 },
+      { a1: 7, b1: 2, a2: 3, b2: 4 },
+      { a1: 9, b1: 3, a2: 5, b2: 5 },
+      { a1: 6, b1: 4, a2: 5, b2: 5 },
+      { a1: 8, b1: 3, a2: 4, b2: 7 },
+      { a1: 2, b1: 9, a2: 3, b2: 7 },
+      { a1: 5, b1: 5, a2: 4, b2: 6 },
+      { a1: 7, b1: 3, a2: 2, b2: 10 }
     ];
-    var p = pick(pairs, rng);
+    var pr = pick(pairs, rng);
+    var p = {
+      e1: pr.a1 + " × " + pr.b1,
+      e2: pr.a2 + " × " + pr.b2,
+      lv: pr.a1 * pr.b1,
+      rv: pr.a2 * pr.b2
+    };
     var sign = p.lv > p.rv ? ">" : (p.lv < p.rv ? "<" : "=");
     var rel = p.lv > p.rv
       ? p.lv + " больше " + p.rv + " — знак >."
@@ -966,7 +1003,7 @@
         p.e2 + " = " + p.rv + ".",
         rel
       ]),
-      visual: w1(0, 30, 1, start, start + 9, uniqSort([p.lv, p.rv]), [])
+      visual: w1(0, 100, 1, start, start + 9, uniqSort([p.lv, p.rv]), [])
     }, [">", "<", "="], sign);
   }
 
@@ -1012,23 +1049,35 @@
 
   // в-25: всё, что равно 12 (multi)
   function genC25(rng) {
-    var items = [
-      { label: "3 × 4", correct: true },
-      { label: "6 × 2", correct: true },
-      { label: "2 × 6", correct: true },
-      { label: "4 × 3", correct: true },
-      { label: "5 × 2", correct: false },
-      { label: "7 × 2", correct: false }
-    ];
+    var targets = [6, 8, 10, 12, 15, 18, 20, 24, 30];
+    var target = pick(targets, rng);
+    var all = [];
+    for (var a = 2; a <= 6; a++) {
+      for (var b = 2; b <= 6; b++) all.push({ a: a, b: b, label: a + " × " + b, value: a * b });
+    }
+    var seenLab = {};
+    var correct = [];
+    var wrong = [];
+    for (var i = 0; i < all.length; i++) {
+      var it = all[i];
+      if (seenLab[it.label]) continue;
+      seenLab[it.label] = true;
+      if (it.value === target) correct.push({ label: it.label, correct: true, a: it.a, b: it.b });
+      else wrong.push({ label: it.label, correct: false, a: it.a, b: it.b });
+    }
+    var items = correct.slice();
+    var wrongSh = shuffle(wrong, rng);
+    for (var w = 0; w < wrongSh.length && items.length < 6; w++) items.push(wrongSh[w]);
+    var firstC = correct[0] || { a: 2, b: 3 };
     return multiChoice(rng, {
-      prompt: "Отметь все примеры, где ответ 12.",
+      prompt: "Отметь все примеры, где ответ " + target + ".",
       skin: "bubbles",
       hint: makeHint("Проверь каждый пример отдельно.", [
-        "3 × 4 = 12, 4 × 3 = 12 — верно.",
-        "6 × 2 = 12, 2 × 6 = 12 — верно.",
-        "5 × 2 = 10, 7 × 2 = 14 — не 12."
+        target + " — это " + firstC.a + " × " + firstC.b + ".",
+        "Проверь каждый пример: равно ли " + target + "?",
+        "Отметь только примеры с ответом " + target + "."
       ]),
-      visual: w6eq(3, 4, 3)
+      visual: w6eq(firstC.b, firstC.a, Math.min(firstC.b, 8))
     }, items);
   }
 
@@ -1292,20 +1341,33 @@
 
   // г-12: найди ошибку в столбике на 9 (multi, ровно 2 ошибки из 4)
   function genD12(rng) {
-    var items = [
-      { label: "9 × 4 = 35", correct: true },
-      { label: "9 × 6 = 54", correct: false },
-      { label: "9 × 7 = 64", correct: true },
-      { label: "9 × 8 = 72", correct: false }
+    var bs = shuffle([2, 3, 4, 5, 6, 7, 8, 9, 10], rng).slice(0, 4);
+    var wrongIdx = shuffle([0, 1, 2, 3], rng).slice(0, 2);
+    var items = [];
+    var wrongLabels = [];
+    for (var i = 0; i < 4; i++) {
+      var b = bs[i];
+      var good = 9 * b;
+      var isWrong = wrongIdx.indexOf(i) !== -1;
+      var shown = good;
+      if (isWrong) {
+        var delta = rng() < 0.5 ? 1 : 2;
+        shown = rng() < 0.5 ? good + delta : good - delta;
+        if (shown < 1 || shown > 100) shown = good + delta;
+      }
+      var label = "9 × " + b + " = " + shown;
+      items.push({ label: label, correct: isWrong });
+      if (isWrong) wrongLabels.push(label);
+    }
+    var steps = [
+      "9 × число — это 10 × число минус число.",
+      wrongLabels[0] + " — ошибка.",
+      wrongLabels[1] + " — ошибка."
     ];
     return multiChoice(rng, {
       prompt: "Найди все ошибочные равенства и отметь их.",
       skin: "board",
-      hint: makeHint("Проверь каждое равенство: 10 × число минус число.", [
-        "9 × 4 = 36, а не 35 — ошибка.",
-        "9 × 7 = 63, а не 64 — ошибка.",
-        "9 × 6 = 54 и 9 × 8 = 72 — верно."
-      ]),
+      hint: makeHint("Проверь каждое равенство: 10 × число минус число.", steps),
       visual: w1(0, 90, 9, 0, 90, [0], [])
     }, items);
   }
@@ -1336,12 +1398,27 @@
   // г-14: сравни с семёркой
   function genD14(rng) {
     var pairs = [
-      { e1: "7 × 4", e2: "5 × 5", lv: 28, rv: 25 },
-      { e1: "7 × 6", e2: "9 × 4", lv: 42, rv: 36 },
-      { e1: "7 × 5", e2: "6 × 6", lv: 35, rv: 36 },
-      { e1: "7 × 3", e2: "3 × 8", lv: 21, rv: 24 }
+      { b7: 2, a2: 3, b2: 5 },
+      { b7: 3, a2: 3, b2: 8 },
+      { b7: 3, a2: 4, b2: 6 },
+      { b7: 4, a2: 5, b2: 5 },
+      { b7: 4, a2: 6, b2: 4 },
+      { b7: 5, a2: 6, b2: 6 },
+      { b7: 5, a2: 8, b2: 4 },
+      { b7: 6, a2: 9, b2: 4 },
+      { b7: 6, a2: 8, b2: 5 },
+      { b7: 7, a2: 6, b2: 8 },
+      { b7: 8, a2: 8, b2: 7 },
+      { b7: 8, a2: 9, b2: 6 },
+      { b7: 9, a2: 8, b2: 8 }
     ];
-    var p = pick(pairs, rng);
+    var pr = pick(pairs, rng);
+    var p = {
+      e1: "7 × " + pr.b7,
+      e2: pr.a2 + " × " + pr.b2,
+      lv: 7 * pr.b7,
+      rv: pr.a2 * pr.b2
+    };
     var sign = p.lv > p.rv ? ">" : (p.lv < p.rv ? "<" : "=");
     var rel = p.lv > p.rv
       ? p.lv + " больше " + p.rv + " — знак >."
@@ -1356,7 +1433,7 @@
         p.e2 + " = " + p.rv + ".",
         rel
       ]),
-      visual: w1(0, 50, 1, start, start + 9, uniqSort([p.lv, p.rv]), [])
+      visual: w1(0, 100, 1, start, start + 9, uniqSort([p.lv, p.rv]), [])
     }, [">", "<", "="], sign);
   }
 
@@ -1410,36 +1487,34 @@
   // г-17: строка (6) или столбец (8) таблицы Пифагора, sequence table
   function genD17(rng) {
     var isRow = rng() < 0.5;
+    var base = randInt(rng, 2, 9);
     var slots = [], cards = [], highlight = [], missing = [];
     var i, b, expr, val;
-    if (isRow) {
-      for (b = 2; b <= 9; b++) {
-        expr = "6 × " + b;
-        val = 6 * b;
-        slots.push({ label: expr, expected: val });
-        cards.push({ value: val });
-        var cellR = { row: 6, col: b };
-        highlight.push(cellR);
-        missing.push({ row: 6, col: b });
+    for (b = 2; b <= 9; b++) {
+      if (isRow) {
+        expr = base + " × " + b;
+        val = base * b;
+        highlight.push({ row: base, col: b });
+        missing.push({ row: base, col: b });
+      } else {
+        expr = b + " × " + base;
+        val = b * base;
+        highlight.push({ row: b, col: base });
+        missing.push({ row: b, col: base });
       }
-    } else {
-      for (b = 2; b <= 9; b++) {
-        expr = b + " × 8";
-        val = b * 8;
-        slots.push({ label: expr, expected: val });
-        cards.push({ value: val });
-        highlight.push({ row: b, col: 8 });
-        missing.push({ row: b, col: 8 });
-      }
+      slots.push({ label: expr, expected: val });
+      cards.push({ value: val });
     }
-    var prompt = isRow ? "Заполни строку на 6 в таблице Пифагора." : "Заполни столбик на 8 в таблице Пифагора.";
-    var steps = isRow
-      ? ["6 × 2 = 12.", "Каждый следующий ответ больше на 6: 12, 18, 24…", "6 × 9 = 54."]
-      : ["2 × 8 = 16.", "Каждый следующий ответ больше на 8: 16, 24, 32…", "9 × 8 = 72."];
+    var prompt = isRow ? ("Заполни строку на " + base + " в таблице Пифагора.") : ("Заполни столбик на " + base + " в таблице Пифагора.");
+    var steps = [
+      base + " × 2 = " + (2 * base) + ".",
+      "Каждый следующий ответ больше на " + base + ": " + listNums(2 * base, 4 * base, base) + "…",
+      base + " × 9 = " + (9 * base) + "."
+    ];
     return seqInst(rng, {
       prompt: prompt,
       skin: "table",
-      hint: makeHint(isRow ? "Ищи пересечение строки 6 и столбца числа." : "Ищи пересечение столбика 8 и строки числа.", steps),
+      hint: makeHint(isRow ? "Ищи пересечение строки " + base + " и столбца числа." : "Ищи пересечение столбика " + base + " и строки числа.", steps),
       visual: w5p(highlight, missing),
       slots: slots,
       cards: cards
@@ -1448,42 +1523,65 @@
 
   // г-18: найди клетку по ответу 36 (multi), W5 pythagoras
   function genD18(rng) {
-    var items = [
-      { label: "4 × 9", correct: true },
-      { label: "9 × 4", correct: true },
-      { label: "6 × 6", correct: true },
-      { label: "7 × 5", correct: false },
-      { label: "8 × 4", correct: false }
-    ];
+    var targets = [12, 16, 18, 20, 24, 28, 30, 36, 42, 48];
+    var target = pick(targets, rng);
+    var all = [];
+    for (var a = 2; a <= 9; a++) {
+      for (var b = 2; b <= 9; b++) all.push({ a: a, b: b, label: a + " × " + b, value: a * b });
+    }
+    var seenLab = {};
+    var correct = [];
+    var wrong = [];
+    for (var i = 0; i < all.length; i++) {
+      var it = all[i];
+      if (seenLab[it.label]) continue;
+      seenLab[it.label] = true;
+      if (it.value === target) correct.push({ label: it.label, correct: true, a: it.a, b: it.b });
+      else wrong.push({ label: it.label, correct: false, a: it.a, b: it.b });
+    }
+    var items = correct.slice();
+    var wrongSh = shuffle(wrong, rng);
+    for (var w = 0; w < wrongSh.length && items.length < 5; w++) items.push(wrongSh[w]);
+    var steps = [];
+    for (var ci = 0; ci < correct.length && ci < 3; ci++) {
+      steps.push("Строка " + correct[ci].a + ": " + correct[ci].a + " × " + correct[ci].b + " = " + target + ".");
+    }
+    while (steps.length < 3) steps.push("Ищи " + target + " в строках и столбцах.");
     return multiChoice(rng, {
-      prompt: "Отметь все клетки таблицы с ответом 36.",
+      prompt: "Отметь все клетки таблицы с ответом " + target + ".",
       skin: "board",
-      hint: makeHint("Смотри на таблицу Пифагора: ищи 36 в строках и столбцах.", [
-        "Строка 4: 4 × 9 = 36.",
-        "Столбик 4: 9 × 4 = 36.",
-        "Строка 6: 6 × 6 = 36."
-      ]),
+      hint: makeHint("Смотри на таблицу Пифагора: ищи " + target + " в строках и столбцах.", steps),
       visual: w5p([], [])
     }, items);
   }
 
   // г-19: диагональ квадратов, sequence table
   function genD19(rng) {
+    var windows = [
+      { start: 2, len: 6 },
+      { start: 3, len: 6 },
+      { start: 4, len: 6 },
+      { start: 2, len: 7 },
+      { start: 3, len: 7 }
+    ];
+    var w = pick(windows, rng);
     var slots = [], cards = [], highlight = [], missing = [];
-    for (var n = 2; n <= 9; n++) {
+    var n, steps = [];
+    for (n = w.start; n < w.start + w.len; n++) {
       slots.push({ label: n + " × " + n, expected: n * n });
       cards.push({ value: n * n });
       highlight.push({ row: n, col: n });
       missing.push({ row: n, col: n });
     }
+    for (n = w.start; n < w.start + Math.min(3, w.len); n++) {
+      steps.push(n + " × " + n + " = " + (n * n) + ".");
+    }
+    var last = w.start + w.len - 1;
+    steps.push(last + " × " + last + " = " + (last * last) + ".");
     return seqInst(rng, {
-      prompt: "Заполни диагональ таблицы Пифагора: 2 × 2, 3 × 3…",
+      prompt: "Заполни диагональ таблицы Пифагора: " + w.start + " × " + w.start + "…",
       skin: "table",
-      hint: makeHint("Квадрат — это клетки на главной диагонали.", [
-        "2 × 2 = 4, 3 × 3 = 9, 4 × 4 = 16.",
-        "5 × 5 = 25, 6 × 6 = 36.",
-        "7 × 7 = 49, 8 × 8 = 64, 9 × 9 = 81."
-      ]),
+      hint: makeHint("Квадрат — это клетки на главной диагонали.", steps),
       visual: w5p(highlight, missing),
       slots: slots,
       cards: cards
@@ -1563,27 +1661,71 @@
 
   // г-22: расставь по порядку, sequence train
   function genD22(rng) {
-    var exprs = [
-      { label: "7 × 4", value: 28 },
-      { label: "9 × 3", value: 27 },
-      { label: "6 × 5", value: 30 },
-      { label: "8 × 4", value: 32 }
-    ];
-    var sorted = [27, 28, 30, 32];
-    var slots = [], cards = [];
-    for (var i = 0; i < sorted.length; i++) {
-      slots.push({ label: String(i + 1), expected: sorted[i] });
-      cards.push({ label: exprs[i].label, value: exprs[i].value });
+    var all = [];
+    for (var a = 2; a <= 9; a++) {
+      for (var b = 2; b <= 9; b++) all.push({ a: a, b: b, value: a * b });
     }
+    var chosen = null;
+    for (var attempt = 0; attempt < 300 && !chosen; attempt++) {
+      var lo = randInt(rng, 4, 73);
+      var hi = lo + 8;
+      var byVal = {};
+      var sh = shuffle(all, rng);
+      for (var i = 0; i < sh.length; i++) {
+        var it = sh[i];
+        if (it.value < lo || it.value > hi) continue;
+        if (!byVal[it.value]) byVal[it.value] = it;
+      }
+      var vals = Object.keys(byVal).map(function (x) { return parseInt(x, 10); }).sort(function (x, y) { return x - y; });
+      if (vals.length >= 4) {
+        var pickedVals = vals;
+        if (vals.length > 4) {
+          // выбираем 4 значения с минимальным разбросом внутри окна
+          var bestStart = 0, bestSpan = 1e9;
+          for (var s = 0; s + 4 <= vals.length; s++) {
+            var span = vals[s + 3] - vals[s];
+            if (span < bestSpan) { bestSpan = span; bestStart = s; }
+          }
+          pickedVals = vals.slice(bestStart, bestStart + 4);
+        }
+        chosen = pickedVals.map(function (v) {
+          var f = byVal[v];
+          var swap = rng() < 0.5;
+          return { label: swap ? (f.b + " × " + f.a) : (f.a + " × " + f.b), value: v };
+        });
+      }
+    }
+    if (!chosen) {
+      chosen = [
+        { label: "9 × 3", value: 27 },
+        { label: "7 × 4", value: 28 },
+        { label: "6 × 5", value: 30 },
+        { label: "8 × 4", value: 32 }
+      ];
+    }
+    var slots = [], cards = [];
+    var sorted = chosen.map(function (x) { return x.value; }).sort(function (x, y) { return x - y; });
+    for (var j = 0; j < sorted.length; j++) {
+      slots.push({ label: String(j + 1), expected: sorted[j] });
+    }
+    for (var c = 0; c < chosen.length; c++) {
+      cards.push({ label: chosen[c].label, value: chosen[c].value });
+    }
+    var minV = sorted[0], maxV = sorted[sorted.length - 1];
+    var winEnd = Math.min(100, maxV + 1);
+    var winStart = Math.max(0, winEnd - 9);
+    if (winStart > minV) winStart = minV;
+    if (winStart + 9 < maxV) winStart = maxV - 9;
+    var steps = [
+      "Посчитай каждый пример.",
+      "Сравни ответы: от меньшего к большему.",
+      "По порядку: " + sorted.join(", ") + "."
+    ];
     return seqInst(rng, {
       prompt: "Расставь примеры по возрастанию ответов.",
       skin: "train",
-      hint: makeHint("Посчитай каждый пример и встань на числовой прямой.", [
-        "7 × 4 = 28, 9 × 3 = 27 (10 × 3 − 3).",
-        "6 × 5 = 30, 8 × 4 = 32.",
-        "По порядку слева направо: 27, 28, 30, 32."
-      ]),
-      visual: w1(20, 40, 1, 22, 33, [27, 28, 30, 32], []),
+      hint: makeHint("Посчитай каждый пример и встань на числовой прямой.", steps),
+      visual: w1(0, 100, 1, winStart, winStart + 9, sorted, []),
       slots: slots,
       cards: cards
     });
@@ -1591,21 +1733,36 @@
 
   // г-23: всё, что равно 36 (multi)
   function genD23(rng) {
-    var items = [
-      { label: "4 × 9", correct: true },
-      { label: "7 × 5", correct: false },
-      { label: "6 × 6", correct: true },
-      { label: "9 × 4", correct: true },
-      { label: "8 × 4", correct: false }
-    ];
+    var targets = [8, 12, 16, 18, 24, 28, 36, 48, 54];
+    var target = pick(targets, rng);
+    var all = [];
+    for (var a = 2; a <= 9; a++) {
+      for (var b = 2; b <= 9; b++) all.push({ a: a, b: b, label: a + " × " + b, value: a * b });
+    }
+    var seenLab = {};
+    var correct = [];
+    var wrong = [];
+    for (var i = 0; i < all.length; i++) {
+      var it = all[i];
+      if (seenLab[it.label]) continue;
+      seenLab[it.label] = true;
+      if (it.value === target) correct.push({ label: it.label, correct: true, a: it.a, b: it.b });
+      else wrong.push({ label: it.label, correct: false, a: it.a, b: it.b });
+    }
+    var items = correct.slice();
+    var wrongSh = shuffle(wrong, rng);
+    for (var w = 0; w < wrongSh.length && items.length < 5; w++) items.push(wrongSh[w]);
+    var steps = [];
+    for (var ci = 0; ci < correct.length && ci < 3; ci++) {
+      steps.push(correct[ci].label + " = " + target + " — верно.");
+    }
+    var wr0 = wrongSh[0];
+    if (wr0) steps.push(wr0.label + " = " + wr0.value + " — не " + target + ".");
+    while (steps.length < 3) steps.push("Проверь каждый пример.");
     return multiChoice(rng, {
-      prompt: "Отметь все примеры с ответом 36.",
+      prompt: "Отметь все примеры с ответом " + target + ".",
       skin: "bubbles",
-      hint: makeHint("Проверь каждый пример.", [
-        "4 × 9 = 36, 9 × 4 = 36, 6 × 6 = 36 — верно.",
-        "7 × 5 = 35 — не 36.",
-        "8 × 4 = 32 — не 36."
-      ]),
+      hint: makeHint("Проверь каждый пример.", steps),
       visual: w5p([], [])
     }, items);
   }
@@ -1698,7 +1855,7 @@
     { id: "c-22", section: "c", number: 22, level: 4, title: "Сравни произведения", subtopic: "Сравнение произведений", mode: "choice", engine: "A", skin: "choice", widget: "W1", gen: genC22 },
     { id: "c-23", section: "c", number: 23, level: 4, title: "Ушки кроликов", subtopic: "Простая задача в одно действие (×2)", mode: "choice", engine: "D", skin: "choice", widget: "W6", gen: genC23 },
     { id: "c-24", section: "c", number: 24, level: 4, title: "Пакетики корма", subtopic: "Задача в одно действие (×5, ×10)", mode: "choice", engine: "D", skin: "feeding", widget: "W6", gen: genC24 },
-    { id: "c-25", section: "c", number: 25, level: 5, title: "Всё, что равно 12", subtopic: "Выбор всех верных (таблица до 6)", mode: "multi", engine: "A", skin: "bubbles", widget: "W6", gen: genC25 },
+    { id: "c-25", section: "c", number: 25, level: 5, title: "Всё, что равно числу", subtopic: "Выбор всех верных (таблица до 6)", mode: "multi", engine: "A", skin: "bubbles", widget: "W6", gen: genC25 },
 
     { id: "d-01", section: "d", number: 1, level: 1, title: "Столбик на 2: пузырьки", subtopic: "×2, прямой пример", mode: "choice", engine: "B", skin: "bubbles", widget: "W1", gen: genD01 },
     { id: "d-02", section: "d", number: 2, level: 1, title: "Столбик на 5: пятёрки", subtopic: "×5, прямой пример", mode: "choice", engine: "B", skin: "bubbles", widget: "W1", gen: genD02 },
@@ -1722,7 +1879,7 @@
     { id: "d-20", section: "d", number: 20, level: 4, title: "Пары по всем столбикам", subtopic: "Пары «пример-ответ», смешанные", mode: "pairs", engine: "A", skin: "pairs", widget: "W5", gen: genD20 },
     { id: "d-21", section: "d", number: 21, level: 4, title: "Лесенка на 6", subtopic: "Цепочка", mode: "sequence", engine: "C", skin: "train", widget: "W1", gen: genD21 },
     { id: "d-22", section: "d", number: 22, level: 4, title: "Расставь по порядку", subtopic: "Порядок", mode: "sequence", engine: "C", skin: "train", widget: "W1", gen: genD22 },
-    { id: "d-23", section: "d", number: 23, level: 5, title: "Всё, что равно 36", subtopic: "Выбор всех верных", mode: "multi", engine: "A", skin: "bubbles", widget: "W5", gen: genD23 },
+    { id: "d-23", section: "d", number: 23, level: 5, title: "Всё, что равно числу", subtopic: "Выбор всех верных", mode: "multi", engine: "A", skin: "bubbles", widget: "W5", gen: genD23 },
     { id: "d-24", section: "d", number: 24, level: 5, title: "История с фермы", subtopic: "Задача-история, смешанная", mode: "choice", engine: "D", skin: "feeding", widget: "W6", gen: genD24 },
     { id: "d-25", section: "d", number: 25, level: 5, title: "Помоги Герасиму: итоговый круг", subtopic: "Смешанный набор, прямой пример", mode: "choice", engine: "A", skin: "bubbles", widget: "W5", gen: genD25 }
   ];

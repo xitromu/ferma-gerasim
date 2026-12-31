@@ -328,8 +328,8 @@
 }
 
 .farm-zone-badge-sprite {
-  width: 26px;
-  height: 26px;
+  width: calc(26px * var(--asc, 1));
+  height: calc(26px * var(--asc, 1));
   object-fit: contain;
   flex: 0 0 auto;
   display: block;
@@ -432,5 +432,96 @@
   .farm-zone-badge,
   .farm-zone-title {
     transition: none;
+  }
+}
+
+/* ===== M9-2: сцена-хозяин, компактные кнопки загона и зоны ===== */
+
+.farm-btn {
+  min-height: 56px;
+  padding: 0 18px;
+  border-width: 2px;
+  border-radius: 14px;
+  font-size: 18px;
+}
+
+.farm-item-chip {
+  min-height: 40px;
+  min-width: 0;
+  padding: 0 12px;
+  border-width: 2px;
+  border-radius: 999px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* Подсказка-чип поверх сцены внизу по центру (над лентой «Куплено» и панелью кнопок) */
+.farm-edit-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 154px;
+  transform: translateX(-50%);
+  z-index: 22;
+  max-width: calc(100% - 20px);
+  margin: 0;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(40, 28, 12, 0.72);
+  color: #fff8e6;
+  font: 600 13px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  text-align: center;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.farm-edit-panel,
+.farm-zone-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: rgba(255, 248, 230, 0.86);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  border: 2px solid rgba(230, 210, 168, 0.9);
+  border-radius: 999px;
+  box-shadow: 0 4px 14px rgba(76, 58, 28, 0.2);
+  box-sizing: border-box;
+}
+
+.farm-zone-badge {
+  min-height: 34px;
+  padding: 3px 10px;
+  gap: 4px;
+  font-size: 13px;
+  border-width: 2px;
+  white-space: nowrap;
+}
+
+.farm-zone-badge-sprite {
+  width: calc(22px * var(--asc, 1));
+  height: calc(22px * var(--asc, 1));
+}
+
+@media (max-width: 480px) {
+  .farm-btn {
+    min-height: 52px;
+    padding: 0 14px;
+    font-size: 16px;
+  }
+
+  .farm-edit-panel,
+  .farm-zone-actions {
+    gap: 6px;
+    padding: 5px 8px;
+  }
+
+  .farm-edit-hint {
+    bottom: 148px;
+    font-size: 12px;
   }
 }
