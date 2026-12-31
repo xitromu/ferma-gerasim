@@ -2686,13 +2686,31 @@
 
       var scene = make("div", { cls: "app-delivery-scene", attrs: { "aria-hidden": "true" } });
       var road = make("div", { cls: "delivery-road" });
-      road.appendChild(make("div", { cls: "delivery-truck" }, [
-        make("div", { cls: "delivery-truck-body" }),
-        make("div", { cls: "delivery-truck-cab" }),
-        make("div", { cls: "delivery-wheel delivery-wheel-1" }),
-        make("div", { cls: "delivery-wheel delivery-wheel-2" })
-      ]));
-      road.appendChild(make("div", { cls: "delivery-box" }));
+      var tractorSrc = spriteAsset("item/delivery_tractor");
+      var crateSrc = spriteAsset("item/delivery_crate");
+      var truck = make("div", { cls: "delivery-truck" + (tractorSrc ? " delivery-truck-img" : "") });
+      if (tractorSrc) {
+        var tractorImg = document.createElement("img");
+        tractorImg.src = tractorSrc;
+        tractorImg.alt = "";
+        tractorImg.draggable = false;
+        truck.appendChild(tractorImg);
+      } else {
+        truck.appendChild(make("div", { cls: "delivery-truck-body" }));
+        truck.appendChild(make("div", { cls: "delivery-truck-cab" }));
+        truck.appendChild(make("div", { cls: "delivery-wheel delivery-wheel-1" }));
+        truck.appendChild(make("div", { cls: "delivery-wheel delivery-wheel-2" }));
+      }
+      road.appendChild(truck);
+      var crate = make("div", { cls: "delivery-box" + (crateSrc ? " delivery-box-img" : "") });
+      if (crateSrc) {
+        var crateImg = document.createElement("img");
+        crateImg.src = crateSrc;
+        crateImg.alt = "";
+        crateImg.draggable = false;
+        crate.appendChild(crateImg);
+      }
+      road.appendChild(crate);
       scene.appendChild(road);
       deliveryBox.appendChild(scene);
 

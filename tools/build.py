@@ -65,7 +65,7 @@ ANIMAL_IDS = [
     "hamster", "calf", "cow_zorka", "cow_nochka", "pony", "horse_raduga", "rabbit",
 ]
 
-ITEM_IDS = ["egg", "apple", "carrot", "grain", "coin", "plate", "duckling"]
+ITEM_IDS = ["egg", "apple", "carrot", "grain", "coin", "plate", "duckling", "delivery_tractor", "delivery_crate"]
 
 ASSETS = [
     ("pen/background", "assets/zones/pen/pen_bg.jpg", "image/jpeg"),
